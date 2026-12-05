@@ -727,6 +727,7 @@ struct AddExercisesSheet: View {
         #if DEBUG
         let tourIDs = showsRecents ? recentRows.map(\.id) + remainingRows.map(\.id)
             : listing.rows.prefix(rowLimit).map(\.id)
+        let tourExercises = Array((showsRecents ? Array(recentRows) : Array(listing.rows)).prefix(3).map(\.exercise))
         #endif
         ExercisePickerNavigation {
             ScrollViewReader { scrollProxy in
@@ -820,6 +821,18 @@ struct AddExercisesSheet: View {
             }
         }
         .onAppear { refreshCatalog() }
+        #if DEBUG
+        // Keyed on the catalog, not the rows: rows empty while a search runs, which would cancel the tour.
+        .task(id: hasExpandedBrowseList && catalogSearch.catalog != nil) {
+            guard hasExpandedBrowseList, catalogSearch.catalog != nil, tourExercises.count == 3 else { return }
+            await AddExercisesInteractionTour.run(
+                type: { search = $0 },
+                filter: { selectedMuscleGroup = $0 },
+                muscleGroup: catalogSearch.catalog?.muscleGroups.first,
+                select: { for exercise in tourExercises { toggle(exercise) } },
+                deselect: { exerciseSelectorSelection.removeAll() })
+        }
+        #endif
         .task {
             // Keep the full List update past the slide-in on every presentation,
             // including warm catalog opens. SwiftUI cancels this on dismissal.
@@ -990,9 +1003,51 @@ private enum AddExercisesScrollTour {
         fflush(stdout)
     }
 
-    private static func pause(milliseconds: UInt64) async -> Bool {
+    fileprivate static func pause(milliseconds: UInt64) async -> Bool {
         do { try await Task.sleep(nanoseconds: milliseconds * 1_000_000) } catch { return false }
         return !Task.isCancelled
+    }
+}
+
+/// `-liteweightAddExercisesInteractionTour [repeats]` times what a person does in the sheet besides
+/// scrolling: typing a search a letter at a time, clearing it, a muscle filter on and off, and selecting
+/// three rows. Each step is one frame-meter window. Prints `ADD_EXERCISES_TOUR_DONE` at the end.
+private enum AddExercisesInteractionTour {
+    @MainActor
+    static func run(type: @escaping (String) -> Void, filter: @escaping (String?) -> Void, muscleGroup: String?,
+                    select: @escaping () -> Void, deselect: @escaping () -> Void) async {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "-liteweightAddExercisesInteractionTour") else { return }
+        let repeats = arguments.indices.contains(flag + 1) ? max(Int(arguments[flag + 1]) ?? 2, 1) : 2
+        let pause = AddExercisesScrollTour.pause(milliseconds:)
+        guard await pause(2_000) else { return }
+        for _ in 0..<repeats {
+            let query = "bench press"
+            LiteweightFrameMeter.shared.begin("addExercisesType")
+            for end in query.indices.dropFirst() + [query.endIndex] {
+                type(String(query[..<end]))
+                guard await pause(180) else { return }
+            }
+            guard await pause(600) else { return }
+            LiteweightFrameMeter.shared.end()
+
+            for (label, step) in [
+                ("addExercisesClear", { type("") }),
+                ("addExercisesFilterOn", { filter(muscleGroup) }),
+                ("addExercisesFilterOff", { filter(nil) }),
+                ("addExercisesSelect3", select),
+                ("addExercisesDeselect", deselect)
+            ] as [(String, () -> Void)] {
+                LiteweightFrameMeter.shared.begin(label)
+                step()
+                guard await pause(700) else { return }
+                LiteweightFrameMeter.shared.end()
+            }
+            LiteweightFrameMeter.shared.flush()
+            guard await pause(800) else { return }
+        }
+        print("ADD_EXERCISES_TOUR_DONE")
+        fflush(stdout)
     }
 }
 #endif
