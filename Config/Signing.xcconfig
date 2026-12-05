@@ -1,0 +1,4 @@
+// Signing for local builds. The team ID stays out of the repository:
+// copy Signing.local.xcconfig.example to Signing.local.xcconfig (git-ignored)
+// and set DEVELOPMENT_TEAM there. Simulator builds work without it.
+#include? "Signing.local.xcconfig"

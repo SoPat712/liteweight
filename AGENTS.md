@@ -1,0 +1,81 @@
+# Working on liteweight
+
+Guidance for anyone, human or coding assistant, changing this repository. Start with `README.md` for what the app
+does.
+
+## Local notes first
+
+If `docs/notes/AGENTS.md` exists on your machine, read it before anything else: it holds the maintainer's local
+working notes and takes precedence over this file. The folder isn't part of the repository.
+
+## What it is
+
+liteweight is a SwiftUI strength-training app for iPhone and Apple Watch, continued from
+[Iron](https://github.com/karimknaebel/Iron) under the GPL v3. Workouts live in Core Data (`WorkoutDataKit`), sync
+between phone and Watch over WatchConnectivity, and finished workouts can be saved to Apple Health. There is no
+account, server or social feed.
+
+## Layout
+
+| Folder | What's in it |
+| --- | --- |
+| `liteweight/` | The iPhone app: `UI/` (Home, History, Workout, Exercises, Settings), `Data/` stores, `HealthKit/`, `WatchConnectivity/`, `Siri/` |
+| `liteweight Watch Extension/`, `liteweight Watch App/` | The Watch app |
+| `Shared/` | Code built into both apps: models, settings, sync payloads, theme, sounds |
+| `WorkoutDataKit/` | Core Data model and migrations, the bundled exercise catalog and its data files |
+| `liteweightWidget/` | Widgets and Live Activities |
+| `liteweightIntents/`, `liteweightIntentsUI/` | Siri and Shortcuts extensions |
+| `liteweightTests/` | Unit tests |
+| `Packages/MuscleMap/` | Vendored body-map package, with its license and `LITEWEIGHT_CHANGES.md` |
+| `scripts/` | Generators for the exercise catalog and the app's sounds |
+| `Config/` | Signing settings (see below) |
+
+## Build and test
+
+- Toolchain: Xcode 27. The iPhone app and widgets need iOS 17 or later; the Watch app needs watchOS 10 or later.
+- Open `liteweight.xcodeproj` and use the `liteweight` scheme. A simulator build needs no signing:
+
+  ```sh
+  xcodebuild -project liteweight.xcodeproj -scheme liteweight \
+    -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath /tmp/liteweight-dd build CODE_SIGNING_ALLOWED=NO
+  ```
+
+- Unit tests are in `liteweightTests`. Run the smallest set that proves a change
+  (`-only-testing:liteweightTests/<TestClass>`), then the full suite once before you finish.
+- DEBUG builds take launch arguments that open a screen or state directly, so a change can be checked without
+  tapping through: `-liteweightSkipWelcome`, `-liteweightSeedSampleData`, `-liteweightSeedActiveWorkout`, and the
+  `-liteweightInspect…` family (for example `-liteweightInspectSettings`, `-liteweightInspectWorkoutDuration`).
+  Search the code for `"-liteweight` to see them all. Never seed sample data on a phone with real workouts.
+- Check UI changes on screen, including the largest accessibility text size, dark mode and VoiceOver, before
+  calling them done.
+
+## Machine-specific settings
+
+Nothing tied to one machine or person lives in the repository.
+
+| Setting | Where |
+| --- | --- |
+| Apple development team | `Config/Signing.local.xcconfig` (git-ignored): copy `Signing.local.xcconfig.example` and set `DEVELOPMENT_TEAM` |
+| Device or simulator IDs, other local paths | environment variables or `~/.config/liteweight/local.env`, read by your own scripts |
+
+## Code conventions
+
+- Colors, type and motion come from the app's tokens: `LiteweightTheme` roles, `Font.liteweightMetric` and
+  `LiteweightMotion`. No hard-coded colors and no rounded font design.
+- Keep existing persistence, Watch sync, Live Activity and accessibility behavior intact when changing visuals.
+  Every screen supports Dynamic Type up to the accessibility sizes, VoiceOver and Reduce Motion.
+- Apple Health: only workouts completed in liteweight are exported. Imported workouts
+  (`Workout.importSource != nil`) are never exported.
+- No new package dependencies (today: Charts, plus the vendored MuscleMap). Register new Swift files in
+  `liteweight.xcodeproj/project.pbxproj`.
+- Comments explain why the code is the way it is. Keep them about the code: no names, quotes or conversation dates.
+- Keep the upstream copyright notices and `THIRD_PARTY_NOTICES.md`; catalog text and artwork carry their own
+  licenses.
+
+## Commits and privacy
+
+- Small commits, each message saying what changed and why. No assistant attribution or co-author trailers.
+- Never commit personal information: device IDs or names, home-network addresses, Mac paths with a username,
+  account IDs, signing team IDs, credentials, or real workout and health data. Use made-up values in tests and
+  previews.

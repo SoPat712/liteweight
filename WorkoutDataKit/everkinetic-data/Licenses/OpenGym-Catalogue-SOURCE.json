@@ -1,0 +1,21 @@
+{
+  "project": "OpenGym exercise text catalog",
+  "repository": "https://github.com/DuarteSantos8/openGym",
+  "revision": "b6cfe2bbd3f099523ffbf2677438864e9a09a06f",
+  "source": "catalogue/exercises/*.json (canonical entries only)",
+  "canonicalCount": 5632,
+  "purpose": "Update the main library and enrich imported/custom definitions; retain all existing UUIDs and legacy entries; no OpenGym media copied",
+  "licenses": {
+    "opengymContributions": "AGPL-3.0",
+    "originalExerciseDBText": "MIT; see OpenGym NOTICE.md"
+  },
+  "generator": "scripts/import_opengym_catalogue.py",
+  "outputs": {
+    "opengym-text-templates.json": {
+      "sha256": "b8fc71e84bbd5c48f774c2ae1872ec87fed943ed4a519832078cf8386edf321a"
+    },
+    "opengym-source-ids.json": {
+      "sha256": "3fd2d80abca18fc457eb6a194e8266b39492b1910da4970ccd018702618d6a1c"
+    }
+  }
+}
