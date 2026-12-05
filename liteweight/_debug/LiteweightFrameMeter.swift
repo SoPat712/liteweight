@@ -176,4 +176,124 @@ final class LiteweightFrameMeter: NSObject {
     }
 }
 
+/// `-liteweightScrollTour [passes]` scrolls the main list of whatever screen is on top down to its end and
+/// back, one display frame at a time at a steady finger speed, as a drag moves it, with a frame-meter window
+/// per direction (`scrollTourDown`, `scrollTourUp`). It needs no touch input, so it works on any screen an
+/// inspect flag opens. Options: `-liteweightScrollTourDelay <seconds>` (default 8),
+/// `-liteweightScrollTourSpeed <points per second>` (default 1500), `-liteweightScrollTourLimit <points>`
+/// (each pass's distance; default to the end). Prints `SCROLL_TOUR_DONE`.
+@MainActor
+final class LiteweightScrollTour: NSObject {
+    static let shared = LiteweightScrollTour()
+
+    private weak var scrollView: UIScrollView?
+    private var link: CADisplayLink?
+    private var lastTimestamp: CFTimeInterval?
+    private var direction: CGFloat = 1
+    private var passesLeft = 0
+    private var travelled: CGFloat = 0
+    private var speed: CGFloat = 1_500
+    private var limit: CGFloat = .greatestFiniteMagnitude
+
+    static func startIfRequested() {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "-liteweightScrollTour") else { return }
+        func value(_ name: String) -> Double? {
+            guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
+            return Double(arguments[index + 1])
+        }
+        let passes = arguments.indices.contains(flag + 1) ? Int(arguments[flag + 1]) ?? 2 : 2
+        shared.speed = CGFloat(value("-liteweightScrollTourSpeed") ?? 1_500)
+        shared.limit = value("-liteweightScrollTourLimit").map { CGFloat($0) } ?? .greatestFiniteMagnitude
+        let delay = value("-liteweightScrollTourDelay") ?? 8
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            shared.begin(passes: max(passes, 1) * 2)
+        }
+    }
+
+    private func begin(passes: Int) {
+        guard let target = Self.mainScrollView() else {
+            print("SCROLL_TOUR no scroll view")
+            fflush(stdout)
+            return
+        }
+        scrollView = target
+        passesLeft = passes
+        direction = 1
+        startPass()
+    }
+
+    private func startPass() {
+        travelled = 0
+        lastTimestamp = nil
+        LiteweightFrameMeter.shared.begin(direction > 0 ? "scrollTourDown" : "scrollTourUp")
+        let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        guard let scrollView else { return finish() }
+        // Distance follows elapsed time, as a finger does, so a late frame jumps further.
+        let elapsed = lastTimestamp.map { link.timestamp - $0 } ?? (link.targetTimestamp - link.timestamp)
+        lastTimestamp = link.timestamp
+        let delta = speed * CGFloat(max(elapsed, 0))
+        let top = -scrollView.adjustedContentInset.top
+        let bottom = max(top, scrollView.contentSize.height + scrollView.adjustedContentInset.bottom
+                         - scrollView.bounds.height)
+        let y = min(max(scrollView.contentOffset.y + direction * delta, top), bottom)
+        scrollView.contentOffset.y = y
+        travelled += delta
+        if (direction > 0 ? y >= bottom : y <= top) || travelled >= limit { endPass() }
+    }
+
+    private func endPass() {
+        link?.invalidate()
+        link = nil
+        LiteweightFrameMeter.shared.end()
+        LiteweightFrameMeter.shared.flush()
+        passesLeft -= 1
+        guard passesLeft > 0 else { return finish() }
+        direction = -direction
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            startPass()
+        }
+    }
+
+    private func finish() {
+        link?.invalidate()
+        link = nil
+        print("SCROLL_TOUR_DONE")
+        fflush(stdout)
+    }
+
+    /// The largest scrollable view on the topmost presented screen of the key window.
+    private static func mainScrollView() -> UIScrollView? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return nil }
+        var controller = window.rootViewController
+        while let presented = controller?.presentedViewController, !presented.isBeingDismissed {
+            controller = presented
+        }
+        guard let root = controller?.view else { return nil }
+        var best: UIScrollView?
+        var bestArea: CGFloat = 0
+        func visit(_ view: UIView) {
+            guard !view.isHidden, view.alpha > 0.01 else { return }
+            if let scroll = view as? UIScrollView, scroll.isScrollEnabled,
+               scroll.contentSize.height > scroll.bounds.height + 1,
+               scroll.bounds.width * scroll.bounds.height > bestArea {
+                best = scroll
+                bestArea = scroll.bounds.width * scroll.bounds.height
+            }
+            view.subviews.forEach(visit)
+        }
+        visit(root)
+        return best
+    }
+}
+
 #endif

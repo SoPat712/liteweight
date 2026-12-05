@@ -47,6 +47,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         if ProcessInfo.processInfo.arguments.contains("-liteweightFrameMeter") {
             LiteweightFrameMeter.shared.start()
         }
+        LiteweightScrollTour.startIfRequested()
         seedSampleDataIfRequested()
         if ProcessInfo.processInfo.arguments.contains("-liteweightRunImportedDataSmokeCheck") {
             Task { await LiteweightImportedDataSmokeCheck.run() }

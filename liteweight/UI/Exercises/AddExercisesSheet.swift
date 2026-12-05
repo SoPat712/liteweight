@@ -725,99 +725,88 @@ struct AddExercisesSheet: View {
         let hasDeferredRows = rowLimit < matches.count
         let selection = selectionNumbers
         #if DEBUG
-        let tourIDs = showsRecents ? recentRows.map(\.id) + remainingRows.map(\.id)
-            : listing.rows.prefix(rowLimit).map(\.id)
         let tourExercises = Array((showsRecents ? Array(recentRows) : Array(listing.rows)).prefix(3).map(\.exercise))
         #endif
         ExercisePickerNavigation {
-            ScrollViewReader { scrollProxy in
-                List {
-                    if selectedMuscleGroup != nil || selectedEquipment != nil {
-                        activeFilterSection
+            List {
+                if selectedMuscleGroup != nil || selectedEquipment != nil {
+                    activeFilterSection
+                }
+                if catalogSearch.catalog == nil {
+                    EmptyView()
+                } else if matches.isEmpty && catalogSearch.isSearching(search) {
+                    ProgressView("Searching Exercises…")
+                } else if matches.isEmpty {
+                    emptyState
+                } else if showsRecents {
+                    Section("Recent") {
+                        ForEach(recentRows) { row in
+                            exerciseRow(row, selection: selection)
+                        }
                     }
-                    if catalogSearch.catalog == nil {
-                        EmptyView()
-                    } else if matches.isEmpty && catalogSearch.isSearching(search) {
-                        ProgressView("Searching Exercises…")
-                    } else if matches.isEmpty {
-                        emptyState
-                    } else if showsRecents {
-                        Section("Recent") {
-                            ForEach(recentRows) { row in
-                                exerciseRow(row, selection: selection)
-                            }
-                        }
 
-                        if !remainingRows.isEmpty || !hasDeferredRows {
-                            Section("All Exercises") {
-                                ForEach(remainingRows) { row in
-                                    exerciseRow(row, selection: selection)
-                                }
-                                if !hasDeferredRows {
-                                    showMoreRow(count: listing.moreCount)
-                                }
-                            }
-                        }
-                    } else {
-                        Section {
-                            ForEach(listing.rows.prefix(rowLimit)) { row in
+                    if !remainingRows.isEmpty || !hasDeferredRows {
+                        Section("All Exercises") {
+                            ForEach(remainingRows) { row in
                                 exerciseRow(row, selection: selection)
                             }
                             if !hasDeferredRows {
                                 showMoreRow(count: listing.moreCount)
                             }
-                        } footer: {
-                            if !hasDeferredRows {
-                                Text("^[\(matches.count) exercise](inflect: true)")
-                            }
+                        }
+                    }
+                } else {
+                    Section {
+                        ForEach(listing.rows.prefix(rowLimit)) { row in
+                            exerciseRow(row, selection: selection)
+                        }
+                        if !hasDeferredRows {
+                            showMoreRow(count: listing.moreCount)
+                        }
+                    } footer: {
+                        if !hasDeferredRows {
+                            Text("^[\(matches.count) exercise](inflect: true)")
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
-                .modifier(ExercisePickerScrollEdge())
-                .modifier(ExercisePickerListMargins())
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                // Pinned drawer, not the title row: in this sheet iOS hides Cancel and Add once search moves up.
-                .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
-                            prompt: Text(ExerciseFilterText.searchPrompt(muscleGroup: selectedMuscleGroup,
-                                                                         equipment: selectedEquipment)))
-                .keepsToolbarWhileSearching()
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel", action: resetAndDismiss)
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(confirmationTitle, action: addSelectedExercises)
-                            .fontWeight(.semibold)
-                            .buttonStyle(.borderedProminent)
-                            .tint(LiteweightTheme.accent)
-                            .disabled(exerciseSelectorSelection.isEmpty)
-                    }
-                    ToolbarItemGroup(placement: .bottomBar) {
-                        ExerciseFilterMenu(
-                            muscleGroup: $selectedMuscleGroup,
-                            equipment: $selectedEquipment,
-                            muscleGroups: catalogSearch.catalog?.muscleGroups ?? [],
-                            equipmentOptions: catalogSearch.catalog?.equipment ?? [])
-
-                        Spacer()
-
-                        Button {
-                            showingCreateExercise = true
-                        } label: {
-                            Label("Create Exercise", systemImage: "plus")
-                        }
-                        .labelStyle(.iconOnly)
-                    }
+            }
+            .listStyle(.insetGrouped)
+            .modifier(ExercisePickerScrollEdge())
+            .modifier(ExercisePickerListMargins())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            // Pinned drawer, not the title row: in this sheet iOS hides Cancel and Add once search moves up.
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: Text(ExerciseFilterText.searchPrompt(muscleGroup: selectedMuscleGroup,
+                                                                     equipment: selectedEquipment)))
+            .keepsToolbarWhileSearching()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: resetAndDismiss)
                 }
-                #if DEBUG
-                // Restarts once the catalog's rows arrive, which can be after the slide-in.
-                .task(id: hasExpandedBrowseList ? tourIDs.count : 0) {
-                    guard hasExpandedBrowseList else { return }
-                    await AddExercisesScrollTour.run(proxy: scrollProxy, ids: tourIDs)
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(confirmationTitle, action: addSelectedExercises)
+                        .fontWeight(.semibold)
+                        .buttonStyle(.borderedProminent)
+                        .tint(LiteweightTheme.accent)
+                        .disabled(exerciseSelectorSelection.isEmpty)
                 }
-                #endif
+                ToolbarItemGroup(placement: .bottomBar) {
+                    ExerciseFilterMenu(
+                        muscleGroup: $selectedMuscleGroup,
+                        equipment: $selectedEquipment,
+                        muscleGroups: catalogSearch.catalog?.muscleGroups ?? [],
+                        equipmentOptions: catalogSearch.catalog?.equipment ?? [])
+
+                    Spacer()
+
+                    Button {
+                        showingCreateExercise = true
+                    } label: {
+                        Label("Create Exercise", systemImage: "plus")
+                    }
+                    .labelStyle(.iconOnly)
+                }
             }
         }
         .onAppear { refreshCatalog() }
@@ -976,39 +965,6 @@ struct AddExercisesSheet: View {
 }
 
 #if DEBUG
-/// `-liteweightAddExercisesScrollTour [repeats]` scrolls the list down three rows at a time and back up,
-/// with the frame meter timing each pass (`FRAMEMETER` lines on stdout), so scrolling can be measured
-/// without touch input. Prints `ADD_EXERCISES_TOUR_DONE` at the end.
-private enum AddExercisesScrollTour {
-    @MainActor
-    static func run(proxy: ScrollViewProxy, ids: [UUID]) async {
-        let arguments = ProcessInfo.processInfo.arguments
-        guard let flag = arguments.firstIndex(of: "-liteweightAddExercisesScrollTour"), ids.count > 8 else { return }
-        let repeats = arguments.indices.contains(flag + 1) ? max(Int(arguments[flag + 1]) ?? 2, 1) : 2
-        guard await pause(milliseconds: 2_000) else { return }
-        let stops = stride(from: 0, to: ids.count, by: 3).map { ids[$0] }
-        for _ in 0..<repeats {
-            for (label, order) in [("addExercisesScrollDown", stops), ("addExercisesScrollUp", stops.reversed())] {
-                LiteweightFrameMeter.shared.begin(label)
-                for id in order {
-                    withAnimation(.linear(duration: 0.12)) { proxy.scrollTo(id, anchor: .top) }
-                    guard await pause(milliseconds: 130) else { return }
-                }
-                LiteweightFrameMeter.shared.end()
-                LiteweightFrameMeter.shared.flush()
-                guard await pause(milliseconds: 800) else { return }
-            }
-        }
-        print("ADD_EXERCISES_TOUR_DONE")
-        fflush(stdout)
-    }
-
-    fileprivate static func pause(milliseconds: UInt64) async -> Bool {
-        do { try await Task.sleep(nanoseconds: milliseconds * 1_000_000) } catch { return false }
-        return !Task.isCancelled
-    }
-}
-
 /// `-liteweightAddExercisesInteractionTour [repeats]` times what a person does in the sheet besides
 /// scrolling: typing a search a letter at a time, clearing it, a muscle filter on and off, and selecting
 /// three rows. Each step is one frame-meter window. Prints `ADD_EXERCISES_TOUR_DONE` at the end.
@@ -1019,7 +975,6 @@ private enum AddExercisesInteractionTour {
         let arguments = ProcessInfo.processInfo.arguments
         guard let flag = arguments.firstIndex(of: "-liteweightAddExercisesInteractionTour") else { return }
         let repeats = arguments.indices.contains(flag + 1) ? max(Int(arguments[flag + 1]) ?? 2, 1) : 2
-        let pause = AddExercisesScrollTour.pause(milliseconds:)
         guard await pause(2_000) else { return }
         for _ in 0..<repeats {
             let query = "bench press"
@@ -1048,6 +1003,11 @@ private enum AddExercisesInteractionTour {
         }
         print("ADD_EXERCISES_TOUR_DONE")
         fflush(stdout)
+    }
+
+    private static func pause(_ milliseconds: UInt64) async -> Bool {
+        do { try await Task.sleep(nanoseconds: milliseconds * 1_000_000) } catch { return false }
+        return !Task.isCancelled
     }
 }
 #endif
