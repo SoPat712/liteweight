@@ -181,7 +181,8 @@ final class LiteweightFrameMeter: NSObject {
 /// per direction (`scrollTourDown`, `scrollTourUp`). It needs no touch input, so it works on any screen an
 /// inspect flag opens. Options: `-liteweightScrollTourDelay <seconds>` (default 8),
 /// `-liteweightScrollTourSpeed <points per second>` (default 1500), `-liteweightScrollTourLimit <points>`
-/// (each pass's distance; default to the end). Prints `SCROLL_TOUR_DONE`.
+/// (each pass's distance; default to the end). Zero passes scrolls down once and stays there, so a screenshot
+/// can show content below the first screen. Prints `SCROLL_TOUR_DONE`.
 @MainActor
 final class LiteweightScrollTour: NSObject {
     static let shared = LiteweightScrollTour()
@@ -208,7 +209,7 @@ final class LiteweightScrollTour: NSObject {
         let delay = value("-liteweightScrollTourDelay") ?? 8
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            shared.begin(passes: max(passes, 1) * 2)
+            shared.begin(passes: passes <= 0 ? 1 : passes * 2)
         }
     }
 

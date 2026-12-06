@@ -620,44 +620,63 @@ struct WeekBodyMapView: View {
         .onAppear { hasAppeared = true }
     }
 
-    /// Down the first column, then the second, so worked groups (which lead) sit together on the left.
+    /// Every row stays on one line at one shared size: when any note is too long for its column, the whole
+    /// legend steps down a text size together rather than one row shrinking on its own. Only when even the
+    /// smaller size can't fit do notes wrap under their names, so nothing is ever cut off. Accessibility
+    /// sizes keep their full size in one column and wrap instead.
     private func legend(_ rows: [BodyMapLegend.Row]) -> some View {
-        let half = (rows.count + 1) / 2
-        return Group {
+        Group {
             if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 8) { legendRows(rows) }
+                ViewThatFits(in: .horizontal) {
+                    VStack(alignment: .leading, spacing: 8) { legendRows(rows, font: .subheadline) }
+                    VStack(alignment: .leading, spacing: 8) { legendRows(rows, font: .subheadline, wraps: true) }
+                }
             } else {
-                HStack(alignment: .top, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 8) { legendRows(Array(rows.prefix(half))) }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 8) { legendRows(Array(rows.dropFirst(half))) }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                ViewThatFits(in: .horizontal) {
+                    LegendColumns { legendRows(rows, font: .subheadline) }
+                    LegendColumns { legendRows(rows, font: .footnote) }
+                    LegendColumns { legendRows(rows, font: .footnote, wraps: true) }
                 }
             }
         }
     }
 
-    private func legendRows(_ rows: [BodyMapLegend.Row]) -> some View {
+    private func legendRows(_ rows: [BodyMapLegend.Row], font: Font, wraps: Bool = false) -> some View {
         ForEach(rows) { row in
-            let tint = LiteweightTheme.muscle(row.group)
-            HStack(spacing: 7) {
-                Circle()
-                    .fill(row.isWorked ? tint : .clear)
-                    .overlay(Circle().strokeBorder(tint, lineWidth: 2.5))
-                    .frame(width: 11, height: 11)
-                Text(HomeWeekSummary.displayName(row.group))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(LiteweightTheme.primaryText)
-                Text(BodyMapLegend.note(row))
-                    .font(.subheadline)
-                    .foregroundStyle(LiteweightTheme.secondaryText)
+            let dot = legendDot(row)
+            let name = Text(HomeWeekSummary.displayName(row.group))
+                .font(font.weight(.semibold))
+                .foregroundStyle(LiteweightTheme.primaryText)
+            let note = Text(BodyMapLegend.note(row))
+                .font(font)
+                .foregroundStyle(LiteweightTheme.secondaryText)
+            Group {
+                if wraps {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: Self.legendDotSpacing) { dot; name }
+                        note.padding(.leading, Self.legendDotSize + Self.legendDotSpacing)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    HStack(spacing: Self.legendDotSpacing) { dot; name; note }
+                        .lineLimit(1)
+                }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(HomeWeekSummary.displayName(row.group))
             .accessibilityValue(BodyMapLegend.note(row))
         }
+    }
+
+    private static let legendDotSize: CGFloat = 11
+    private static let legendDotSpacing: CGFloat = 7
+
+    private func legendDot(_ row: BodyMapLegend.Row) -> some View {
+        let tint = LiteweightTheme.muscle(row.group)
+        return Circle()
+            .fill(row.isWorked ? tint : .clear)
+            .overlay(Circle().strokeBorder(tint, lineWidth: 2.5))
+            .frame(width: Self.legendDotSize, height: Self.legendDotSize)
     }
 
     private var goalsRow: some View {
@@ -754,6 +773,49 @@ struct WeekBodyMapView: View {
         let workouts = workoutsGoal > 0 ? "\(summary.workouts) of \(workoutsGoal) workouts" : HomeCardSpeech.count(summary.workouts, singular: "workout", plural: "workouts")
         let trained = worked.isEmpty ? "Nothing trained yet this week." : "Trained this week: \(worked.joined(separator: ", "))."
         return "\(trained) \(rested.joined(separator: ", ")). \(volume), \(sets), \(workouts)."
+    }
+}
+
+/// The Body Map legend's two equal columns, filled down the first column, then the second, so worked groups
+/// (which lead) sit together on the left. Its ideal width is two of its widest row, which lets
+/// `ViewThatFits` tell whether every row fits its column on one line.
+private struct LegendColumns: Layout {
+    var columnSpacing: CGFloat = 14
+    var rowSpacing: CGFloat = 8
+
+    private func columnWidth(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        if let width = proposal.width, width.isFinite { return max((width - columnSpacing) / 2, 0) }
+        return subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+    }
+
+    private func heights(_ subviews: Subviews, width: CGFloat) -> [CGFloat] {
+        subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+    }
+
+    private func columnHeight(_ heights: ArraySlice<CGFloat>) -> CGFloat {
+        heights.reduce(0, +) + rowSpacing * CGFloat(max(heights.count - 1, 0))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = columnWidth(proposal, subviews)
+        let rowHeights = heights(subviews, width: width)
+        let half = (subviews.count + 1) / 2
+        let height = max(columnHeight(rowHeights.prefix(half)), columnHeight(rowHeights.dropFirst(half)))
+        return CGSize(width: width * 2 + columnSpacing, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = columnWidth(ProposedViewSize(width: bounds.width, height: nil), subviews)
+        let rowHeights = heights(subviews, width: width)
+        let half = (subviews.count + 1) / 2
+        var y = [bounds.minY, bounds.minY]
+        for (index, subview) in subviews.enumerated() {
+            let column = index < half ? 0 : 1
+            let x = bounds.minX + CGFloat(column) * (width + columnSpacing)
+            subview.place(at: CGPoint(x: x, y: y[column]), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: width, height: rowHeights[index]))
+            y[column] += rowHeights[index] + rowSpacing
+        }
     }
 }
 
