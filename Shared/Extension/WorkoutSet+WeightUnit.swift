@@ -113,8 +113,17 @@ extension WorkoutExercise {
         }
         return fallback
     }
+    /// Resolves the exercise's tracking type once, not once per set: `WorkoutSet.trackedVolume` asks the
+    /// exercise for its type, which rescans every set, so summing set by set was quadratic, and the live
+    /// logger recomputes this total on every redraw.
     var trackedCompletedVolume: Double {
-        (workoutSets?.array as? [WorkoutSet] ?? []).filter(\.isCompleted).reduce(0) { $0 + $1.trackedVolume }
+        let completed = (workoutSets?.array as? [WorkoutSet] ?? []).filter(\.isCompleted)
+        guard !completed.isEmpty else { return 0 }
+        let preferred = setTrackingType
+        return completed.reduce(0) { total, set in
+            total + SetTrackingType.resolved(preferred, from: set.trackingData)
+                .volume(weight: set.weightValue, reps: Int(set.repetitionsValue))
+        }
     }
 }
 

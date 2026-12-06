@@ -1929,12 +1929,13 @@ struct CurrentWorkoutView: View {
     }
 
     private var workoutSummary: some View {
-        Group {
+        let work = workMetric
+        return Group {
             if usesAccessibilityHeaderLayout {
                 VStack(spacing: 6) {
                     workoutDurationSummary
                     HStack(spacing: 8) {
-                        accessibleSummaryRow(workoutWorkLabel, value: workoutVolumeTitle, tint: workoutWorkTint)
+                        accessibleSummaryRow(work.label, value: work.title, tint: work.tint)
                         watchStatusBadge
                     }
                     workoutSetsSummary
@@ -1949,8 +1950,8 @@ struct CurrentWorkoutView: View {
                         workoutDurationSummary
                             .summaryMorph("duration", in: summaryMorph)
                             .frame(width: metricWidth * 0.43, alignment: .leading)
-                        summaryValue(workoutWorkLabel, workoutVolumeNumber, tint: workoutWorkTint, unit: workoutWorkUnit,
-                                     numericValue: workoutWorkLabel == "Volume" ? workout.trackedCompletedVolume : nil)
+                        summaryValue(work.label, work.number, tint: work.tint, unit: work.unit,
+                                     numericValue: work.label == "Volume" ? work.volume : nil)
                             .summaryMorph("volume", in: summaryMorph)
                             .frame(width: metricWidth * 0.41, alignment: .leading)
                         workoutSetsSummary
@@ -2034,9 +2035,10 @@ struct CurrentWorkoutView: View {
     }
 
     private var collapsedWorkoutSummaryPill: some View {
-        let volume = collapsedVolume
+        let work = workMetric
+        let volume = collapsedVolume(work)
         let sets = collapsedSets
-        let volumeTitle = workoutVolumeTitle
+        let volumeTitle = work.title
         let setCount = workout.numberOfCompletedSets ?? 0
         return Button(action: { activeSheet = .workoutTime }) {
             HStack(spacing: 10) {
@@ -2226,11 +2228,11 @@ struct CurrentWorkoutView: View {
         .foregroundStyle(tint)
     }
 
-    private var collapsedVolume: LiteweightMetricValue {
+    private func collapsedVolume(_ work: WorkMetric) -> LiteweightMetricValue {
         LiteweightMetricValue(
-            value: workoutVolumeNumber, unit: workoutWorkUnit,
+            value: work.number, unit: work.unit,
             style: .subheadline, weight: .semibold, unitStyle: .caption,
-            tint: workoutWorkTint
+            tint: work.tint
         )
     }
 
@@ -2952,13 +2954,14 @@ struct CurrentWorkoutView: View {
     private var finishMetricsGrid: some View {
         // Two generous columns on a phone; accessibility sizes stack the metrics.
         // Values stay on screen without a horizontal scroll or shrinking numerals.
-        LazyVGrid(
+        let work = workMetric
+        return LazyVGrid(
             columns: [GridItem(.adaptive(minimum: usesAccessibilityHeaderLayout ? 240 : 140), alignment: .leading)],
             alignment: .leading,
             spacing: 16
         ) {
             finishMetric("Duration", value: LiteweightDurationFormat.title(finishDuration), color: LiteweightTheme.metricTime, index: 0)
-            finishMetric(workoutWorkLabel, value: workoutVolumeNumber, unit: workoutWorkUnit, color: workoutWorkTint, index: 1)
+            finishMetric(work.label, value: work.number, unit: work.unit, color: work.tint, index: 1)
             finishMetric("Sets", value: "\(finishRecap.setCount)", color: LiteweightTheme.metricSets, index: 2)
             finishMetric("Exercises", value: "\(finishRecap.exerciseCount)", color: LiteweightTheme.accent, index: 3)
             finishMetric("Avg RPE", value: finishRecap.averageRPE, color: LiteweightTheme.metricEffort, index: 4)
@@ -3279,43 +3282,47 @@ struct CurrentWorkoutView: View {
     private var completedTrackingSets: [WorkoutSet] {
         workoutExercises.flatMap { workoutSets(for: $0) }.filter(\.isCompleted)
     }
-    private var workoutWorkLabel: String {
-        if workout.trackedCompletedVolume > 0 || completedTrackingSets.isEmpty { return "Volume" }
-        if completedTrackingSets.contains(where: { $0.trackingType.usesDistance }) { return "Distance" }
-        if completedTrackingSets.contains(where: { $0.trackingType.usesDuration }) { return "Set Time" }
-        return "Reps"
-    }
-    private var workoutWorkUnit: String? {
-        switch workoutWorkLabel {
-        case "Volume": return settingsStore.weightUnit.unit.symbol
-        case "Distance": return WorkoutSet.distanceUnit(settingsStore.weightUnit)
-        case "Reps": return "reps"
-        default: return nil
-        }
-    }
-    private var workoutWorkTint: Color {
-        workoutWorkLabel == "Volume" ? LiteweightTheme.metricVolume : (workoutWorkLabel == "Reps" ? LiteweightTheme.metricSets : LiteweightTheme.metricTime)
-    }
-    private var workoutVolumeNumber: String {
-        if workoutWorkLabel == "Distance" {
-            let meters = completedTrackingSets.compactMap(\.distanceValue).reduce(0, +)
-            return WorkoutSet.distanceTitle(meters, weightUnit: settingsStore.weightUnit).components(separatedBy: " ").dropLast().joined(separator: " ")
-        }
-        if workoutWorkLabel == "Set Time" {
-            return SetTrackingType.durationText(completedTrackingSets.compactMap(\.durationValue).reduce(0, +))
-        }
-        if workoutWorkLabel == "Reps" { return String(completedTrackingSets.reduce(0) { $0 + Int($1.repetitionsValue) }) }
-
-        let displayWeight = WeightUnit.convert(
-            weight: workout.trackedCompletedVolume,
-            from: .metric,
-            to: settingsStore.weightUnit
-        )
-        return settingsStore.weightUnit.displayNumberFormatter.string(from: NSNumber(value: displayWeight)) ?? "0"
+    /// The summary's work figure: label, number, unit and tint from one pass over the completed sets.
+    /// As separate properties each one recomputed the workout's volume, several times per redraw.
+    private struct WorkMetric {
+        let label: String
+        let number: String
+        let unit: String?
+        let tint: Color
+        let volume: Double
+        var title: String { [number, unit].compactMap { $0 }.joined(separator: " ") }
     }
 
-    private var workoutVolumeTitle: String {
-        [workoutVolumeNumber, workoutWorkUnit].compactMap { $0 }.joined(separator: " ")
+    private var workMetric: WorkMetric {
+        let completed = completedTrackingSets
+        let volume = workout.trackedCompletedVolume
+        let weightUnit = settingsStore.weightUnit
+        let label: String
+        if volume > 0 || completed.isEmpty { label = "Volume" }
+        else if completed.contains(where: { $0.trackingType.usesDistance }) { label = "Distance" }
+        else if completed.contains(where: { $0.trackingType.usesDuration }) { label = "Set Time" }
+        else { label = "Reps" }
+        let number: String
+        let unit: String?
+        switch label {
+        case "Distance":
+            let meters = completed.compactMap(\.distanceValue).reduce(0, +)
+            number = WorkoutSet.distanceTitle(meters, weightUnit: weightUnit).components(separatedBy: " ").dropLast().joined(separator: " ")
+            unit = WorkoutSet.distanceUnit(weightUnit)
+        case "Set Time":
+            number = SetTrackingType.durationText(completed.compactMap(\.durationValue).reduce(0, +))
+            unit = nil
+        case "Reps":
+            number = String(completed.reduce(0) { $0 + Int($1.repetitionsValue) })
+            unit = "reps"
+        default:
+            let displayWeight = WeightUnit.convert(weight: volume, from: .metric, to: weightUnit)
+            number = weightUnit.displayNumberFormatter.string(from: NSNumber(value: displayWeight)) ?? "0"
+            unit = weightUnit.unit.symbol
+        }
+        let tint = label == "Volume" ? LiteweightTheme.metricVolume
+            : (label == "Reps" ? LiteweightTheme.metricSets : LiteweightTheme.metricTime)
+        return WorkMetric(label: label, number: number, unit: unit, tint: tint, volume: volume)
     }
 
     private func workoutSets(for workoutExercise: WorkoutExercise) -> [WorkoutSet] {

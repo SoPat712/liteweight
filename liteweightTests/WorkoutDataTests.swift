@@ -2763,6 +2763,7 @@ final class ExerciseRecencyTests: XCTestCase {
         let noPicture = try XCTUnwrap(store.builtInExercises.first { $0.title == "1 2 Stick Drill" })
         XCTAssertFalse(store.isBrowsable(hidden))
         XCTAssertFalse(store.isBrowsable(noPicture))
+        let before = store.listingSnapshot
 
         workout(in: context, exercises: [hidden], at: Date(timeIntervalSince1970: 1000))
         let routine = WorkoutRoutine.create(context: context)
@@ -2782,6 +2783,14 @@ final class ExerciseRecencyTests: XCTestCase {
 
         XCTAssertTrue(store.isBrowsable(hidden))
         XCTAssertTrue(store.isBrowsable(noPicture))
+
+        // The Watch library orders and filters a snapshot off the main thread: it must agree with the store
+        // and keep what it captured.
+        let after = store.listingSnapshot
+        XCTAssertTrue(after.isBrowsable(hidden))
+        XCTAssertTrue(after.isBrowsable(noPicture))
+        XCTAssertFalse(before.isBrowsable(hidden))
+        XCTAssertEqual(after.shownExercises.map(\.uuid), store.shownExercises.map(\.uuid))
     }
 
     func testSearchAndBrowseShareRecencyWithTitleTiesAndStableUnseenOrder() {

@@ -58,8 +58,32 @@ public class ExerciseStore: ObservableObject {
     }
     
     public var shownExercises: [Exercise] {
-        let hidden = Set(userDefaults.refreshedHiddenExerciseUuids())
-        return orderedByRecency(exercises.filter { !hidden.contains($0.uuid) })
+        listingSnapshot.shownExercises
+    }
+
+    /// What `shownExercises` and `isBrowsable(_:)` read, captured on the main thread. Copying is cheap
+    /// (the arrays and sets are copy-on-write), so a background task can do the ordering and filtering.
+    public struct ListingSnapshot {
+        let exercises: [Exercise]
+        let hiddenIDs: Set<UUID>
+        let lastPerformedDates: [UUID: Date]
+        let secondaryIDs: Set<UUID>
+        let referencedIDs: Set<UUID>
+
+        public var shownExercises: [Exercise] {
+            ExerciseRecency.ordered(exercises.filter { !hiddenIDs.contains($0.uuid) }, dates: lastPerformedDates)
+        }
+
+        public func isBrowsable(_ exercise: Exercise) -> Bool {
+            ExerciseStore.isBrowsable(exercise.uuid, secondaryIDs: secondaryIDs,
+                                      lastPerformedDates: lastPerformedDates, referencedIDs: referencedIDs)
+        }
+    }
+
+    public var listingSnapshot: ListingSnapshot {
+        ListingSnapshot(exercises: exercises, hiddenIDs: Set(userDefaults.refreshedHiddenExerciseUuids()),
+                        lastPerformedDates: lastPerformedDates, secondaryIDs: catalogSecondaryIDs,
+                        referencedIDs: workoutReferencedExerciseIDs)
     }
     
     public var hiddenExercises: [Exercise] {
@@ -70,9 +94,13 @@ public class ExerciseStore: ObservableObject {
     /// Whether a list shows this exercise before searching or asking for more.
     /// Anything the person has used always stays, and custom exercises are never secondary.
     public func isBrowsable(_ exercise: Exercise) -> Bool {
-        !catalogSecondaryIDs.contains(exercise.uuid)
-            || lastPerformedDates[exercise.uuid] != nil
-            || workoutReferencedExerciseIDs.contains(exercise.uuid)
+        Self.isBrowsable(exercise.uuid, secondaryIDs: catalogSecondaryIDs,
+                         lastPerformedDates: lastPerformedDates, referencedIDs: workoutReferencedExerciseIDs)
+    }
+
+    private static func isBrowsable(_ id: UUID, secondaryIDs: Set<UUID>, lastPerformedDates: [UUID: Date],
+                                    referencedIDs: Set<UUID>) -> Bool {
+        !secondaryIDs.contains(id) || lastPerformedDates[id] != nil || referencedIDs.contains(id)
     }
 
     /// What a list shows for these matches. Searching or asking for more reaches everything,

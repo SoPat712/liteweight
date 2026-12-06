@@ -2252,6 +2252,25 @@ final class SetTrackingTypeTests: XCTestCase {
         XCTAssertEqual(exercise.trackedCompletedVolume, 200)
     }
 
+    func testExerciseVolumeMatchesTheSumOfItsSetVolumes() {
+        let container = setUpInMemoryNSPersistentContainer()
+        for timedIndex in [nil, 3] as [Int?] {
+            let exercise = WorkoutExercise.create(context: container.viewContext)
+            let rows: [(weight: Double, reps: Int16, done: Bool)] = [(60, 8, true), (62.5, 6, true), (40, 10, false), (20, 5, true)]
+            for (index, row) in rows.enumerated() {
+                let set = WorkoutSet.create(context: container.viewContext)
+                set.workoutExercise = exercise
+                set.weightValue = row.weight
+                set.repetitionsValue = row.reps
+                set.isCompleted = row.done
+                if index == timedIndex { set.durationValue = 45 }
+            }
+            let perSet = (exercise.workoutSets?.array as? [WorkoutSet] ?? [])
+                .filter(\.isCompleted).reduce(0) { $0 + $1.trackedVolume }
+            XCTAssertEqual(exercise.trackedCompletedVolume, perSet, "timed set at \(String(describing: timedIndex))")
+        }
+    }
+
     func testPreferencePayloadMergesNewerValuesWithoutErasingUnrelatedExercises() throws {
         let suite = "SetTrackingTypeTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

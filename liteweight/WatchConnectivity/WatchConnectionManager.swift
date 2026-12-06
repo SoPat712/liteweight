@@ -2092,19 +2092,18 @@ extension WatchConnectionManager {
         let appUnit = SettingsStore.shared.weightUnit
         let wireUnit: WatchWorkoutWeightUnit = appUnit == .imperial ? .pound : .kilogram
         let exerciseCatalog = ExerciseStore.shared.exercises
-        // Read the store here; build the picks with the rest of the library off the main thread.
-        // Logging a set updates last-performed dates, which reschedules this, and building ~900
-        // picks here blocked the main thread mid-animation (build 135).
-        let shown = ExerciseStore.shared.shownExercises
-        let unlisted = Set(shown.lazy.filter { !ExerciseStore.shared.isBrowsable($0) }.map(\.uuid))
+        // Snapshot the store here; order, filter and build the picks with the rest of the library off
+        // the main thread. Logging a set updates last-performed dates, which reschedules this, and
+        // sorting ~900 exercises here blocked the main thread mid-animation.
+        let listing = ExerciseStore.shared.listingSnapshot
         let context = WorkoutDataStorage.shared.persistentContainer.newBackgroundContext()
         context.undoManager = nil
         context.perform { [weak self] in
             guard let self else { return }
-            let picks = shown.map {
+            let picks = listing.shownExercises.map {
                 WatchExercisePick(id: $0.uuid, name: $0.title, muscle: $0.muscleGroup,
                                   imageURL: $0.imageURL?.absoluteString,
-                                  listed: unlisted.contains($0.uuid) ? false : nil,
+                                  listed: listing.isBrowsable($0) ? nil : false,
                                   aliases: Array(Set($0.alias + [$0.originalTitle])).sorted())
             }
             do {
