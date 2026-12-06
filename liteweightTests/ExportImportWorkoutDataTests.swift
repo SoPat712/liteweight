@@ -1273,6 +1273,54 @@ extension ExportImportWorkoutDataTests {
         XCTAssertEqual(catalog[1].animationFilename, "0003-kept.gif")
     }
 
+    /// `nameKey` has an ASCII fast path; it must give the same key as Foundation's folding.
+    func testNameKeyMatchesFoundationFoldingForEveryCatalogName() {
+        func foundationKey(_ name: String) -> String {
+            name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        let store = ExerciseStore(customExercisesURL: nil)
+        var names = ["", " ", "--", "Bench Press: Barbell", "  Pull-Up (Wide Grip)  ", "90/90 Hip Switch",
+                     "UPPER_lower", "Tab\tand\nnewline", "Café Crunch", "Straße Row", "ＦＵＬＬ Width", "Curl 🏋️ Up"]
+        names += (0..<128).map { "Ab" + String(Character(Unicode.Scalar(UInt8($0)))) + "Cd" }
+        for exercise in store.builtInExercises {
+            names += [exercise.title, exercise.originalTitle] + exercise.alias + exercise.equipment
+        }
+        XCTAssertGreaterThan(names.count, 3_000)
+        for name in names {
+            XCTAssertEqual(ExerciseCatalogMetadata.nameKey(name), foundationKey(name), name.debugDescription)
+        }
+    }
+
+    /// Media URLs parse the filename as a string; they must match the file-URL parsing they replaced.
+    func testMediaURLsMatchFileURLParsingForEveryCatalogExercise() {
+        func fileURLMediaURL(_ filename: String?) -> URL? {
+            guard let filename, !filename.isEmpty else { return nil }
+            let basename = URL(fileURLWithPath: filename).deletingPathExtension().lastPathComponent
+            guard let separator = basename.firstIndex(of: "-") else { return nil }
+            let exerciseID = String(basename[basename.index(after: separator)...])
+            guard !exerciseID.isEmpty else { return nil }
+            return URL(string: "https://static.exercisedb.dev/media/\(exerciseID).gif")
+        }
+        func fixture(animation: String?) -> Exercise {
+            Exercise(
+                uuid: UUID(), everkineticId: 1, title: "Row", alias: [], description: nil, primaryMuscle: [],
+                secondaryMuscle: [], equipment: [], steps: [], tips: [], references: [], pdfPaths: [],
+                imageFilename: nil, animationFilename: animation
+            )
+        }
+        var exercises = ExerciseStore(customExercisesURL: nil).builtInExercises
+        XCTAssertGreaterThan(exercises.filter { $0.animationURL != nil }.count, 1_000)
+        let shapes: [String?] = [nil, "", "0001-abc.gif", "dir/0002-def.jpg", "0003-ghi", "0004-two.part.gif",
+                                 "-lead.gif", "trail-.gif", "plain.gif", "0005-dir/", "a/b/0006-deep.gif"]
+        exercises += shapes.map(fixture)
+        for exercise in exercises {
+            XCTAssertEqual(exercise.animationURL, fileURLMediaURL(exercise.animationFilename),
+                           exercise.animationFilename ?? "nil")
+        }
+    }
+
     func testBundledLegacyExercisesAllHavePicturesExceptTheReviewedGap() {
         let store = ExerciseStore(customExercisesURL: nil)
         let withoutPicture = store.builtInExercises.filter { !$0.pdfPaths.isEmpty && $0.imageURL == nil }

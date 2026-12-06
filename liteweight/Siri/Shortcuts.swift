@@ -28,24 +28,28 @@ enum Shortcuts {
             // Catalog source names, so display renaming can't widen the suggestion set.
             ["Bench Press: Barbell", "Squat: Barbell", "Deadlift: Barbell"].contains(exercise.originalTitle)
         }
-        
-        let prShortcuts = exercises.compactMap { exercise -> INShortcut? in
-            let intent = ViewPersonalRecordsIntent()
-            intent.exercise = exercise.intentExercise
-            return INShortcut(intent: intent)
+
+        // The first intent loads the Intents schema, tens of milliseconds that launch
+        // used to spend on the main thread before Home could draw.
+        DispatchQueue.global(qos: .utility).async {
+            let prShortcuts = exercises.compactMap { exercise -> INShortcut? in
+                let intent = ViewPersonalRecordsIntent()
+                intent.exercise = exercise.intentExercise
+                return INShortcut(intent: intent)
+            }
+
+            let oneRepMaxShortcuts = exercises.compactMap { exercise -> INShortcut? in
+                let intent = ViewOneRepMaxIntent()
+                intent.exercise = exercise.intentExercise
+                return INShortcut(intent: intent)
+            }
+
+            let workoutShortcuts = [INStartWorkoutIntent(), INEndWorkoutIntent(), INCancelWorkoutIntent()]
+                .map { INShortcut(intent: $0) }
+                .compactMap { $0 }
+
+            INVoiceShortcutCenter.shared.setShortcutSuggestions(prShortcuts + oneRepMaxShortcuts + workoutShortcuts)
         }
-        
-        let oneRepMaxShortcuts = exercises.compactMap { exercise -> INShortcut? in
-            let intent = ViewOneRepMaxIntent()
-            intent.exercise = exercise.intentExercise
-            return INShortcut(intent: intent)
-        }
-        
-        let workoutShortcuts = [INStartWorkoutIntent(), INEndWorkoutIntent(), INCancelWorkoutIntent()]
-            .map { INShortcut(intent: $0) }
-            .compactMap { $0 }
-        
-        INVoiceShortcutCenter.shared.setShortcutSuggestions(prShortcuts + oneRepMaxShortcuts + workoutShortcuts)
     }
     
     /// Used for the Siri Watch face on the Apple Watch

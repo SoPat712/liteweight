@@ -217,9 +217,37 @@ public struct ExerciseCatalogMetadata {
     }
 
     public static func nameKey(_ name: String) -> String {
-        name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+        if let key = asciiNameKey(name) { return key }
+        return name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: posixLocale)
+            .components(separatedBy: nameSeparators)
             .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    private static let posixLocale = Locale(identifier: "en_US_POSIX")
+    private static let nameSeparators = CharacterSet.alphanumerics.inverted
+
+    /// `nameKey` for plain ASCII, which is nearly every catalog name and alias. There, folding is
+    /// lowercasing and every byte that isn't a letter or digit separates words, so this returns the
+    /// same key without Foundation's folding; launch keys thousands of names on the main thread.
+    private static func asciiNameKey(_ name: String) -> String? {
+        var key: [UInt8] = []
+        key.reserveCapacity(name.utf8.count)
+        var separated = false
+        for byte in name.utf8 {
+            let folded: UInt8
+            switch byte {
+            case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "0")...UInt8(ascii: "9"): folded = byte
+            case UInt8(ascii: "A")...UInt8(ascii: "Z"): folded = byte + 32
+            case 0x80...: return nil
+            default:
+                separated = true
+                continue
+            }
+            if separated, !key.isEmpty { key.append(UInt8(ascii: " ")) }
+            separated = false
+            key.append(folded)
+        }
+        return String(decoding: key, as: UTF8.self)
     }
 
     private static func copy(_ exercise: Exercise, title: String? = nil, aliases: [String]) -> Exercise {

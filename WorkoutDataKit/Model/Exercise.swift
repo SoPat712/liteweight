@@ -10,7 +10,7 @@ import Foundation
 
 private final class ExerciseMediaBundleToken: NSObject {}
 
-public struct Exercise: Hashable {
+public struct Exercise: Hashable, Sendable {
     public static let exerciseMediaProvider = "ExerciseDB V1"
     public static let mediaAttribution = "© Gym Visual — gymvisual.com"
 
@@ -84,7 +84,9 @@ public struct Exercise: Hashable {
 
     private static func mediaURL(filename: String?) -> URL? {
         guard let filename = filename, !filename.isEmpty else { return nil }
-        let basename = URL(fileURLWithPath: filename).deletingPathExtension().lastPathComponent
+        // String path parsing only: a relative file URL asks the system for the working
+        // directory on every call, and lists and launch read this for every exercise.
+        let basename = ((filename as NSString).lastPathComponent as NSString).deletingPathExtension
         guard let separator = basename.firstIndex(of: "-") else { return nil }
         let exerciseID = String(basename[basename.index(after: separator)...])
         guard !exerciseID.isEmpty else { return nil }
