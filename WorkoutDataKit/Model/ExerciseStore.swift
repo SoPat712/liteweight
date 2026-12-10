@@ -119,12 +119,11 @@ public class ExerciseStore: ObservableObject {
     public init(builtInExercisesURL: URL = ExerciseStore.defaultBuiltInExercisesURL, customExercisesURL: URL?, userDefaults: UserDefaults = UserDefaults.standard) {
         self.userDefaults = userDefaults
         self.customExercisesURL = customExercisesURL
-        let catalog = Self.loadBuiltInExercises(builtInExercisesURL: builtInExercisesURL)
+        let files = Self.loadBundledFiles(builtInExercisesURL: builtInExercisesURL)
+        let catalog = Self.loadBuiltInExercises(files)
         builtInExercises = catalog
-        catalogSecondaryIDs = ExerciseCatalogMetadata.secondaryIDs(
-            in: catalog, duplicates: Self.loadCatalogDuplicates(builtInExercisesURL: builtInExercisesURL)
-        )
-        let preferredAliases = Self.loadPreferredAliases(builtInExercisesURL: builtInExercisesURL)
+        catalogSecondaryIDs = ExerciseCatalogMetadata.secondaryIDs(in: catalog, duplicates: files.duplicates)
+        let preferredAliases = files.aliases
         let metadata = ExerciseCatalogMetadata(exercises: catalog, preferredAliases: preferredAliases)
         catalogMetadata = metadata
         customExercises = Self.loadCustomExercises(customExercisesURL: customExercisesURL).map(metadata.enriching)
@@ -136,19 +135,49 @@ public class ExerciseStore: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
     }
     
-    private static func loadBuiltInExercises(builtInExercisesURL: URL?) -> [Exercise] {
+    /// The bundled catalog files, decoded once each.
+    private struct BundledFiles {
+        var legacy: Result<[Exercise], Error> = .success([])
+        var templates: [Exercise] = []
+        var art: [ExerciseCatalogMetadata.LegacyArt] = []
+        var duplicates: [ExerciseCatalogMetadata.CatalogDuplicate] = []
+        var aliases: [String: UUID] = [:]
+    }
+
+    /// The files don't depend on each other, so they decode side by side: launch waits for the
+    /// largest one instead of all of them in turn.
+    private static func loadBundledFiles(builtInExercisesURL: URL?) -> BundledFiles {
         guard let builtInExercisesURL = builtInExercisesURL else { fatalError("Built in exercises URL invalid") }
+        let lock = NSLock()
+        var files = BundledFiles()
+        DispatchQueue.concurrentPerform(iterations: 5) { index in
+            switch index {
+            case 0:
+                let legacy = Result { try JSONDecoder().decode([Exercise].self, from: Data(contentsOf: builtInExercisesURL)) }
+                lock.withLock { files.legacy = legacy }
+            case 1:
+                let templates = loadMetadataTemplates(builtInExercisesURL: builtInExercisesURL)
+                lock.withLock { files.templates = templates }
+            case 2:
+                let art = loadLegacyArt(builtInExercisesURL: builtInExercisesURL)
+                lock.withLock { files.art = art }
+            case 3:
+                let duplicates = loadCatalogDuplicates(builtInExercisesURL: builtInExercisesURL)
+                lock.withLock { files.duplicates = duplicates }
+            default:
+                let aliases = loadPreferredAliases(builtInExercisesURL: builtInExercisesURL)
+                lock.withLock { files.aliases = aliases }
+            }
+        }
+        return files
+    }
+
+    private static func loadBuiltInExercises(_ files: BundledFiles) -> [Exercise] {
         do {
-            let legacy = try JSONDecoder().decode([Exercise].self, from: Data(contentsOf: builtInExercisesURL))
-            let exercises = ExerciseCatalogMetadata.updatingCatalog(
-                legacy, with: loadMetadataTemplates(builtInExercisesURL: builtInExercisesURL)
-            )
-            let illustrated = ExerciseCatalogMetadata.addingLegacyArt(
-                loadLegacyArt(builtInExercisesURL: builtInExercisesURL), to: exercises
-            )
-            let aliases = loadPreferredAliases(builtInExercisesURL: builtInExercisesURL)
+            let exercises = ExerciseCatalogMetadata.updatingCatalog(try files.legacy.get(), with: files.templates)
+            let illustrated = ExerciseCatalogMetadata.addingLegacyArt(files.art, to: exercises)
             return ExerciseCatalogMetadata.usingDisplayTitles(
-                ExerciseCatalogMetadata.addingAliases(aliases, to: illustrated)
+                ExerciseCatalogMetadata.addingAliases(files.aliases, to: illustrated)
             )
         } catch {
             fatalError("Error decoding built in exercises: \(error.localizedDescription)")

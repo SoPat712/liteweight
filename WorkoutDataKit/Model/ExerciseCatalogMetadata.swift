@@ -64,7 +64,7 @@ public struct ExerciseCatalogMetadata {
         let equipment = Set(exercise.equipment.map { $0.lowercased() })
         for rule in displayEquipmentPrefixes where !equipment.isDisjoint(with: rule.equipment) {
             guard let range = title.range(of: rule.prefix + " ", options: [.anchored, .caseInsensitive],
-                                          locale: Locale(identifier: "en_US_POSIX")) else { continue }
+                                          locale: posixLocale) else { continue }
             let movement = String(title[range.upperBound...])
             guard !movement.isEmpty else { continue }
             return movement + ": " + rule.suffix
@@ -93,7 +93,7 @@ public struct ExerciseCatalogMetadata {
     }()
 
     private static func titleKey(_ title: String) -> String {
-        title.folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        title.folding(options: [.caseInsensitive], locale: posixLocale)
     }
 
     /// Update known records in place and append new canonical definitions. Legacy
