@@ -1946,6 +1946,90 @@ struct LiteweightMuscleFigure: View {
         static var images: [Key: UIImage] = [:]
     }
 
+    /// Drawn pictures also go to Caches, so Home's first frame after launch reads a small file
+    /// instead of drawing the body map again (tens of milliseconds per side). Each build keeps
+    /// its own folder because the palette or the map can change between builds. Files hold the
+    /// raw pixels, LZFSE-compressed: decoding a PNG at launch first loads the image decoders,
+    /// which costs about as much as the drawing it replaces.
+    private enum DiskCache {
+        static let directory: URL? = {
+            guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+            let root = caches.appendingPathComponent("MuscleFigures", isDirectory: true)
+            let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+            return root.appendingPathComponent(build, isDirectory: true)
+        }()
+        static let queue = DispatchQueue(label: "liteweight.muscle-figure-cache", qos: .utility)
+        /// History rows add a picture per distinct workout; past this many the folder starts over.
+        static let limit = 400
+        static let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
+        static let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+
+        static func file(for key: Key) -> URL? {
+            // Plain string building: interpolating the SwiftUI enums goes through runtime
+            // reflection, slow on its first use at launch.
+            var name = key.side.rawValue
+            for groups in [key.primary, key.secondary] {
+                name += "|"
+                for group in groups.keys.sorted() {
+                    name += group + "=" + groups[group, default: []].map(\.rawValue).joined(separator: ",") + ";"
+                }
+            }
+            name += key.colorScheme == .dark ? "|dark" : "|light"
+            name += key.colorSchemeContrast == .increased ? "|increased" : "|standard"
+            for value in [key.displayScale, key.width, key.height] { name += "|" + String(Int((value * 100).rounded())) }
+            // FNV-1a: stable across launches, unlike Hasher.
+            var hash: UInt64 = 0xcbf29ce484222325
+            for byte in name.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
+            return directory?.appendingPathComponent(String(hash, radix: 16) + ".bitmap")
+        }
+
+        static func read(_ key: Key) -> UIImage? {
+            guard let file = file(for: key),
+                  let stored = try? NSData(contentsOf: file).decompressed(using: .lzfse) as Data,
+                  stored.count > 8 else { return nil }
+            let width = Int(stored.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })
+            let height = Int(stored.dropFirst(4).prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })
+            let pixels = stored.dropFirst(8)
+            guard width > 0, height > 0, pixels.count == width * height * 4,
+                  let provider = CGDataProvider(data: Data(pixels) as CFData),
+                  let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                                      bytesPerRow: width * 4, space: colorSpace,
+                                      bitmapInfo: CGBitmapInfo(rawValue: bitmapInfo), provider: provider,
+                                      decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+            else { return nil }
+            return UIImage(cgImage: image, scale: key.displayScale, orientation: .up)
+        }
+
+        static func write(_ image: CGImage, for key: Key) {
+            guard let file = file(for: key), let directory else { return }
+            queue.async {
+                let width = image.width, height = image.height
+                var pixels = Data(count: width * height * 4)
+                let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+                    guard let context = CGContext(data: buffer.baseAddress, width: width, height: height,
+                                                  bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                  space: colorSpace, bitmapInfo: bitmapInfo) else { return false }
+                    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+                    return true
+                }
+                guard drawn else { return }
+                var stored = Data()
+                for value in [UInt32(width), UInt32(height)] { withUnsafeBytes(of: value) { stored.append(contentsOf: $0) } }
+                stored.append(pixels)
+                guard let compressed = try? (stored as NSData).compressed(using: .lzfse) as Data else { return }
+                let manager = FileManager.default
+                if let names = try? manager.contentsOfDirectory(atPath: directory.path) {
+                    if names.count >= limit { try? manager.removeItem(at: directory) }
+                } else {
+                    // First write for this build: drop earlier builds' folders.
+                    try? manager.removeItem(at: directory.deletingLastPathComponent())
+                }
+                try? manager.createDirectory(at: directory, withIntermediateDirectories: true)
+                try? compressed.write(to: file, options: .atomic)
+            }
+        }
+    }
+
     private var highlights: Highlights {
         var result = Highlights()
         var seen = Set<Muscle>()
@@ -1999,14 +2083,23 @@ struct LiteweightMuscleFigure: View {
             height: height
         )
         if let image = PictureCache.images[key] { return image }
+        if let image = DiskCache.read(key) {
+            remember(image, for: key)
+            return image
+        }
         let renderer = ImageRenderer(content: figure(side, highlights)
             .frame(width: key.width, height: key.height))
         renderer.scale = displayScale
         renderer.isOpaque = false
         guard let image = renderer.uiImage else { return nil }
+        remember(image, for: key)
+        if let cgImage = image.cgImage { DiskCache.write(cgImage, for: key) }
+        return image
+    }
+
+    @MainActor private func remember(_ image: UIImage, for key: Key) {
         if PictureCache.images.count >= 120 { PictureCache.images.removeAll(keepingCapacity: true) }
         PictureCache.images[key] = image
-        return image
     }
 
     private func figure(_ side: BodySide, _ highlights: Highlights) -> some View {
