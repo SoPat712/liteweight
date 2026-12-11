@@ -130,6 +130,14 @@ struct WorkoutDetailView: View {
                 Text(persistenceError ?? "Please try again.")
             }
         }
+        #if DEBUG
+        .onAppear {
+            // Screenshot hook: open the details editor directly.
+            if ProcessInfo.processInfo.arguments.contains("-liteweightInspectWorkoutDetailsEditor") {
+                showingDetailsEditor = true
+            }
+        }
+        #endif
         .sheet(isPresented: $showingDetailsEditor) {
             CompletedWorkoutDetailsEditor(
                 title: workout.displayTitle(in: exerciseStore.exercises),

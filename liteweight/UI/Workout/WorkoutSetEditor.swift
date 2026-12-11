@@ -722,6 +722,7 @@ struct PlateInventoryRows: View {
                 }
             }
             .accessibilityLabel("\(weight.formatted()) \(unit.unit.symbol) plates")
+            .tint(LiteweightTheme.accent)
         }
         .sensoryFeedback(.selection, trigger: selectionFeedback) { _, _ in SettingsStore.shared.workoutHaptics }
     }

@@ -1050,6 +1050,24 @@ struct CurrentWorkoutView: View {
                 showingFinishEditor = true
             } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectWorkoutDuration") {
                 activeSheet = .workoutTime
+            } else if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-liteweightInspectLoggerSheet"),
+                      ProcessInfo.processInfo.arguments.indices.contains(index + 1) {
+                // Opens one logger sheet for screenshots: restTimer, workoutOptions, plates, warmups, notes,
+                // superset or arrange.
+                let firstSet = (workoutExercises.first?.workoutSets?.array as? [WorkoutSet])?.first
+                switch ProcessInfo.processInfo.arguments[index + 1] {
+                case "restTimer": activeSheet = .restTimer
+                case "workoutOptions": activeSheet = .workoutOptions
+                case "plates": if let firstSet { activeSheet = .plates(firstSet) }
+                case "warmups": if let firstSet { activeSheet = .warmups(firstSet) }
+                case "notes":
+                    if let exercise = workoutExercises.first {
+                        noteEditor = NoteEditor(exercise: exercise, isRoutine: false, showsAllNotes: false)
+                    }
+                case "superset": supersetExercise = workoutExercises.first
+                case "arrange": showingArrangeExercises = true
+                default: break
+                }
             } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectCollapsedSummary") {
                 workoutSummaryState.collapsedWorkouts.insert(workoutSummaryKey)
                 if let workoutID = workout.uuid {
@@ -3170,9 +3188,11 @@ struct CurrentWorkoutView: View {
                         .foregroundStyle(LiteweightTheme.secondaryText)
                 }
             }
+            .tint(LiteweightTheme.accent)
 
             Toggle("Update Linked Workout", isOn: $updateLinkedRoutine)
                 .disabled(workout.workoutRoutine == nil)
+                .tint(LiteweightTheme.accent)
 
             Button {
                 showingVisibilityInfo = true

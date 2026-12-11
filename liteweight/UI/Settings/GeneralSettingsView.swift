@@ -444,8 +444,10 @@ struct SettingsToggle: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // Switches use the accent, never the stock green.
             Toggle(isOn: $isOn) { title }
                 .labelsHidden()
+                .tint(LiteweightTheme.accent)
         }
         .accessibilityRepresentation {
             Toggle(isOn: $isOn) { title }
