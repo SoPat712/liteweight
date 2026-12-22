@@ -733,6 +733,7 @@ final class WorkoutLiveActivityReconciliationTests: XCTestCase {
     }
 
     /// The logger fills reps in from the set before; the activity has to show and log the same number.
+    @MainActor
     func testActivityShowsAndLogsTheRepetitionsTheLoggerFillsIn() throws {
         sets[1].weightValue = 62.5
         sets[1].repetitions = nil
@@ -750,14 +751,16 @@ final class WorkoutLiveActivityReconciliationTests: XCTestCase {
         XCTAssertEqual(sets[1].repetitionsValue, 5)
     }
 
+    @MainActor
     func testActivityCarriesTheLastLoggedSetIntoAnUntouchedOne() throws {
         sets[0].weightValue = 45
         sets[0].repetitionsValue = 10
         sets[1].weight = nil
         sets[1].repetitions = nil
-        let carried = SetValuePrefill.Values(weight: 45, repetitions: 10)
+        let carried = try XCTUnwrap(exercise.prefilledValues(for: sets[1]))
 
-        XCTAssertEqual(exercise.prefilledValues(for: sets[1]), carried)
+        XCTAssertEqual(carried.weight, 45)
+        XCTAssertEqual(carried.repetitions, 10)
         XCTAssertEqual(reconcile(prior: priorState()).nextSet?.result,
                        sets[1].resultTitle(values: carried, weightUnit: SettingsStore.shared.weightUnit))
 
