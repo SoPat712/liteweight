@@ -1071,8 +1071,13 @@ struct StartWorkoutView: View {
             Button {
                 if let suggestion { startSuggestedWorkout(suggestion.workout.id) } else { startEmptyWorkout() }
             } label: {
-                Label(suggestion.map { "Start \($0.workout.title)" } ?? (showsMostRested ? "Start Empty Workout" : "Start Workout"),
-                      systemImage: "play.fill")
+                Label {
+                    Text(suggestion.map { "Start \($0.workout.title)" } ?? (showsMostRested ? "Start Empty Workout" : "Start Workout"))
+                } icon: {
+                    // As above: the list's accent would hide the icon on the blue button.
+                    Image(systemName: "play.fill")
+                        .foregroundStyle(showsMostRested ? LiteweightTheme.primaryText : LiteweightTheme.onAccent)
+                }
                     .font(.headline)
                     .frame(maxWidth: .infinity)
             }
@@ -1960,7 +1965,12 @@ private struct MostRestedWorkoutCard: View {
             MostRestedTip(generation: tipGeneration).invalidate(reason: .actionPerformed)
             onStart()
         } label: {
-            Label("Start \(suggestion.workout.title)", systemImage: "play.fill")
+            Label {
+                Text("Start \(suggestion.workout.title)")
+            } icon: {
+                // A list tints its labels' icons with the accent, which vanished on the blue button.
+                Image(systemName: "play.fill").foregroundStyle(LiteweightTheme.onAccent)
+            }
                 .font(.headline)
                 .frame(maxWidth: .infinity)
         }
