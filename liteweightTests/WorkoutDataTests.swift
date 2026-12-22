@@ -3545,6 +3545,16 @@ final class WorkoutOrganizationTests: XCTestCase {
     }
     private var groups: [UUID?] { exercises.map(\.supersetUuid) }
 
+    func testSupersetEndsWhenOnlyOneExerciseIsLeft() throws {
+        try WorkoutOrganization.setSuperset(in: workout, source: exercises[0], partnerIDs: [exercises[1].objectID])
+        try WorkoutOrganization.setSuperset(in: workout, source: exercises[2], partnerIDs: [exercises[4].objectID])
+        // Only even exercises have a completed set, so finishing drops exercise 1 and keeps 2 and 4.
+        workout.deleteExercisesWhereAllSetsAreUncompleted()
+        XCTAssertNil(exercises[0].supersetUuid)
+        XCTAssertNotNil(exercises[2].supersetUuid)
+        XCTAssertEqual(exercises[2].supersetUuid, exercises[4].supersetUuid)
+    }
+
     func testCreatesOnlySelectedPairWithoutChangingSetsOrOrder() throws {
         let originalOrder = order
         let originalSetIDs = sets.map(\.objectID)

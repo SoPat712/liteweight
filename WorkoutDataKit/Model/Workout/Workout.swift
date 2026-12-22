@@ -338,6 +338,16 @@ extension Workout {
             managedObjectContext?.delete(workoutExercise)
             workoutExercise.workout?.removeFromWorkoutExercises(workoutExercise)
         }
+        unlinkLoneSupersetExercises()
+    }
+
+    /// A superset needs two exercises. When only one is left, it's an ordinary exercise again.
+    public func unlinkLoneSupersetExercises() {
+        let exercises = (workoutExercises?.array as? [WorkoutExercise] ?? []).filter { !$0.isDeleted }
+        let groups = Dictionary(grouping: exercises.filter { $0.supersetUuid != nil }) { $0.supersetUuid }
+        for members in groups.values where members.count == 1 {
+            members.forEach { $0.supersetUuid = nil }
+        }
     }
     
     public func deleteUncompletedSets() {

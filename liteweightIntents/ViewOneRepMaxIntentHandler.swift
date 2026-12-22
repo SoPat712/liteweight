@@ -20,7 +20,7 @@ class ViewOneRepMaxIntentHandler: NSObject, ViewOneRepMaxIntentHandling {
         }
 
         let request: NSFetchRequest<WorkoutSet> = WorkoutSet.fetchRequest()
-        request.predicate = NSPredicate(format: "\(#keyPath(WorkoutSet.workoutExercise.exerciseUuid)) == %@", exercise.uuid as CVarArg)
+        request.predicate = NSPredicate(format: "\(#keyPath(WorkoutSet.workoutExercise.exerciseUuid)) == %@ AND \(#keyPath(WorkoutSet.isCompleted)) == YES", exercise.uuid as CVarArg)
         request.sortDescriptors = [NSSortDescriptor(keyPath: \WorkoutSet.workoutExercise?.workout?.start, ascending: false)]
         guard let sets = try? WorkoutDataStorage.shared.persistentContainer.viewContext.fetch(request) else {
             completion(.init(code: .failure, userActivity: nil))
@@ -28,7 +28,9 @@ class ViewOneRepMaxIntentHandler: NSObject, ViewOneRepMaxIntentHandling {
         }
 
         let oneRepMaxSets = sets.compactMap { workoutSet -> (WorkoutSet, Double)? in
-            guard let oneRepMax = workoutSet.estimatedOneRepMax() else { return nil }
+            // Assistance isn't weight lifted, and reps alone have no one-rep max.
+            guard workoutSet.trackingType.volumeRule == .externalLoadTimesReps, workoutSet.weightValue > 0,
+                  let oneRepMax = workoutSet.estimatedOneRepMax(), oneRepMax > 0 else { return nil }
             return (workoutSet, oneRepMax)
         }
         guard let oneRepMaxSet = oneRepMaxSets.max(by: { $0.1 < $1.1 }) else {

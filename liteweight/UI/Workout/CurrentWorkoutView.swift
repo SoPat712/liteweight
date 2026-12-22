@@ -453,9 +453,15 @@ struct CurrentWorkoutView: View {
     }
     @State private var showingExerciseSelector = false
     @State private var showingFinishEditor = false
+    /// Deleting the last letter while typing mustn't take the field away.
+    @State private var keepsTitleField = false
+    @State private var keepsNotesField = false
     @State private var showingDiscardConfirmation = false
     @State private var showingFinishDiscardConfirmation = false
     @State private var finishTitle = ""
+    /// What the finish screen filled in by itself. Anything different was entered by hand, and stays after going
+    /// back to log one more set.
+    @State private var finishDefaults: (workoutID: NSManagedObjectID, title: String, start: Date, effort: Double)?
     @State private var sessionEffort = 0.0
     @State private var finishRecap = FinishWorkoutRecap()
     @State private var finishMediaItem: PhotosPickerItem?
@@ -2311,7 +2317,7 @@ struct CurrentWorkoutView: View {
 
     @ViewBuilder
     private var workoutMetadata: some View {
-        if workout.title != nil || workout.comment != nil || workout.wasStartedOnWatch {
+        if workout.title != nil || workout.comment != nil || workout.wasStartedOnWatch || keepsTitleField || keepsNotesField {
             VStack(spacing: 0) {
                 if workout.wasStartedOnWatch {
                     Label("Also on Apple Watch", systemImage: "applewatch")
@@ -2320,18 +2326,20 @@ struct CurrentWorkoutView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 8)
                 }
-                if workout.title != nil {
+                if workout.title != nil || keepsTitleField {
                     LoggerTextField(suggestedWorkoutTitle, text: loggerActions.titleBinding)
                         .equatable()
                         .font(.headline.weight(.semibold))
                         .padding(.vertical, 11)
+                        .onAppear { keepsTitleField = true }
                 }
-                if workout.comment != nil {
+                if workout.comment != nil || keepsNotesField {
                     LoggerTextField("Workout notes", text: loggerActions.commentBinding)
                         .equatable()
                         .font(.subheadline)
                         .foregroundColor(LiteweightTheme.secondaryText)
                         .padding(.vertical, 11)
+                        .onAppear { keepsNotesField = true }
                 }
             }
             .padding(.horizontal, LiteweightTheme.horizontalPadding)
@@ -3557,6 +3565,7 @@ struct CurrentWorkoutView: View {
         let saved = persistMutation {
             workout.removeFromWorkoutExercises(workoutExercise)
             managedObjectContext.delete(workoutExercise)
+            workout.unlinkLoneSupersetExercises()
         }
         if saved {
             deleteFeedback += 1
@@ -3613,11 +3622,15 @@ struct CurrentWorkoutView: View {
                 restTimerStore.start(duration: restTimerDuration(for: workoutExercise), deferringWatchUpdate: true)
             }
         } else {
+            // The rest belongs to the last set logged. Unchecking an older one leaves it running.
+            let isLatest = !workoutExercises.flatMap { workoutSets(for: $0) }.contains {
+                $0 != set && $0.isCompleted && ($0.completedAt ?? .distantPast) > (set.completedAt ?? .distantPast)
+            }
             guard persistMutation({
                 set.isCompleted = false
                 set.completedAt = nil
             }) else { return }
-            restTimerStore.cancel()
+            if isLatest { restTimerStore.cancel() }
             flushDeferredLoggerChanges()
             WorkoutLiveActivityManager.shared.startOrUpdate(
                 for: workout,
@@ -4003,15 +4016,21 @@ struct CurrentWorkoutView: View {
     }
 
     private func prepareFinishEditor() {
+        let title: String
         if let named = workout.title ?? workout.workoutPlanAndRoutineTitle(),
            !named.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            finishTitle = named
+            title = named
         } else {
-            finishTitle = workout.generatedTitle(in: exerciseStore.exercises) ?? ""
+            title = workout.generatedTitle(in: exerciseStore.exercises) ?? ""
         }
-        finishStartDate = workout.safeStart
+        let start = workout.safeStart
+        let effort = workout.sessionEffortValue ?? 0
+        let earlier = finishDefaults.flatMap { $0.workoutID == workout.objectID ? $0 : nil }
+        if earlier == nil || finishTitle == earlier?.title { finishTitle = title }
+        if earlier == nil || finishStartDate == earlier?.start { finishStartDate = start }
+        if earlier == nil || sessionEffort == earlier?.effort { sessionEffort = effort }
+        finishDefaults = (workout.objectID, title, start, effort)
         finishDuration = max(workout.safeDuration, 0)
-        sessionEffort = workout.sessionEffortValue ?? 0
         finishRecap = FinishWorkoutRecap(workout: workout, exercises: exerciseStore.exercises, weightUnit: settingsStore.weightUnit)
         syncWithHealth = UserDefaults.standard.syncFinishedWorkoutsWithHealth
         updateLinkedRoutine = false

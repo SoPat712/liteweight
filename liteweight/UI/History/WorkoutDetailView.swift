@@ -865,7 +865,9 @@ private struct PastWorkoutExerciseCard: View {
                         .foregroundStyle(LiteweightTheme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if workoutExercise.supersetUuid != nil {
+                if let group = workoutExercise.supersetUuid,
+                   (workoutExercise.workout?.workoutExercises?.array as? [WorkoutExercise] ?? [])
+                    .filter({ $0.supersetUuid == group }).count > 1 {
                     Label("Superset", systemImage: "link")
                         .font(.caption2)
                         .foregroundStyle(LiteweightTheme.secondaryText)
