@@ -1221,6 +1221,7 @@ final class WatchEventPersistenceTests: XCTestCase {
     }
 
     func testFinishWithHealthOffIgnoresTheWatchRecordingsFailure() throws {
+        sets.forEach { $0.isCompleted = true }
         workout.isCurrentWorkout = false
         workout.end = Date(timeIntervalSinceReferenceDate: 2_000)
         workout.healthExportState = "watch-off"

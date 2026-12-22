@@ -1898,7 +1898,7 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
         var encodedSequences: [Int64] = []
         let fixture = try makeStore(encode: { state in
             encodedSequences.append(state.nextSequence)
-            if state.nextSequence == 1 {
+            if encodedSequences.count == 1 {
                 started.fulfill()
                 XCTAssertEqual(release.wait(timeout: .now() + 2), .success)
             }
@@ -1928,10 +1928,13 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
         }
         release.signal()
         wait(for: [firstDone, secondDone], timeout: 3)
-        XCTAssertEqual(encodedSequences, [1, 2])
+        // A new app starts at the current time, so its numbers are higher than those of an earlier installation.
+        XCTAssertGreaterThan(first.sequence, 1_700_000_000_000)
+        XCTAssertEqual(second.sequence, first.sequence + 1)
+        XCTAssertEqual(encodedSequences, [first.sequence, second.sequence])
         let data = try XCTUnwrap(fixture.defaults.data(forKey: key))
         let restored = try XCTUnwrap(WatchWorkoutWire.decode(WatchWorkoutPersistedState.self, from: data))
-        XCTAssertEqual(restored.nextSequence, 2)
+        XCTAssertEqual(restored.nextSequence, second.sequence)
         XCTAssertEqual(restored.outbox.map(\.id), [first.id, second.id])
     }
 
@@ -1963,10 +1966,11 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
         let event = try fixture.store.commitEvent(snapshotChange: .keep) { sequence, _ in
             WatchWorkoutEvent(workoutID: saved.id, sequence: sequence, kind: .savedWorkoutUpserted, savedWorkout: saved)
         }
-        XCTAssertEqual(event.sequence, 1)
         XCTAssertEqual(fixture.store.library().savedWorkouts.map(\.id), [saved.id])
         let data = try XCTUnwrap(fixture.defaults.data(forKey: key))
-        XCTAssertEqual(WatchWorkoutWire.decode(WatchWorkoutPersistedState.self, from: data)?.outbox.map(\.id), [event.id])
+        let durable = try XCTUnwrap(WatchWorkoutWire.decode(WatchWorkoutPersistedState.self, from: data))
+        XCTAssertEqual(durable.outbox.map(\.id), [event.id])
+        XCTAssertEqual(durable.nextSequence, event.sequence)
         try flush(fixture.store)
     }
 
@@ -2123,7 +2127,7 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
         let durable = try XCTUnwrap(WatchWorkoutWire.decode(WatchWorkoutPersistedState.self, from: data))
         XCTAssertEqual(durable.snapshot, inserted)
         XCTAssertEqual(durable.outbox.map(\.id), [event.id])
-        XCTAssertEqual(event.sequence, 1, "A failed insertion cannot consume the event sequence")
+        XCTAssertEqual(durable.nextSequence, event.sequence, "A failed insertion cannot consume the event sequence")
         var crownEdit = inserted
         crownEdit.revision = 2
         crownEdit.exercises[0].sets[0].weight = 45

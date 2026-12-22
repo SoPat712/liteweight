@@ -281,7 +281,7 @@ final class ExerciseSearchTests: XCTestCase {
             ("Crunch (male)", [], "Crunch"),
             ("Dumbbell Fly (FeMaLe)", ["dumbbell"], "Fly: Dumbbell"),
             ("Overhead Press: Barbell (MALE)", ["barbell"], "Overhead Press: Barbell"),
-            ("Lunge (female) Alternating", [], "Lunge (female) Alternating")
+            ("Lunge (female) Alternating", [], "Lunge (Female) Alternating")
         ]
         let input = fixtures.map { exercise($0.0, equipment: $0.1) }
         let catalog = try store(input).builtInExercises
