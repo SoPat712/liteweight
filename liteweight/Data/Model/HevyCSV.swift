@@ -430,9 +430,11 @@ enum HevyCSV {
             })
             var acceptedGroups = [WorkoutGroup]()
             var skippedDuplicates = 0
-            for group in allGroups {
-                let fingerprint = importedWorkoutKey(group, matcher: existingMatcher)
-                guard !knownKeys.contains(group.key), !importedKeys.contains(fingerprint) else {
+            let fingerprints = allGroups.map { importedWorkoutKey($0, matcher: existingMatcher) }
+            let movedCopies = timeZoneCopies(among: fingerprints, of: importedKeys)
+            for (index, group) in allGroups.enumerated() {
+                let fingerprint = fingerprints[index]
+                guard !knownKeys.contains(group.key), !importedKeys.contains(fingerprint), !movedCopies.contains(index) else {
                     skippedDuplicates += 1
                     continue
                 }
@@ -1014,6 +1016,22 @@ enum HevyCSV {
             startSecond: start.timeIntervalSince1970.rounded(),
             normalizedTitle: normalizedName(title.isEmpty ? "Workout" : title)
         )
+    }
+
+    /// Hevy writes local times without a time zone, so a file imported again after travelling puts every start
+    /// some hours off. Those are the workouts whose exercises and sets all match an imported one at the same
+    /// distance as at least two others in the file. Under 15 hours, so the same routine a day later still counts.
+    private static func timeZoneCopies(among groups: [ImportedWorkoutKey], of imported: Set<ImportedWorkoutKey>) -> Set<Int> {
+        let starts = Dictionary(grouping: imported, by: \.exercises).mapValues { $0.map(\.startSecond) }
+        var copies = [TimeInterval: Set<Int>]()
+        for (index, group) in groups.enumerated() where !imported.contains(group) {
+            for start in starts[group.exercises] ?? [] {
+                let offset = group.startSecond - start
+                guard abs(offset) < 15 * 3_600, offset.remainder(dividingBy: 15 * 60) == 0 else { continue }
+                copies[offset, default: []].insert(index)
+            }
+        }
+        return copies.values.filter { $0.count >= 3 }.reduce(into: Set<Int>()) { $0.formUnion($1) }
     }
 
     /// Title and notes are intentionally absent: renaming an imported session

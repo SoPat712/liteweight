@@ -826,6 +826,48 @@ extension ExportImportWorkoutDataTests {
         XCTAssertEqual(try persistenContainer.viewContext.count(for: Workout.fetchRequest()), 1)
     }
 
+    /// Hevy's times carry no zone. After a flight the same file reads six hours off.
+    func testHevyReimportInAnotherTimeZoneSkipsWhatIsAlreadyThere() throws {
+        let context = persistenContainer.viewContext
+        let title = try XCTUnwrap(ExerciseStore.shared.exercises.first).title.replacingOccurrences(of: "\"", with: "\"\"")
+        func file(days: ClosedRange<Int>) -> Data {
+            let rows = days.map { day in
+                "Push,2026-08-\(day)T08:16:00Z,2026-08-\(day)T08:35:00Z,\"\(title)\",0,normal,\(40 + day),8"
+            }
+            return Data((["title,start_time,end_time,exercise_title,set_index,set_type,weight_kg,reps"] + rows)
+                .joined(separator: "\n").utf8)
+        }
+        _ = try HevyCSV.importData(file(days: 10...13), into: context, exerciseStore: .shared)
+        for workout in try HevyImportedWorkouts.fetch(in: context) {
+            workout.start = workout.safeStart.addingTimeInterval(-6 * 3_600)
+            workout.end = workout.safeEnd.addingTimeInterval(-6 * 3_600)
+        }
+        try context.save()
+
+        let result = try HevyCSV.importData(file(days: 10...14), into: context, exerciseStore: .shared)
+
+        XCTAssertEqual(result.skippedDuplicateWorkouts, 4)
+        XCTAssertEqual(result.importedWorkouts, 1)
+        XCTAssertEqual(try context.count(for: Workout.fetchRequest()), 5)
+    }
+
+    /// The same bodyweight routine every morning is training, not a copy.
+    func testHevyImportKeepsIdenticalWorkoutsOnFollowingDays() throws {
+        let context = persistenContainer.viewContext
+        let title = try XCTUnwrap(ExerciseStore.shared.exercises.first).title.replacingOccurrences(of: "\"", with: "\"\"")
+        func file(days: ClosedRange<Int>) -> Data {
+            let rows = days.map { "Morning,2026-08-\($0)T08:16:00Z,2026-08-\($0)T08:35:00Z,\"\(title)\",0,normal,0,20" }
+            return Data((["title,start_time,end_time,exercise_title,set_index,set_type,weight_kg,reps"] + rows)
+                .joined(separator: "\n").utf8)
+        }
+        _ = try HevyCSV.importData(file(days: 10...13), into: context, exerciseStore: .shared)
+
+        let result = try HevyCSV.importData(file(days: 10...17), into: context, exerciseStore: .shared)
+
+        XCTAssertEqual(result.skippedDuplicateWorkouts, 4)
+        XCTAssertEqual(result.importedWorkouts, 4)
+    }
+
     func testHevyFingerprintUsesNormalizedPersistedSetValues() throws {
         let context = persistenContainer.viewContext
         let exercise = try XCTUnwrap(ExerciseStore.shared.exercises.first)
