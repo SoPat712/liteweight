@@ -2079,9 +2079,7 @@ private struct SavedWorkoutRow: View {
             .filter { !$0.isCurrentWorkout && ($0.hasCompletedSets ?? false) }
             .compactMap(\.start).max()
         guard let lastDate else { return "Never done" }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.dateTimeStyle = .named
-        return "Last done \(formatter.localizedString(for: lastDate, relativeTo: Date()))"
+        return "Last done \(LiteweightFormat.daysAgo(lastDate).lowercased())"
     }
 
     private var muscleGroups: [String] {

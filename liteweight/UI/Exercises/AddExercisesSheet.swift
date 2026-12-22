@@ -181,23 +181,9 @@ final class AddExerciseCatalog {
         }
 
         private static func captions(dates: [UUID: Date]) -> [Date: String] {
-            let formatter = RelativeDateTimeFormatter()
-            formatter.dateTimeStyle = .named
-            formatter.unitsStyle = .full
-            let calendar = Calendar.current
             let now = Date()
-            let today = calendar.startOfDay(for: now)
-            let yesterday = calendar.date(byAdding: .day, value: -1, to: today)
             var captions: [Date: String] = [:]
-            for date in Set(dates.values) {
-                if calendar.isDate(date, inSameDayAs: today) {
-                    captions[date] = "Today"
-                } else if let yesterday, calendar.isDate(date, inSameDayAs: yesterday) {
-                    captions[date] = "Yesterday"
-                } else {
-                    captions[date] = formatter.localizedString(for: date, relativeTo: now)
-                }
-            }
+            for date in Set(dates.values) { captions[date] = LiteweightFormat.daysAgo(date, now: now) }
             return captions
         }
 

@@ -248,22 +248,11 @@ struct ExerciseLibraryRow: View {
     }
 }
 
-/// A single formatter keeps relative ages consistent across the library and picker.
+/// Keeps relative ages consistent across the library and picker.
 struct ExerciseRecencyCaption: View {
     let date: Date
 
-    private static let formatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.dateTimeStyle = .named
-        formatter.unitsStyle = .full
-        return formatter
-    }()
-
-    static func title(for date: Date) -> String {
-        if Calendar.current.isDateInToday(date) { return "Today" }
-        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
-        return formatter.localizedString(for: date, relativeTo: Date())
-    }
+    static func title(for date: Date) -> String { LiteweightFormat.daysAgo(date) }
 
     var body: some View {
         Text(Self.title(for: date))

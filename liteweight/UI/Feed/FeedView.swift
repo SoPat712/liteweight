@@ -508,7 +508,7 @@ struct FeedView : View {
             .accessibilityLabel(bodyMetricsStore.entries.isEmpty ? "Log First Measurement" : "Log Measurement")
         } footer: {
             if let latest = bodyMetricsStore.latest {
-                Text("Last logged \(latest.date.formatted(.relative(presentation: .named))).")
+                Text("Last logged \(LiteweightFormat.daysAgo(latest.date).lowercased()).")
                     .accessibilityHidden(true)
             } else {
                 Text("Weight, body fat, and tape measurements stay on this device.")
@@ -533,7 +533,7 @@ struct FeedView : View {
         let trend = bodyWeightChange(weights, now: now).map { change in
             " Weight \(change == 0 ? "unchanged" : "\(change > 0 ? "up" : "down") \(HomeCardSpeech.displayWeight(abs(change), unit: unit))") in 30 days."
         } ?? ""
-        let latest = bodyMetricsStore.latest.map { " Last logged \($0.date.formatted(.relative(presentation: .named)))." }
+        let latest = bodyMetricsStore.latest.map { " Last logged \(LiteweightFormat.daysAgo($0.date).lowercased())." }
             ?? " Weight, body fat, and tape measurements stay on this device."
         return "Body weight trend over the last 90 days and latest measurements. \(values).\(trend)\(latest)"
     }
@@ -957,7 +957,7 @@ struct FeedView : View {
 
     private func lastDone(_ routine: WorkoutRoutine) -> String {
         guard let date = historyStore.snapshot.lastRoutineCompletion[routine.objectID] else { return "Never done" }
-        return "Last done \(date.formatted(.relative(presentation: .named)))"
+        return "Last done \(LiteweightFormat.daysAgo(date).lowercased())"
     }
 
     private func startSavedWorkout(_ routine: WorkoutRoutine) {
@@ -1593,7 +1593,7 @@ struct BodyMeasurementsDashboardView: View {
 
     private var latestEntrySubtitle: String {
         guard let latest = store.latest else { return "No entries yet" }
-        return RelativeDateTimeFormatter().localizedString(for: latest.date, relativeTo: Date())
+        return LiteweightFormat.daysAgo(latest.date)
     }
 
     private var progressPhotosSection: some View {
@@ -1812,7 +1812,7 @@ struct BodyMeasurementsDashboardView: View {
 
     private func latestDateText(for kind: BodyMeasurementKind) -> String {
         guard let entry = latestEntry(for: kind) else { return "Not logged" }
-        return RelativeDateTimeFormatter().localizedString(for: entry.date, relativeTo: Date())
+        return LiteweightFormat.daysAgo(entry.date)
     }
 
     private func shortDate(_ date: Date) -> String {

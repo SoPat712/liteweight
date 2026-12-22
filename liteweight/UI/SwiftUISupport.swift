@@ -106,6 +106,29 @@ enum LiteweightFormat {
         return formatter.string(from: date)
     }
 
+    private static let daysAgoFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.dateTimeStyle = .named
+        formatter.unitsStyle = .full
+        return formatter
+    }()
+
+    /// "Today", "Yesterday", "3 days ago": counted in calendar days. A formatter given two times counts hours,
+    /// so Sunday evening was still "yesterday" on Tuesday morning.
+    static func daysAgo(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+        let today = calendar.startOfDay(for: now)
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: today),
+           calendar.isDate(date, inSameDayAs: yesterday) {
+            return "Yesterday"
+        }
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        // Two hours of slack keep a 23-hour day, when the clocks change, from losing a day.
+        return daysAgoFormatter.localizedString(for: calendar.startOfDay(for: date),
+                                                relativeTo: today.addingTimeInterval(2 * 3_600))
+    }
+
     static func weekTitle(
         start: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current
     ) -> String {

@@ -235,6 +235,22 @@ class GeneralTests: XCTestCase {
         XCTAssertEqual(formatted(try lightFormatDate(2025, 11, 2, calendar: calendar)), "Nov 2, 2025")
     }
 
+    func testDaysAgoCountsCalendarDaysNotHours() throws {
+        let calendar = lightFormatCalendar
+        let earlyMorning = calendar.startOfDay(for: try lightFormatDate(2026, 11, 5, calendar: calendar))
+            .addingTimeInterval(2 * 3_600)
+        func title(_ hoursAgo: Double) -> String {
+            LiteweightFormat.daysAgo(earlyMorning.addingTimeInterval(-hoursAgo * 3_600), now: earlyMorning, calendar: calendar)
+        }
+
+        XCTAssertEqual(title(1), "Today")
+        XCTAssertEqual(title(3), "Yesterday")
+        XCTAssertEqual(title(25), "Yesterday")
+        // Thirty hours, but two midnights.
+        XCTAssertEqual(title(30), "2 days ago")
+        XCTAssertEqual(title(5 * 24), "5 days ago")
+    }
+
     func testLightFormatWeekTitle() throws {
         let calendar = lightFormatCalendar
         let now = try lightFormatDate(2026, 11, 5, calendar: calendar)
