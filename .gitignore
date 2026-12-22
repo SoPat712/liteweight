@@ -32,6 +32,14 @@ xcuserdata/
 *.xcodeproj/*
 !*.xcodeproj/project.pbxproj
 !*.xcworkspace/contents.xcworkspacedata
+# The shared scheme and the resolved package versions
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+*.xcodeproj/project.xcworkspace/*
+!*.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+!*.xcodeproj/project.xcworkspace/xcshareddata/
+*.xcodeproj/project.xcworkspace/xcshareddata/*
+!*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 /*.gcno
 
 ### fastlane ###
@@ -68,3 +76,6 @@ Config/Signing.local.xcconfig
 
 # Docs stay local unless listed here
 /docs/*
+!/docs/ARCHITECTURE.md
+!/docs/RELEASING.md
+!/docs/images/

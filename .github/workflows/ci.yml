@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    # Branches named ci/… run the checks without a pull request.
+    branches: [main, 'ci/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# The project needs Xcode 27, which GitHub serves on its own runner image. Nothing here is signed.
+jobs:
+  test:
+    name: Unit tests
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and test on a simulator
+        run: >
+          set -o pipefail;
+          xcodebuild test -project liteweight.xcodeproj -scheme liteweight
+          -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+          -resultBundlePath "$RUNNER_TEMP/tests.xcresult"
+          CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+          | grep -E "error:|warning: unre|Test Case .*failed|Executed|\*\* "
+      - name: Summary of failures
+        if: failure()
+        run: xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult" || true
+
+  release:
+    name: Release build
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Archive the app, Watch app and widgets
+        run: >
+          set -o pipefail;
+          xcodebuild archive -project liteweight.xcodeproj -scheme liteweight -configuration Release
+          -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/liteweight.xcarchive"
+          CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+          | grep -E "error:|\*\* "
+      - name: Check the archive
+        run: scripts/check-archive.sh "$RUNNER_TEMP/liteweight.xcarchive"
