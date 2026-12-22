@@ -476,6 +476,12 @@ extension WatchConnectionManager: WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        #if DEBUG
+        if file.metadata?[BugLog.transferMarker] as? Bool == true {
+            BugLog.shared.receiveWatchLog(file.fileURL)
+            return
+        }
+        #endif
         guard file.metadata?[Self.eventTransferMarker] as? Bool == true else { return }
         do {
             let data = try Data(contentsOf: file.fileURL)

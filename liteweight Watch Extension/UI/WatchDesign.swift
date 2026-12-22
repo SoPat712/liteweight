@@ -800,19 +800,20 @@ private extension Binding<Double> {
 private struct WatchCrownReturn: ViewModifier {
     let isEditing: Bool
     @State private var generation = 0
-    @State private var isOnScreen = false
+    /// A rebuild reports the new view appearing and then the old one disappearing. A plain flag ended
+    /// that on "off screen", and every hand-back after the first left the wheel dead.
+    @State private var visibleCount = 0
 
     func body(content: Content) -> some View {
         content
             .id(generation)
-            // Outside the id, so a rebuild doesn't count as leaving the screen.
             .background {
                 Color.clear
-                    .onAppear { isOnScreen = true }
-                    .onDisappear { isOnScreen = false }
+                    .onAppear { visibleCount += 1 }
+                    .onDisappear { visibleCount -= 1 }
             }
             .onChange(of: isEditing) {
-                if !isEditing && isOnScreen { generation += 1 }
+                if !isEditing && visibleCount > 0 { generation += 1 }
             }
     }
 }

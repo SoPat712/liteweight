@@ -241,6 +241,21 @@ final class LoggerAssistTests: XCTestCase {
         return formatter
     }
 
+    /// The logger names the nearest load when the enabled plates can't make the weight.
+    func testClosestPlateLoadForAWeightThePlatesCannotMake() {
+        var inventory = PlateInventory()
+        for weight in [1.25, 0.75, 0.25] { inventory.setEnabled(false, weight: weight, unit: .pound) }
+        let bar = PlateLoadout(mode: .barbell(45), unit: .pound)
+        func closest(_ target: Double) -> Double {
+            PlateLoadSolver.closest(to: target, loadout: bar, inventory: inventory).loadedTotal
+        }
+        XCTAssertEqual(closest(140), 140)
+        XCTAssertEqual(closest(142.5), 140, "A tie takes the lighter load")
+        XCTAssertEqual(closest(144), 145)
+        XCTAssertEqual(closest(20), 45, "Never less than the bar")
+        XCTAssertEqual(PlateLoadSolver.closest(to: 142.5, loadout: bar, inventory: PlateInventory()).loadedTotal, 142.5)
+    }
+
     private typealias Values = SetValuePrefill.Values
     private typealias Input = SetValuePrefill.SetInput
 
@@ -724,13 +739,6 @@ final class LoggerFoldTests: XCTestCase {
         XCTAssertEqual(LoggerFold.metaTitle(setCount: 3, completedCount: 1, volumeTitle: nil, restTitle: nil),
                        "1 of 3 sets")
         XCTAssertEqual(LoggerFold.metaTitle(setCount: 1, completedCount: 1, volumeTitle: nil, restTitle: nil), "1 set")
-    }
-
-    func testWorkingSetsDropWarmUpsUnlessThatsAllThereIs() {
-        let warmUp = "w", working = "x"
-        XCTAssertEqual(LoggerFold.workingSets([warmUp, working, working]) { $0 == warmUp }, [working, working])
-        XCTAssertEqual(LoggerFold.workingSets([warmUp, warmUp]) { $0 == warmUp }, [warmUp, warmUp])
-        XCTAssertEqual(LoggerFold.workingSets([String]()) { $0 == warmUp }, [])
     }
 }
 

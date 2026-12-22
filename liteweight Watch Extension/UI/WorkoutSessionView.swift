@@ -196,6 +196,11 @@ private struct WatchNowSet: View {
                     setOptions.padding(.top, 12).padding(.bottom, bottomClearance + 8)
                 }
                 .frame(width: proxy.size.width, alignment: .leading)
+                .contentShape(Rectangle())
+                // Tapping anywhere beside the selected number lets go of it, so the wheel scrolls the
+                // page again. Off otherwise, and buttons inside keep their own taps.
+                .gesture(TapGesture().onEnded { endEditing(settling: true) },
+                         including: focus == nil ? .subviews : .all)
             }
             // Large text keeps touch scrolling available so the action row stays
             // reachable while the selected tile continues to own the Crown.
@@ -205,9 +210,15 @@ private struct WatchNowSet: View {
         }
         // Once, on the first set ever shown on the Watch.
         .watchTipSheet(WatchCrownTip())
-        .onChange(of: crown) {
+        .onChange(of: crown) { old, new in
+            if old == 0, new != 0 {
+                BugRecorder.note(.wheel, crownFocused ? "wheel is changing the number" : "wheel turned, but the number has no focus")
+            }
             persistCrown()
             if crownSettling { restartCrownSettling() }
+        }
+        .onChange(of: crownFocused) { _, focused in
+            BugRecorder.note(.wheel, focused ? "number has the wheel" : "number gave up the wheel")
         }
         // Tap-off clears the highlight before the Crown is ready to return.
         .onChange(of: editingValue) { if !editingValue && !crownSettling { endEditing() } }
@@ -382,14 +393,23 @@ private struct WatchNowSet: View {
         editingValue = true
         crownFocused = true
         WatchFeedback.play(.click)
+        BugRecorder.note(.wheel, "\(field) tapped")
         Task { @MainActor in
-            // The tiles only become focusable once this update renders, so a first tap's
-            // request can be dropped. Reassert it after the update.
+            // The tiles only become focusable once this update renders, and a request made while
+            // the wheel is still moving the page can be dropped too. Ask until the number has it.
             await Task.yield()
-            if focus == field { crownFocused = true }
+            guard focus == field else { return }
+            crownFocused = true
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard focus == field, !crownFocused else { return }
+                crownFocused = true
+            }
+            BugRecorder.note(.wheel, "the number never got the wheel")
         }
     }
     private func endEditing(settling: Bool = false) {
+        if let focus { BugRecorder.note(.wheel, "\(focus) closed") }
         persistCrown()
         if settling, let focus {
             settlingField = focus

@@ -68,6 +68,9 @@ class PhoneConnectionManager: NSObject, ObservableObject {
     private var outboxFlushID: UUID?
     private var outboxPersistenceInFlight = false
     private var outboxFlushRequested = false
+    #if DEBUG
+    private var bugLogSentAt: TimeInterval?
+    #endif
 
     override init() {
         super.init()
@@ -192,6 +195,12 @@ extension PhoneConnectionManager: WCSessionDelegate {
 extension PhoneConnectionManager {
     func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
         let file = fileTransfer.file
+        #if DEBUG
+        if file.metadata?[BugLog.transferMarker] as? Bool == true {
+            try? FileManager.default.removeItem(at: file.fileURL)
+            return
+        }
+        #endif
         guard file.metadata?["liteweightWorkoutEvent"] as? Bool == true else { return }
         connectivityQueue.async {
             guard let eventID = self.eventFiles.removeValue(forKey: file.fileURL) else { return }
@@ -210,6 +219,28 @@ extension PhoneConnectionManager {
         }
     }
 }
+
+#if DEBUG
+extension PhoneConnectionManager {
+    /// Hands the bug log to this Watch's own iPhone, where it can be read and shared by hand.
+    /// Wrist drops come often in a workout, so it goes at most every two minutes.
+    func sendBugLog() {
+        connectivityQueue.async {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard self.isActivated, self.bugLogSentAt.map({ now - $0 > 120 }) ?? true else { return }
+            self.bugLogSentAt = now
+            BugLog.shared.copyForTransfer { copy in
+                self.connectivityQueue.async {
+                    // A newer copy contains everything an unsent one does.
+                    for transfer in self.session.outstandingFileTransfers
+                    where transfer.file.metadata?[BugLog.transferMarker] as? Bool == true { transfer.cancel() }
+                    self.session.transferFile(copy, metadata: [BugLog.transferMarker: true])
+                }
+            }
+        }
+    }
+}
+#endif
 
 // MARK: - Message Handling
 extension PhoneConnectionManager {

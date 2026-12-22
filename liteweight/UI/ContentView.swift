@@ -554,10 +554,13 @@ struct ContentView : View {
         let sets = (exercise.workoutSets?.array as? [WorkoutSet] ?? []).filter { !$0.isDeleted }
         let number = (sets.firstIndex { $0.objectID == set.objectID } ?? 0) + 1
         let name = exercise.exercise(in: exerciseStore.exercises)?.title ?? "Exercise"
-        let hasTarget = set.weightValue > 0 || set.repetitionsValue > 0
+        // The values the logger will fill in; the set itself stays empty until it is logged.
+        // Without the last workout, which would mean a fetch on every edit.
+        let target = exercise.prefilledValues(for: set, previousSets: [], trustsStoredValues: true)
+            .map { set.resultTitle(values: $0, weightUnit: settingsStore.weightUnit) }
         return ActiveWorkoutBarStatus(
             headline: name, position: "Set \(number) of \(max(sets.count, number))",
-            next: hasTarget ? set.resultTitle(weightUnit: settingsStore.weightUnit) : nil,
+            next: target == "—" ? nil : target,
             totals: activeWorkoutTotals(workout),
             detail: activeWorkoutIsOnWatch(workout) ? "Also on Apple Watch" : title)
     }
@@ -892,7 +895,7 @@ private struct ActiveWorkoutBarLabel<Elapsed: View, Vitals: View>: View {
 
     var body: some View {
         // Only a running or paused rest needs the clock; otherwise nothing ticks here.
-        if restTimer.restTimerInterval != nil {
+        if rest != nil {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 content(rest: rest)
             }
@@ -903,7 +906,8 @@ private struct ActiveWorkoutBarLabel<Elapsed: View, Vitals: View>: View {
 
     private var rest: (remaining: TimeInterval, duration: TimeInterval)? {
         guard let duration = restTimer.restTimerDuration, duration > 0,
-              let remaining = restTimer.restTimerRemainingTime else { return nil }
+              // "Count Past Zero" keeps reporting 0 after a rest ends; the bar moves on, as the logger does.
+              let remaining = restTimer.restTimerRemainingTime, remaining > 0 else { return nil }
         return (remaining, duration)
     }
 

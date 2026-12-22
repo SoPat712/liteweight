@@ -900,6 +900,7 @@ struct PlateCalculatorView: View {
         }
         .listStyle(.insetGrouped)
         .scrollDismissesKeyboard(.interactively)
+        .liteweightKeypadClearance()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 // Opening this just to read the plates must not round the set's weight.
@@ -908,11 +909,7 @@ struct PlateCalculatorView: View {
                     if targetWeight != initialTarget { onApply(solution.loadedTotal) } else { onClose() }
                 }
             }
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down") { focusedField = nil }
-                    .labelStyle(.iconOnly)
-            }
+            LiteweightKeypadToolbar(done: { focusedField = nil })
         }
         .onChange(of: focusedField) { drafts = [:] }
         .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: targetWeight)

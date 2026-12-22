@@ -91,6 +91,7 @@ final class WatchNavigation: ObservableObject {
     func logSet(exercise: WatchWorkoutExercise, set: WatchWorkoutSet, store: WorkoutSessionManagerStore, fromEditor: Bool) {
         guard !isLogging, !set.completed, let snapshot = store.workoutSnapshot else { return }
         isLogging = true
+        BugRecorder.note(.action, "set logged")
         prepareFlow(for: snapshot)
         restTotal = exercise.restTimerDuration ?? WatchPreferences.defaultRestDuration
         pendingLog = (snapshot.workoutID, exercise.id, set.id, path, fromEditor)

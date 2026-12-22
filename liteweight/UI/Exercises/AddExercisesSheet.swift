@@ -574,8 +574,10 @@ final class ExerciseCatalogSearch: ObservableObject {
         Request(query: query, revision: candidates?.revision)
     }
 
-    func isSearching(_ query: String) -> Bool {
-        !ExerciseSearch.Query(query).isEmpty && completedRequest != request(for: query)
+    /// A search takes a fraction of a second. Until the first one answers there is nothing to show; after
+    /// that the last answer stays up while the next is found, so typing never flashes a loading row.
+    func isAwaitingFirstAnswer(_ query: String) -> Bool {
+        !ExerciseSearch.Query(query).isEmpty && completedRequest == nil
     }
 
     func listing(for query: String, showingAll: Bool) -> AddExerciseCatalog.Listing {
@@ -590,7 +592,11 @@ final class ExerciseCatalogSearch: ObservableObject {
         let request = request(for: text)
         let query = ExerciseSearch.Query(text)
         // Clearing search reads the cached browse lists in the same render.
-        guard let candidates, !query.isEmpty else { return }
+        guard let candidates, !query.isEmpty else {
+            // A new search shouldn't open on the last one's "No Results".
+            if searchResult.exercises.isEmpty { completedRequest = nil }
+            return
+        }
         do {
             try await Task.sleep(nanoseconds: 120_000_000)
         } catch {
@@ -732,12 +738,11 @@ struct AddExercisesSheet: View {
                 if selectedMuscleGroup != nil || selectedEquipment != nil {
                     activeFilterSection
                 }
-                if catalogSearch.catalog == nil {
+                if catalogSearch.catalog == nil || (matches.isEmpty && catalogSearch.isAwaitingFirstAnswer(search)) {
                     EmptyView()
-                } else if matches.isEmpty && catalogSearch.isSearching(search) {
-                    ProgressView("Searching Exercises…")
                 } else if matches.isEmpty {
                     emptyState
+                        .listRowBackground(Color.clear)
                 } else if showsRecents {
                     Section("Recent") {
                         ForEach(recentRows) { row in

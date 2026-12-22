@@ -1147,7 +1147,7 @@ struct FeedView : View {
         NavigationStack {
             List {
                 if historyStore.isLoading && completedWorkouts.isEmpty {
-                    Section { ProgressView("Loading Training…") }
+                    Section { LiteweightLoadingRow("Loading Training…") }
                         .listRowBackground(Color.clear)
                         .homeRowInsets()
                         .listSectionSeparator(.hidden)

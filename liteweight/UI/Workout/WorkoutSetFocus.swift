@@ -282,10 +282,4 @@ enum LoggerFold {
         let count = completedCount == setCount ? setCountTitle(setCount) : "\(completedCount) of \(setCountTitle(setCount))"
         return [count, volumeTitle].compactMap { $0 }.joined(separator: " · ")
     }
-
-    /// Warm-ups only crowd the folded card's sets line; keep them when they're all there is.
-    static func workingSets<Element>(_ sets: [Element], isWarmUp: (Element) -> Bool) -> [Element] {
-        let working = sets.filter { !isWarmUp($0) }
-        return working.isEmpty ? sets : working
-    }
 }

@@ -254,10 +254,11 @@ struct ExerciseMuscleGroupsView : View {
                 }
             } else {
                 Section {
-                    if results.isEmpty && catalogSearch.isSearching(search) {
-                        ProgressView("Searching Exercises…")
-                    } else if results.isEmpty {
-                        emptyExerciseState
+                    if results.isEmpty {
+                        if !catalogSearch.isAwaitingFirstAnswer(search) {
+                            emptyExerciseState
+                                .listRowBackground(Color.clear)
+                        }
                     } else {
                         exerciseRows(results)
                     }

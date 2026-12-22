@@ -732,6 +732,54 @@ final class WorkoutLiveActivityReconciliationTests: XCTestCase {
         XCTAssertNotEqual(state.nextSet?.result, "stale result")
     }
 
+    /// The logger fills reps in from the set before; the activity has to show and log the same number.
+    func testActivityShowsAndLogsTheRepetitionsTheLoggerFillsIn() throws {
+        sets[1].weightValue = 62.5
+        sets[1].repetitions = nil
+        let expected = sets[1].resultTitle(
+            values: .init(weight: 62.5, repetitions: 5), weightUnit: SettingsStore.shared.weightUnit)
+
+        XCTAssertEqual(reconcile(prior: priorState()).nextSet?.result, expected)
+        XCTAssertTrue(expected.hasSuffix("× 5"))
+
+        try WorkoutLiveActivityIntentHandler.persistCompletion(
+            set: sets[1], workout: workout, at: Date(timeIntervalSinceReferenceDate: 4_000),
+            values: exercise.prefilledValues(for: sets[1]), save: {})
+        XCTAssertTrue(sets[1].isCompleted)
+        XCTAssertEqual(sets[1].weightValue, 62.5)
+        XCTAssertEqual(sets[1].repetitionsValue, 5)
+    }
+
+    func testActivityCarriesTheLastLoggedSetIntoAnUntouchedOne() throws {
+        sets[0].weightValue = 45
+        sets[0].repetitionsValue = 10
+        sets[1].weight = nil
+        sets[1].repetitions = nil
+        let carried = SetValuePrefill.Values(weight: 45, repetitions: 10)
+
+        XCTAssertEqual(exercise.prefilledValues(for: sets[1]), carried)
+        XCTAssertEqual(reconcile(prior: priorState()).nextSet?.result,
+                       sets[1].resultTitle(values: carried, weightUnit: SettingsStore.shared.weightUnit))
+
+        try WorkoutLiveActivityIntentHandler.persistCompletion(
+            set: sets[1], workout: workout, at: Date(timeIntervalSinceReferenceDate: 4_000),
+            values: exercise.prefilledValues(for: sets[1]), save: {})
+        XCTAssertEqual(sets[1].weightValue, 45)
+        XCTAssertEqual(sets[1].repetitionsValue, 10)
+    }
+
+    func testActivityKeepsStoredValuesOverSuggestedOnes() {
+        XCTAssertEqual(exercise.prefilledValues(for: sets[1]), .init(weight: 110, repetitions: 6))
+        XCTAssertNil(exercise.prefilledValues(for: sets[0]), "A logged set keeps its own result")
+    }
+
+    func testMissingValuesAreLeftOutOfTheTitleInsteadOfShownAsZero() {
+        let unit = SettingsStore.shared.weightUnit
+        XCTAssertFalse(sets[1].resultTitle(values: .init(weight: 100), weightUnit: unit).contains("×"))
+        XCTAssertEqual(sets[1].resultTitle(values: .init(repetitions: 8), weightUnit: unit), "8 reps")
+        XCTAssertEqual(sets[1].resultTitle(values: .init(), weightUnit: unit), "—")
+    }
+
     func testReconciliationSelectsFollowingSetWhenPriorNextSetWasRemoved() {
         let prior = priorState()
         let removed = sets[1]
@@ -877,6 +925,7 @@ final class WorkoutLiveActivityReconciliationTests: XCTestCase {
                 set: set,
                 workout: workout,
                 at: Date(timeIntervalSinceReferenceDate: 4_000),
+                values: .init(weight: 200, repetitions: 3),
                 save: { throw ExpectedError.saveFailed }
             )
             XCTFail("Expected the save to fail")
@@ -890,6 +939,7 @@ final class WorkoutLiveActivityReconciliationTests: XCTestCase {
         XCTAssertEqual(set.completedAt, previousCompletedAt)
         XCTAssertNil(workout.start)
         XCTAssertEqual(set.repetitionsValue, 12)
+        XCTAssertEqual(set.weightValue, 110)
         XCTAssertTrue(persistentContainer.viewContext.hasChanges)
     }
 }

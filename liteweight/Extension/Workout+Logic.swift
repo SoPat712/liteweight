@@ -51,6 +51,60 @@ extension PlanWeightPrefill {
     }
 }
 
+extension WorkoutSet {
+    /// The stored measurements, with nil for anything not filled in yet.
+    var prefillValues: SetValuePrefill.Values {
+        .init(weight: weight?.doubleValue, repetitions: repetitions?.intValue,
+              duration: durationValue, distance: distanceValue)
+    }
+}
+
+extension WorkoutExercise {
+    /// The values the logger shows for an unfinished set: typed ones, then what this workout, its plan or
+    /// the last workout suggests. The set itself keeps only what was typed until it is logged, so every
+    /// surface that shows or logs a set has to resolve them here.
+    /// - Parameter trustsStoredValues: Use a set's stored values when the logger hasn't recorded yet
+    ///   which ones were typed, as when the workout was started from the Watch.
+    func prefilledValues(for set: WorkoutSet, previousSets: [WorkoutSet],
+                         trustsStoredValues: Bool = false) -> SetValuePrefill.Values? {
+        guard !set.isCompleted else { return nil }
+        let sets = workoutSets?.array.compactMap { $0 as? WorkoutSet }.filter { !$0.isDeleted } ?? []
+        guard let index = sets.firstIndex(of: set) else { return nil }
+        let type = setTrackingType
+        let hasPlan = workout?.workoutRoutine != nil
+        let ownership = SetTrackingPreferences.load().loggerFields ?? [:]
+        let inputs = sets.map { row -> SetValuePrefill.SetInput in
+            let entry = row.uuid.flatMap { ownership[$0.uuidString] }
+            let values = row.prefillValues
+            let stored = trustsStoredValues ? Set(type.columns.filter { (values[$0] ?? 0) != 0 }) : []
+            let targets = entry?.targets
+                ?? .init(repetitions: hasPlan
+                    ? (row.maxTargetRepetitionsValue.map(Int.init) ?? row.minTargetRepetitionsValue.map(Int.init)) : nil)
+            return .init(values: values, userEnteredFields: entry?.fields ?? stored, targets: targets,
+                         isCompleted: row.isCompleted, isWarmup: row.tagValue == .warmUp)
+        }
+        return SetValuePrefill.resolve(
+            currentSets: inputs,
+            previousSets: previousSets.map { .init(values: $0.prefillValues, isWarmup: $0.tagValue == .warmUp) },
+            trackingType: type
+        )[index]
+    }
+
+    /// The same values for surfaces outside the logger, which has its own cached history.
+    func prefilledValues(for set: WorkoutSet) -> SetValuePrefill.Values? {
+        let sets = workoutSets?.array.compactMap { $0 as? WorkoutSet } ?? []
+        // Once a set of this kind is logged, the last workout no longer informs the ones after it.
+        let isInformedByThisWorkout = sets.prefix { $0 != set }.contains {
+            $0.isCompleted && ($0.tagValue == .warmUp) == (set.tagValue == .warmUp)
+        }
+        let history = isInformedByThisWorkout ? nil : managedObjectContext.flatMap {
+            PlanWeightPrefill.latestHistory(for: exerciseUuid, excluding: workout, in: $0)
+        }
+        return prefilledValues(for: set, previousSets: history?.workoutSets?.array as? [WorkoutSet] ?? [],
+                               trustsStoredValues: true)
+    }
+}
+
 extension Workout {
     /// Kept outside Core Data's schema and independent of Health test/export state.
     var wasStartedOnWatch: Bool { WatchConnectionManager.shared.wasStartedOnWatch(self) }
@@ -619,7 +673,6 @@ final class WorkoutLiveActivityManager {
 
         let anchorSnapshot = anchor.map { snapshot(for: $0.set, in: $0.exercise) }
         let nextSnapshot = next.map { snapshot(for: $0.set, in: $0.exercise) }
-        let fallbackSnapshot = flattened.last.map { snapshot(for: $0.set, in: $0.exercise) }
         let hasRunningTimer = nextSnapshot != nil
             && restTimerStart != nil
             && restTimerEnd.map { $0 > now } == true
@@ -647,7 +700,8 @@ final class WorkoutLiveActivityManager {
             // Keep the completed anchor across repeated reconciliations. The
             // widget uses nextSet while resting/current, while displaySet is
             // the stable basis for finding the next set again after edits.
-            displaySet: anchorSnapshot ?? nextSnapshot ?? fallbackSnapshot,
+            displaySet: anchorSnapshot ?? nextSnapshot
+                ?? flattened.last.map { snapshot(for: $0.set, in: $0.exercise) },
             nextSet: nextSnapshot,
             confirmationUntil: effectiveConfirmationUntil,
             restTimerStart: hasActiveRest ? restTimerStart : nil,
@@ -1048,7 +1102,9 @@ final class WorkoutLiveActivityManager {
             exerciseName: exerciseName,
             setNumber: setIndex + 1,
             setCount: max(sets.count, 1),
-            result: set.resultTitle(weightUnit: SettingsStore.shared.weightUnit),
+            result: workoutExercise.prefilledValues(for: set).map {
+                set.resultTitle(values: $0, weightUnit: SettingsStore.shared.weightUnit)
+            } ?? set.resultTitle(weightUnit: SettingsStore.shared.weightUnit),
             artworkFileName: artworkFileName,
             completedSetCount: sets.filter(\.isCompleted).count
         )
@@ -1115,7 +1171,8 @@ enum WorkoutLiveActivityIntentHandler {
               let context = set.managedObjectContext else { return }
 
         do {
-            try persistCompletion(set: set, workout: workout, at: Date()) {
+            try persistCompletion(set: set, workout: workout, at: Date(),
+                                  values: workoutExercise.prefilledValues(for: set)) {
                 try context.save()
             }
         } catch {
@@ -1151,11 +1208,22 @@ enum WorkoutLiveActivityIntentHandler {
         set: WorkoutSet,
         workout: Workout,
         at date: Date,
+        values: SetValuePrefill.Values? = nil,
         save: () throws -> Void
     ) throws {
         let previousIsCompleted = set.isCompleted
         let previousCompletedAt = set.completedAt
         let previousWorkoutStart = workout.start
+        let previousWeight = set.weight
+        let previousRepetitions = set.repetitions
+        let previousDuration = set.durationValue
+        let previousDistance = set.distanceValue
+
+        // Log the numbers the activity shows. The set stores only typed ones until now.
+        if let weight = values?.weight { set.weightValue = weight }
+        if let repetitions = values?.repetitions { set.repetitions = NSNumber(value: repetitions) }
+        if let duration = values?.duration { set.durationValue = duration }
+        if let distance = values?.distance { set.distanceValue = distance }
 
         set.isCompleted = true
         set.completedAt = date
@@ -1167,6 +1235,10 @@ enum WorkoutLiveActivityIntentHandler {
             set.isCompleted = previousIsCompleted
             set.completedAt = previousCompletedAt
             workout.start = previousWorkoutStart
+            set.weight = previousWeight
+            set.repetitions = previousRepetitions
+            set.durationValue = previousDuration
+            set.distanceValue = previousDistance
             throw error
         }
     }

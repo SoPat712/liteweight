@@ -41,6 +41,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             window.rootViewController = UIHostingController(rootView: rootView)
             self.window = window
             window.makeKeyAndVisible()
+            #if DEBUG
+            HitchRecorder.shared.start(window: window, sceneState: sceneState)
+            #endif
         }
         
         urlContexts = connectionOptions.urlContexts // handle later because the view is not ready to handle input yet

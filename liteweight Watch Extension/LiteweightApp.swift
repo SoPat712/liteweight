@@ -50,7 +50,19 @@ class AppDelegate: NSObject, WKApplicationDelegate {
         Self.logger.log("Checking whether active workout session can be recovered")
         handleActiveWorkoutRecovery() // somehow this isn't automatically called by the system?! last checked watchOS 8
         _ = NotificationManager.shared
+        #if DEBUG
+        BugLog.shared.begin()
+        FreezeRecorder.shared.start(threshold: 0.1)
+        #endif
     }
+
+    #if DEBUG
+    func applicationDidBecomeActive() { BugLog.shared.setOnScreen(true) }
+
+    func applicationWillResignActive() {
+        BugLog.shared.setOnScreen(false) { PhoneConnectionManager.shared.sendBugLog() }
+    }
+    #endif
 
     func handle(_ userActivity: NSUserActivity) {
         DispatchQueue.main.async {

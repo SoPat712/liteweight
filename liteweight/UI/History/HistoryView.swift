@@ -82,7 +82,7 @@ struct HistoryView: View {
                     Button("Retry Loading History") { historyStore.refresh() }
                 } footer: { Text(error) }
             } else if historyStore.isLoading && historyStore.snapshot.sessions.isEmpty {
-                Section { ProgressView("Loading History…") }
+                Section { LiteweightLoadingRow("Loading History…") }
             } else {
                 workoutHistoryContent
             }

@@ -1175,17 +1175,11 @@ private struct HistoryWorkoutSetRow: View {
         }
         .toolbar {
             if focusedField != nil {
-                ToolbarItemGroup(placement: .keyboard) {
-                    if focusedField == .weight, settingsStore.showPlateCalculator {
-                        Button("Plate Calculator", systemImage: "plusminus", action: openPlateCalculator)
-                            .labelStyle(.iconOnly)
-                            .accessibilityHint("Calculates the plates to load for this set")
-                    }
-                    Spacer()
-                    Button("Done") { focusedField = nil }
-                        .fontWeight(.semibold)
-                        .accessibilityLabel("Dismiss number pad")
-                }
+                LiteweightKeypadToolbar(
+                    openPlates: focusedField == .weight && settingsStore.showPlateCalculator
+                        ? { openPlateCalculator() } : nil,
+                    done: { focusedField = nil }
+                )
             }
         }
         .sheet(isPresented: $showingRPEPicker) {

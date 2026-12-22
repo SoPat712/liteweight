@@ -59,6 +59,28 @@ struct DeveloperSettings: View {
             }
 
             Section {
+                Button("Share Bug Log", systemImage: "square.and.arrow.up") {
+                    Task {
+                        if let url = await BugLog.shared.export() {
+                            shareFile(url: url)
+                        } else {
+                            statusMessage = "The bug log is empty."
+                        }
+                    }
+                }
+                Button("Clear Bug Log", systemImage: "trash", role: .destructive) {
+                    Task {
+                        await BugLog.shared.clear()
+                        statusMessage = "The bug log was cleared."
+                    }
+                }
+            } header: {
+                Text("Bug Log")
+            } footer: {
+                Text("Test builds note hitches, freezes, errors and where the screen was touched, on this iPhone and its Watch. Nothing is sent anywhere unless you share it. If something looks wrong, take a screenshot: it marks the moment in the log.")
+            }
+
+            Section {
                 LabeledContent("Database", value: databaseSummary)
                 Button("Share Database Snapshot", systemImage: "square.and.arrow.up") {
                     shareFile(url: WorkoutDataStorage.groupStoreURL)

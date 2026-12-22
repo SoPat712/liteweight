@@ -61,6 +61,28 @@ extension WorkoutSet {
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
     }
 
+    /// The same title for an unfinished set's suggested values. A missing one is left out, never shown as 0.
+    func resultTitle(values: SetValuePrefill.Values, weightUnit: WeightUnit) -> String {
+        let data = SetTrackingType.SetData(weight: values.weight ?? 0, reps: values.repetitions ?? 0,
+                                           duration: values.duration, distance: values.distance)
+        let type = SetTrackingType.resolved(workoutExercise?.setTrackingType ?? .weightReps, from: data)
+        var parts: [String] = []
+        if type.usesWeight, let weight = values.weight {
+            parts.append(type.weightPrefix + WeightUnit.format(weight: weight, from: .metric, to: weightUnit))
+        }
+        if type.usesReps, let repetitions = values.repetitions {
+            if let weight = parts.first { return "\(weight) × \(repetitions)" }
+            parts.append("\(repetitions) \(repetitions == 1 ? "rep" : "reps")")
+        }
+        if type.usesDistance, let distance = values.distance {
+            parts.append(Self.distanceTitle(distance, weightUnit: weightUnit))
+        }
+        if type.usesDuration, let duration = values.duration {
+            parts.append(SetTrackingType.durationText(duration))
+        }
+        return parts.isEmpty ? "—" : parts.joined(separator: " · ")
+    }
+
     /// Retain extra imported dimensions that don't fit one of the eight editors.
     func additionalTrackingTitle(weightUnit: WeightUnit) -> String {
         var values: [String] = []

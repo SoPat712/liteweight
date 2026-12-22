@@ -422,7 +422,6 @@ struct LastWorkoutWidget: Widget {
 
 private enum WorkoutActivityPalette {
     static let accent = LiteweightTheme.accent
-    static let completion = LiteweightTheme.accent
     static let surface = LiteweightTheme.mediaBackdrop
     static let onSurface = LiteweightTheme.onMedia
     static let secondary = LiteweightTheme.onMedia.opacity(0.65)
@@ -516,20 +515,24 @@ private struct WorkoutSmartStackView: View {
             let set = context.state.visibleSet(at: date)
 
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 8) {
-                    WorkoutActivityExerciseArtwork(set: set, phase: phase, size: 30)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(set?.exerciseName ?? "liteweight Workout")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(WorkoutActivityPalette.onSurface)
-                            .lineLimit(2)
-                        Text(workoutSetPositionTitle(set, phase: phase))
-                            .font(.caption2)
-                            .foregroundStyle(WorkoutActivityPalette.secondary)
-                            .lineLimit(2)
+                if phase == .finished {
+                    WorkoutActivityFinishedRow(completedSets: context.state.completedSets, size: 30)
+                } else {
+                    HStack(alignment: .center, spacing: 8) {
+                        WorkoutActivityExerciseArtwork(set: set, phase: phase, size: 30)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(set?.exerciseName ?? "liteweight Workout")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(WorkoutActivityPalette.onSurface)
+                                .lineLimit(2)
+                            Text(workoutSetPositionTitle(set, phase: phase))
+                                .font(.caption2)
+                                .foregroundStyle(WorkoutActivityPalette.secondary)
+                                .lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        WorkoutActivitySetProgress(set: set, state: context.state, size: 28)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    WorkoutActivitySetProgress(set: set, state: context.state, size: 28)
                 }
 
                 if phase == .resting, context.state.isRestPaused {
@@ -597,89 +600,77 @@ private struct WorkoutLiveActivityLockScreenView: View {
 
                     Spacer(minLength: 8)
 
-                    WorkoutActivitySetProgress(set: set, state: context.state, size: 28)
-                }
-
-                HStack(spacing: 10) {
-                    WorkoutActivityExerciseArtwork(
-                        set: set,
-                        phase: phase,
-                        size: 34
-                    )
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(primaryTitle(phase: phase, set: set))
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(WorkoutActivityPalette.onSurface)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.70)
-                            .allowsTightening(true)
-
-                        Text(secondaryTitle(phase: phase, set: set))
-                            .font(.liteweightMetric(.caption, weight: .semibold))
-                            .foregroundStyle(WorkoutActivityPalette.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.68)
-                            .allowsTightening(true)
+                    if phase != .finished {
+                        WorkoutActivitySetProgress(set: set, state: context.state, size: 28)
                     }
-
-                    Spacer(minLength: 4)
                 }
 
-                activityProgress(phase: phase, date: presentationDate)
-
-                if phase == .resting, context.state.isRestPaused {
-                    WorkoutPausedRestControls(context: context)
-                } else if phase == .resting, let end = context.state.restTimerEnd {
-                    WorkoutRunningRestControls(
-                        workoutID: context.attributes.workoutID,
-                        end: end,
-                        duration: context.state.restDuration
-                    )
+                if phase == .finished {
+                    WorkoutActivityFinishedRow(completedSets: context.state.completedSets, size: 38)
                 } else {
                     HStack(spacing: 10) {
-                        Text(activityResult(set))
-                            .font(.liteweightMetric(.title2, weight: .semibold))
-                            .contentTransition(reduceMotion ? .opacity : .numericText())
-                            .foregroundStyle(
-                                phaseIsCompletion(phase)
-                                    ? WorkoutActivityPalette.completion
-                                    : WorkoutActivityPalette.onSurface
-                            )
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.70)
+                        WorkoutActivityExerciseArtwork(
+                            set: set,
+                            phase: phase,
+                            size: 34
+                        )
 
-                        Spacer(minLength: 8)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(primaryTitle(phase: phase, set: set))
+                                .font(.headline.weight(.semibold))
+                                .foregroundStyle(WorkoutActivityPalette.onSurface)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.70)
+                                .allowsTightening(true)
 
-                        Text("\(context.state.completedSets)/\(context.state.totalSets) sets")
-                            .font(.liteweightMetric(.caption, weight: .semibold))
-                            .contentTransition(reduceMotion ? .opacity : .numericText())
-                            .foregroundStyle(LiteweightTheme.metricSets)
-                            .lineLimit(1)
+                            Text(secondaryTitle(phase: phase, set: set))
+                                .font(.liteweightMetric(.caption, weight: .semibold))
+                                .foregroundStyle(WorkoutActivityPalette.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.68)
+                                .allowsTightening(true)
+                        }
 
-                        if phase == .currentSet, let set {
-                            WorkoutActivityCompleteSetButton(
-                                workoutID: context.attributes.workoutID,
-                                set: set,
-                                size: 38
-                            )
-                        } else {
-                            Image(systemName: phaseSystemImage(phase))
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(
-                                    phaseIsCompletion(phase)
-                                        ? WorkoutActivityPalette.onAccent
-                                        : tint
+                        Spacer(minLength: 4)
+                    }
+
+                    activityProgress(phase: phase, date: presentationDate)
+
+                    if phase == .resting, context.state.isRestPaused {
+                        WorkoutPausedRestControls(context: context)
+                    } else if phase == .resting, let end = context.state.restTimerEnd {
+                        WorkoutRunningRestControls(
+                            workoutID: context.attributes.workoutID,
+                            end: end,
+                            duration: context.state.restDuration
+                        )
+                    } else {
+                        HStack(spacing: 10) {
+                            Text(activityResult(set))
+                                .font(.liteweightMetric(.title2, weight: .semibold))
+                                .contentTransition(reduceMotion ? .opacity : .numericText())
+                                .foregroundStyle(WorkoutActivityPalette.onSurface)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.70)
+
+                            Spacer(minLength: 8)
+
+                            Text("\(context.state.completedSets)/\(context.state.totalSets) sets")
+                                .font(.liteweightMetric(.caption, weight: .semibold))
+                                .contentTransition(reduceMotion ? .opacity : .numericText())
+                                .foregroundStyle(LiteweightTheme.metricSets)
+                                .lineLimit(1)
+
+                            if phase == .currentSet, let set {
+                                WorkoutActivityCompleteSetButton(
+                                    workoutID: context.attributes.workoutID,
+                                    set: set,
+                                    size: 38
                                 )
-                                .frame(width: 38, height: 38)
-                                .background(
-                                    Circle()
-                                        .fill(
-                                            phaseIsCompletion(phase)
-                                                ? tint
-                                                : tint.opacity(0.14)
-                                        )
-                                )
+                            } else if phase == .setCompleted {
+                                WorkoutActivityCheckBadge(size: 38)
+                                    .accessibilityLabel("Set complete")
+                            }
                         }
                     }
                 }
@@ -696,8 +687,7 @@ private struct WorkoutLiveActivityLockScreenView: View {
         switch phase {
         case .setCompleted: return set?.exerciseName ?? "Set complete"
         case .resting: return set?.exerciseName ?? "Rest"
-        case .finished: return "Workout complete"
-        case .currentSet: return set?.exerciseName ?? "Workout"
+        case .currentSet, .finished: return set?.exerciseName ?? "Workout"
         }
     }
 
@@ -713,10 +703,8 @@ private struct WorkoutLiveActivityLockScreenView: View {
             return "Set \(set.setNumber) of \(set.setCount) complete · \(activityResult(set))"
         case .resting:
             return "Next: set \(set.setNumber) of \(set.setCount) · \(activityResult(set))"
-        case .currentSet:
+        case .currentSet, .finished:
             return "Set \(set.setNumber) of \(set.setCount) · \(activityResult(set))"
-        case .finished:
-            return "\(context.state.completedSets) sets logged"
         }
     }
 
@@ -744,15 +732,6 @@ private struct WorkoutLiveActivityLockScreenView: View {
         }
     }
 
-    private func phaseSystemImage(_ phase: WorkoutActivityAttributes.Phase) -> String {
-        switch phase {
-        case .currentSet: return "checkmark"
-        case .setCompleted: return "checkmark"
-        case .resting: return "forward.fill"
-        case .finished: return "checkmark.seal.fill"
-        }
-    }
-
     private func activityResult(_ set: WorkoutActivityAttributes.SetSnapshot?) -> String {
         guard let result = set?.result, result != "—" else {
             return "Enter weight & reps"
@@ -760,6 +739,47 @@ private struct WorkoutLiveActivityLockScreenView: View {
         return result
     }
 
+}
+
+/// Every set is logged, so there is no exercise, result or progress left to follow: one line says so,
+/// with the check as its only color.
+private struct WorkoutActivityFinishedRow: View {
+    let completedSets: Int
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 10) {
+            WorkoutActivityCheckBadge(size: size)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Workout complete")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(WorkoutActivityPalette.onSurface)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.70)
+                Text("\(completedSets) \(completedSets == 1 ? "set" : "sets") logged")
+                    .font(.liteweightMetric(.caption, weight: .semibold))
+                    .foregroundStyle(WorkoutActivityPalette.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.70)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The same circle as the button that completes a set, so logging one doesn't move or resize it.
+private struct WorkoutActivityCheckBadge: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: size * 0.42, weight: .bold))
+            .foregroundStyle(WorkoutActivityPalette.onAccent)
+            .frame(width: size, height: size)
+            .background(WorkoutActivityPalette.accent, in: Circle())
+    }
 }
 
 /// Exercise identity stays visible during rest. ActivityKit uses a cached still,
@@ -1011,92 +1031,85 @@ private struct WorkoutDynamicIslandBottom: View {
             let presentationDate = workoutPresentationDate(context, timeline.date)
             let phase = context.state.resolvedPhase(at: presentationDate)
             let set = context.state.visibleSet(at: presentationDate)
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 8) {
-                    WorkoutActivityExerciseArtwork(set: set, phase: phase, size: 30)
+            if phase == .finished {
+                WorkoutActivityFinishedRow(completedSets: context.state.completedSets, size: 34)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 8)
+            } else {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 8) {
+                        WorkoutActivityExerciseArtwork(set: set, phase: phase, size: 30)
 
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(dynamicTitle(phase: phase, set: set))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(
-                                phaseIsCompletion(phase)
-                                    ? WorkoutActivityPalette.completion
-                                    : WorkoutActivityPalette.onSurface
-                            )
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.70)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(set?.exerciseName ?? "Workout")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(WorkoutActivityPalette.onSurface)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.70)
 
-                        Text(dynamicSubtitle(phase: phase, set: set))
-                            .font(.liteweightMetric(.caption2, weight: .semibold))
-                            .foregroundStyle(WorkoutActivityPalette.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.68)
-                    }
-
-                    Spacer(minLength: 4)
-                    WorkoutActivitySetProgress(set: set, state: context.state, size: 28)
-                }
-
-                if phase == .resting {
-                    VStack(spacing: 8) {
-                        WorkoutRestProgressView(state: context.state, date: presentationDate)
-
-                        if context.state.isRestPaused {
-                            WorkoutPausedRestControls(context: context)
-                                .padding(.horizontal, 12)
-                        } else if let end = context.state.restTimerEnd {
-                            WorkoutRunningRestControls(
-                                workoutID: context.attributes.workoutID,
-                                end: end,
-                                duration: context.state.restDuration,
-                                compact: true
-                            )
-                            .padding(.horizontal, 12)
+                            Text(dynamicSubtitle(phase: phase, set: set))
+                                .font(.liteweightMetric(.caption2, weight: .semibold))
+                                .foregroundStyle(WorkoutActivityPalette.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.68)
                         }
-                    }
-                } else {
-                    HStack(spacing: 10) {
-                        Text(dynamicResult(set))
-                            .font(.liteweightMetric(.title3, weight: .semibold))
-                            .contentTransition(reduceMotion ? .opacity : .numericText())
-                            .foregroundStyle(
-                                phaseIsCompletion(phase)
-                                    ? WorkoutActivityPalette.completion
-                                    : WorkoutActivityPalette.onSurface
-                            )
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.68)
-                            .allowsTightening(true)
+
                         Spacer(minLength: 4)
-                        Text("\(context.state.completedSets)/\(context.state.totalSets) sets")
-                            .font(.liteweightMetric(.caption2, weight: .semibold))
-                            .contentTransition(reduceMotion ? .opacity : .numericText())
-                            .foregroundStyle(LiteweightTheme.metricSets)
-                            .lineLimit(1)
+                        WorkoutActivitySetProgress(set: set, state: context.state, size: 28)
+                    }
 
-                        if phase == .currentSet, let set {
-                            WorkoutActivityCompleteSetButton(
-                                workoutID: context.attributes.workoutID,
-                                set: set,
-                                size: 34
-                            )
-                        } else {
-                            Image(systemName: phaseIsCompletion(phase) ? "checkmark.circle.fill" : "checkmark.seal.fill")
-                                .font(.title3)
-                                .foregroundStyle(WorkoutActivityPalette.completion)
+                    if phase == .resting {
+                        VStack(spacing: 8) {
+                            WorkoutRestProgressView(state: context.state, date: presentationDate)
+
+                            if context.state.isRestPaused {
+                                WorkoutPausedRestControls(context: context)
+                                    .padding(.horizontal, 8)
+                            } else if let end = context.state.restTimerEnd {
+                                WorkoutRunningRestControls(
+                                    workoutID: context.attributes.workoutID,
+                                    end: end,
+                                    duration: context.state.restDuration,
+                                    compact: true
+                                )
+                                .padding(.horizontal, 8)
+                            }
                         }
+                    } else {
+                        HStack(spacing: 10) {
+                            Text(dynamicResult(set))
+                                .font(.liteweightMetric(.title3, weight: .semibold))
+                                .contentTransition(reduceMotion ? .opacity : .numericText())
+                                .foregroundStyle(WorkoutActivityPalette.onSurface)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.68)
+                                .allowsTightening(true)
+                            Spacer(minLength: 4)
+                            Text("\(context.state.completedSets)/\(context.state.totalSets) sets")
+                                .font(.liteweightMetric(.caption2, weight: .semibold))
+                                .contentTransition(reduceMotion ? .opacity : .numericText())
+                                .foregroundStyle(LiteweightTheme.metricSets)
+                                .lineLimit(1)
+
+                            if phase == .currentSet, let set {
+                                WorkoutActivityCompleteSetButton(
+                                    workoutID: context.attributes.workoutID,
+                                    set: set,
+                                    size: 34
+                                )
+                            } else if phase == .setCompleted {
+                                WorkoutActivityCheckBadge(size: 34)
+                                    .accessibilityLabel("Set complete")
+                            }
+                        }
+                        // The system rounds the content's corners by about 27 pt and cuts off whatever is
+                        // under them, so the round button has to sit up and in from the corner.
+                        .padding(.bottom, 8)
                     }
                 }
+                .padding(.horizontal, 4)
             }
         }
-    }
-
-    private func dynamicTitle(
-        phase: WorkoutActivityAttributes.Phase,
-        set: WorkoutActivityAttributes.SetSnapshot?
-    ) -> String {
-        if phase == .finished { return "Workout complete" }
-        return set?.exerciseName ?? "Workout"
     }
 
     private func dynamicSubtitle(
@@ -1198,7 +1211,6 @@ private func workoutSetPositionTitle(
     _ set: WorkoutActivityAttributes.SetSnapshot?,
     phase: WorkoutActivityAttributes.Phase
 ) -> String {
-    if phase == .finished { return "Workout complete" }
     guard let set else { return "Open liteweight to add sets" }
     if phase == .setCompleted { return "Set \(set.setNumber) complete" }
     return "Set \(set.setNumber) of \(set.setCount)"
@@ -1317,21 +1329,8 @@ private func workoutRestTimerText(until end: Date) -> some View {
     }
 }
 
-private func phaseSystemImage(_ phase: WorkoutActivityAttributes.Phase) -> String {
-    switch phase {
-    case .currentSet: return "dumbbell.fill"
-    case .setCompleted: return "checkmark"
-    case .resting: return "timer"
-    case .finished: return "checkmark.seal.fill"
-    }
-}
-
 private func phaseTint(_ phase: WorkoutActivityAttributes.Phase) -> Color {
     phase == .resting ? LiteweightTheme.metricTime : WorkoutActivityPalette.accent
-}
-
-private func phaseIsCompletion(_ phase: WorkoutActivityAttributes.Phase) -> Bool {
-    phase == .setCompleted || phase == .finished
 }
 
 @main

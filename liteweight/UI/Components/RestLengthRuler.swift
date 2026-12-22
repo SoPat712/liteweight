@@ -6,6 +6,8 @@ struct RestLengthRuler: View {
     @Binding var value: TimeInterval
     var range: ClosedRange<TimeInterval> = 30...300
     var step: TimeInterval = 15
+    /// Closes the ruler where it opens in place. The button shares the title row, so it adds no height.
+    var onDone: (() -> Void)?
     let onCommit: (TimeInterval) -> Void
 
     @State private var scrubbedValue: TimeInterval?
@@ -38,18 +40,31 @@ struct RestLengthRuler: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            VStack(spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Rest length")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(LiteweightTheme.secondaryText)
-                    Spacer(minLength: 8)
-                    Text(timeTitle(displayedValue))
-                        .font(.liteweightMetric(.title3))
-                        .foregroundStyle(LiteweightTheme.metricTime)
-                        .contentTransition(reduceMotion ? .opacity : .numericText())
+            // Outside the ruler's tap area, or tapping Done would also pick the length under it.
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Rest length")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(LiteweightTheme.secondaryText)
+                if onDone == nil { Spacer(minLength: 0) }
+                Text(timeTitle(displayedValue))
+                    .font(.liteweightMetric(.title3))
+                    .foregroundStyle(LiteweightTheme.metricTime)
+                    .contentTransition(reduceMotion ? .opacity : .numericText())
+                if let onDone {
+                    Spacer(minLength: 0)
+                    Button("Done", action: onDone)
+                        .buttonStyle(.plain)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(LiteweightTheme.accent)
+                        .frame(minWidth: LiteweightTheme.controlHeight, minHeight: LiteweightTheme.controlHeight,
+                               alignment: .trailing)
+                        .contentShape(Rectangle())
+                        // A full-size target that only takes the title row's height.
+                        .padding(.vertical, -12)
                 }
+            }
 
+            VStack(spacing: 10) {
                 GeometryReader { proxy in
                     ZStack(alignment: .topLeading) {
                         ForEach(ticks, id: \.self) { tick in
@@ -128,6 +143,9 @@ struct RestLengthRuler: View {
             default: return
             }
             if let scrubbedValue { commit(scrubbedValue) }
+        }
+        .accessibilityActions {
+            if let onDone { Button("Done", action: onDone) }
         }
     }
 

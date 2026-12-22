@@ -345,6 +345,13 @@ private final class LoggerRestStripMemory {
     var end: Date?
 }
 
+/// Cuts the list off at the header, and lets it run on to the bottom edge of the screen.
+private struct LoggerListClip: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + 200))
+    }
+}
+
 private struct LoggerCardFold: Equatable {
     var isFolded = false
     /// An exercise the person opened by hand shows a fold button in its header.
@@ -474,7 +481,7 @@ struct CurrentWorkoutView: View {
     /// The big summary was asked for while scrolled; it stays until the logger is back at the top.
     @State private var keepsSummaryExpanded = false
     private var collapsedSummaryClearance: CGFloat {
-        max(collapsedSummaryMeasuredHeight, usesAccessibilityHeaderLayout ? summaryLineHeight * 3 + 20 : 46) + 20
+        max(collapsedSummaryMeasuredHeight, usesAccessibilityHeaderLayout ? summaryLineHeight * 3 + 20 : 46) + 16
     }
     @State private var isFinishingWorkout = false
     @State private var persistenceError: String?
@@ -871,8 +878,12 @@ struct CurrentWorkoutView: View {
                                     // Reserve the pill's height at the scroll top, but keep its
                                     // glass floating over the viewport as content scrolls behind it.
                                     .contentMargins(.top, isSessionHeaderCollapsed ? collapsedSummaryClearance : 0, for: .scrollContent)
+                                    // The open set's box goes on under its number with − and +.
+                                    .liteweightKeypadClearance(below: 72)
                                     .modifier(LoggerScrollBand(onChange: updateSummaryForScroll))
-                                    .clipped()
+                                    // A plain clip stops at the safe area and cut the cards off above
+                                    // the home indicator.
+                                    .clipShape(LoggerListClip())
                                     .onGeometryChange(for: CGRect.self) { proxy in
                                         let frame = proxy.frame(in: .global)
                                         return CGRect(x: frame.minX.rounded(), y: frame.minY.rounded(),
@@ -1752,7 +1763,8 @@ struct CurrentWorkoutView: View {
 
     @ViewBuilder
     private var restTimerTopBarLabel: some View {
-        if let remaining = restTimerStore.restTimerRemainingTime {
+        // "Count Past Zero" keeps reporting 0 once a rest is over; that is no longer a countdown.
+        if let remaining = restTimerStore.restTimerRemainingTime, remaining > 0 {
             Text(restTimerCountdownText(remaining))
                 .font(.liteweightMetric(.subheadline, weight: .semibold))
                 .fixedSize(horizontal: true, vertical: false)
@@ -2529,7 +2541,7 @@ struct CurrentWorkoutView: View {
             }
         }
         .padding(.horizontal, loggerHorizontalInset)
-        .padding(.top, 14)
+        .padding(.top, 10)
     }
 
     private func loggerExerciseInput(
@@ -3735,10 +3747,11 @@ struct CurrentWorkoutView: View {
                 SetTrackingPreferences.setOverride(exercise.setTrackingType, for: exerciseID)
             }
             let isRecord = settingsStore.personalRecordAlerts && set.isPersonalRecord == true
-            if settingsStore.workoutSounds {
-                LiteweightSoundPlayer.shared.play(isRecord ? .setRecord : .setComplete)
+            if isRecord {
+                // The set's own sound played on the tap; this one arrives with the banner.
+                LiteweightSoundPlayer.shared.play(.setRecord)
+                announcePersonalRecord(for: set, in: exercise)
             }
-            if isRecord { announcePersonalRecord(for: set, in: exercise) }
             WorkoutLiveActivityManager.shared.setCompleted(set, in: exercise, workout: workout)
             publishedCompletion = true
         }
@@ -3852,7 +3865,7 @@ struct CurrentWorkoutView: View {
             let baseline = SetValuePrefill.Values(weight: old?.weightValue ?? defaultWeight,
                 repetitions: old.map { Int($0.repetitionsValue) } ?? 5,
                 duration: old?.durationValue ?? 60, distance: old?.distanceValue)
-            let values = prefillValues(of: set)
+            let values = set.prefillValues
             var fields = Set<SetTrackingType.Column>()
             // The legacy Repeat creator turns historical reps into target
             // attributes, even for timed sets. Those copied results were not
@@ -3875,30 +3888,9 @@ struct CurrentWorkoutView: View {
     private func suggestedSetValues(
         for set: WorkoutSet, in workoutExercise: WorkoutExercise
     ) -> SetValuePrefill.Values? {
-        guard !set.isCompleted else { return nil }
-        let sets = workoutSets(for: workoutExercise)
-        guard let index = sets.firstIndex(of: set) else { return nil }
-        let previous = prefillHistorySetsByExercise[workoutExercise.objectID] ?? []
-        let ownership = SetTrackingPreferences.load().loggerFields ?? [:]
-        let inputs = sets.map { row -> SetValuePrefill.SetInput in
-            let entry = row.uuid.flatMap { ownership[$0.uuidString] }
-            let targets = entry?.targets
-                ?? .init(repetitions: workout.workoutRoutine == nil ? nil
-                    : (row.maxTargetRepetitionsValue.map(Int.init) ?? row.minTargetRepetitionsValue.map(Int.init)))
-            return .init(values: prefillValues(of: row),
-                         userEnteredFields: entry?.fields ?? [],
-                         targets: targets, isCompleted: row.isCompleted, isWarmup: row.tagValue == .warmUp)
-        }
-        return SetValuePrefill.resolve(
-            currentSets: inputs,
-            previousSets: previous.map { .init(values: prefillValues(of: $0), isWarmup: $0.tagValue == .warmUp) },
-            trackingType: workoutExercise.setTrackingType
-        )[index]
-    }
-
-    private func prefillValues(of set: WorkoutSet) -> SetValuePrefill.Values {
-        .init(weight: set.weight?.doubleValue, repetitions: set.repetitions?.intValue,
-              duration: set.durationValue, distance: set.distanceValue)
+        workoutExercise.prefilledValues(
+            for: set, previousSets: prefillHistorySetsByExercise[workoutExercise.objectID] ?? []
+        )
     }
 
     private func loggerSuggestion(
@@ -4265,7 +4257,8 @@ private struct LoggerFoldChevron: View {
 
     var body: some View {
         Image(systemName: "chevron.down")
-            .font(.caption.weight(.bold))
+            // The circle is a fixed size, so its arrow is too; the button's label is what scales for VoiceOver.
+            .font(.system(size: 12, weight: .bold))
             .foregroundStyle(LiteweightTheme.secondaryText)
             .rotationEffect(.degrees(isOpen ? 180 : 0))
             .frame(width: Self.size, height: Self.size)
@@ -4274,212 +4267,32 @@ private struct LoggerFoldChevron: View {
     }
 }
 
-/// The pieces a folded card and its open card share (build 141). The chevron is one view
-/// drawn over the card that follows a clear slot in either layout, so it turns over instead
-/// of two chevrons cross-fading into an ✕.
-private enum LoggerFoldPiece: Hashable {
-    case thumbnail, title, chevronSlot
-}
-
-/// A finished or upcoming exercise folded to one card: its name, a set strip in the muscle's
-/// color (the same run as the session bar), the totals, and the sets themselves, or last
-/// time's for an exercise not started. The whole card opens it (build 140).
-
-private struct LoggerFoldedExerciseSummary: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let exercise: Exercise?
-    let sets: [WorkoutSet]
-    let history: [WorkoutSet]
-    let weightUnit: WeightUnit
-    let showsRecords: Bool
-    let restTitle: String?
-    let supersetLetter: String?
-    let isUpNext: Bool
-    /// Shared with the open card, so the picture, name and chevron slide between their two
-    /// places instead of cross-fading as two copies (build 141).
-    let namespace: Namespace.ID
-    let onOpen: () -> Void
-
-    /// `isPersonalRecord` fetches, so records are looked up once per change of the logged
-    /// values, after the fold's motion has settled.
-    @State private var recordIDs: Set<NSManagedObjectID> = []
-
-    private struct RecordKey: Equatable {
-        let values: [String]
-        let showsRecords: Bool
-    }
-
-    private var completed: [WorkoutSet] { sets.filter(\.isCompleted) }
-    private var isFinished: Bool { !sets.isEmpty && sets.allSatisfy(\.isCompleted) }
-    private var group: String? { exercise?.muscleGroup }
-    private var tint: Color {
-        LiteweightPalette.hasMuscleColor(group) ? LiteweightTheme.muscle(group) : LiteweightTheme.accent
-    }
-    private var title: String { exercise?.title ?? "Unknown Exercise" }
-
-    private var recordKey: RecordKey {
-        RecordKey(values: completed.map { "\($0.objectID.uriRepresentation())|\($0.weightValue)|\($0.repetitionsValue)" },
-                  showsRecords: showsRecords)
-    }
-
-    private static func working(_ sets: [WorkoutSet]) -> [WorkoutSet] {
-        LoggerFold.workingSets(sets) { $0.tagValue == .warmUp }
-    }
-
-    private func compactResult(_ set: WorkoutSet) -> String {
-        let type = set.trackingType
-        guard type.usesWeight, type.usesReps else { return set.resultTitle(weightUnit: weightUnit) }
-        let weight = WeightUnit.convert(weight: set.weightValue, from: .metric, to: weightUnit)
-        let value = weightUnit.displayNumberFormatter.string(from: NSNumber(value: weight)) ?? "0"
-        return "\(type.weightPrefix)\(value)×\(set.repetitionsValue)"
-    }
-
-    private var metaTitle: String {
-        let completed = completed
-        let volume = completed.reduce(0) { $0 + $1.trackedVolume }
-        return LoggerFold.metaTitle(
-            setCount: sets.count, completedCount: completed.count,
-            volumeTitle: volume > 0 ? WeightUnit.format(weight: volume, from: .metric, to: weightUnit) : nil,
-            restTitle: restTitle
-        )
-    }
-
-    private var setsLine: Text? {
-        if !completed.isEmpty {
-            let shown = Self.working(completed)
-            return shown.enumerated().reduce(Text("")) { line, entry in
-                let piece = Text((entry.offset == 0 ? "" : "  ") + compactResult(entry.element))
-                    .foregroundColor(recordIDs.contains(entry.element.objectID)
-                        ? LiteweightTheme.achievementText : LiteweightTheme.primaryText)
-                return line + piece
-            }
-        }
-        let previous = Self.working(history.filter(\.isCompleted))
-        guard !previous.isEmpty else { return nil }
-        let values = previous.map(compactResult).joined(separator: "  ")
-        return Text("Last time  ").fontWeight(.regular) + Text(values)
-    }
-
-    private var accessibilitySummary: String {
-        var parts = [title]
-        if isFinished { parts.append("finished") } else if isUpNext { parts.append("up next") }
-        parts.append(metaTitle)
-        if !recordIDs.isEmpty { parts.append("personal record") }
-        if !completed.isEmpty {
-            parts.append(Self.working(completed).map { $0.resultTitle(weightUnit: weightUnit) }.joined(separator: ", "))
-        }
-        return parts.joined(separator: ", ")
-    }
+/// One set on a folded card: orange for a warm-up, blue for a working set, gray until it's logged.
+/// Drop and failure sets keep the colors their open rows have.
+private struct LoggerSetPill: View {
+    let title: String
+    let tag: WorkoutSetTag?
+    let isLogged: Bool
+    let isRecord: Bool
 
     var body: some View {
-        let compactSets = sets.count > 10
-        Button(action: onOpen) {
-            HStack(alignment: .top, spacing: 10) {
-                Group {
-                    if let exercise {
-                        ExerciseDiagramThumbnail(exercise: exercise, size: 36)
-                    } else {
-                        Circle()
-                            .fill(LiteweightTheme.tertiaryFill)
-                            .overlay(Image(systemName: "dumbbell.fill").foregroundStyle(.secondary))
-                    }
-                }
-                .frame(width: 36, height: 36)
-                .matchedGeometryEffect(id: LoggerFoldPiece.thumbnail, in: namespace, properties: .position)
-                .overlay(alignment: .bottomTrailing) {
-                    if isFinished {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 9, weight: .heavy))
-                            .foregroundStyle(LiteweightTheme.onAccent)
-                            .frame(width: 18, height: 18)
-                            .background(LiteweightTheme.accent, in: Circle())
-                            .overlay(Circle().strokeBorder(LiteweightTheme.surface, lineWidth: 2))
-                            .offset(x: 4, y: 4)
-                    } else if let supersetLetter {
-                        Text(supersetLetter)
-                            .font(.caption2.bold())
-                            .foregroundStyle(LiteweightTheme.accent)
-                            .frame(minWidth: 18, minHeight: 18)
-                            .background(LiteweightTheme.accentSoft, in: Circle())
-                            .background(LiteweightTheme.surface, in: Circle())
-                            .offset(x: 4, y: 4)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 8) {
-                        Text(title)
-                            .font(.headline)
-                            .foregroundStyle(LiteweightTheme.primaryText)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                            .matchedGeometryEffect(
-                                id: LoggerFoldPiece.title, in: namespace, properties: .position, anchor: .topLeading
-                            )
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if !recordIDs.isEmpty {
-                            LiteweightPRBadge()
-                                .transition(.scale.combined(with: .opacity))
-                        }
-                        if isUpNext {
-                            Text("UP NEXT")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(LiteweightTheme.accent)
-                                .fixedSize()
-                        }
-                        // The card draws the chevron over this slot.
-                        Color.clear
-                            .frame(width: LoggerFoldChevron.size, height: LoggerFoldChevron.size)
-                            .matchedGeometryEffect(id: LoggerFoldPiece.chevronSlot, in: namespace, properties: .position)
-                    }
-
-                    HStack(spacing: 8) {
-                        HStack(spacing: 2) {
-                            ForEach(sets, id: \.objectID) { set in
-                                Capsule()
-                                    .fill(set.isCompleted
-                                        ? (set.tagValue == nil ? tint : LiteweightTheme.setFill(for: set.tagValue).tint.opacity(0.7))
-                                        : tint.opacity(0.25))
-                                    .frame(width: compactSets ? 7 : 14, height: 6)
-                            }
-                        }
-                        .fixedSize()
-                        Text(metaTitle)
-                            .font(.footnote)
-                            .foregroundStyle(LiteweightTheme.secondaryText)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                    }
-                    .padding(.top, 4)
-
-                    if let setsLine {
-                        setsLine
-                            .font(.liteweightMetric(.subheadline, weight: .semibold))
-                            .foregroundStyle(completed.isEmpty ? LiteweightTheme.secondaryText : LiteweightTheme.primaryText)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                            .padding(.top, 4)
-                    }
-                }
+        HStack(spacing: 3) {
+            if isRecord {
+                Image(systemName: "sparkle")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(LiteweightTheme.achievementText)
             }
-            .contentShape(Rectangle())
+            Text(title)
+                .lineLimit(1)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilitySummary)
-        .accessibilityHint("Shows the sets")
-        .accessibilityAddTraits(.isButton)
-        .task(id: recordKey) {
-            guard showsRecords, !completed.isEmpty else {
-                if !recordIDs.isEmpty { recordIDs = [] }
-                return
-            }
-            // Let the fold and the guided scroll finish before the record fetches run.
-            try? await Task.sleep(nanoseconds: 800_000_000)
-            guard !Task.isCancelled else { return }
-            let records = Set(completed.filter { $0.isPersonalRecord == true }.map(\.objectID))
-            if records != recordIDs {
-                withAnimation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion)) { recordIDs = records }
-            }
-        }
+        .font(.liteweightMetric(.footnote, weight: .semibold))
+        .foregroundStyle(isLogged ? LiteweightTheme.primaryText : LiteweightTheme.secondaryText)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(
+            isLogged ? LiteweightTheme.setFill(for: tag).tint.opacity(0.3) : LiteweightTheme.tertiaryFill,
+            in: Capsule()
+        )
     }
 }
 
@@ -4501,7 +4314,9 @@ private struct LoggerExerciseCard: View, Equatable {
     let timer: RestPillTimerSnapshot?
     let rest: LoggerRestPresentation?
     let actions: LoggerActions
-    @Namespace private var foldNamespace
+    /// `isPersonalRecord` fetches, so a folded card looks its records up once per change of the logged
+    /// values, after the fold's motion has settled.
+    @State private var recordIDs: Set<NSManagedObjectID> = []
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.workoutExercise === rhs.workoutExercise && lhs.input == rhs.input && lhs.fold == rhs.fold
@@ -4541,28 +4356,22 @@ private struct LoggerExerciseCard: View, Equatable {
         let _ = InlineWorkoutSetRow.printsChanges ? Self._printChanges() : ()
         #endif
         let snapshot = LoggerExerciseSnapshot(workoutExercise: workoutExercise, input: input)
-        // One card surface either way, so opening and folding resize the card in place and
-        // the outgoing content is clipped by it instead of stacking a second card (build 140).
+        // One card and one header either way. The picture, name and chevron never move or fade; only
+        // the lines around them change, and the card resizes in place.
         return VStack(spacing: 0) {
-            if fold.isFolded {
-                foldedSummary(snapshot)
-                    .transition(.opacity)
-            } else {
-                openCard(snapshot)
-                    .transition(.opacity)
+            cardHeader(snapshot)
+            if !fold.isFolded {
+                openDetails(snapshot)
+                    .transition(detailsTransition)
+            } else if rest != nil {
+                // The rest that started on this exercise's last set stays with it.
+                actions.restContent()
+                    .padding(.top, 10)
+                    .transition(restPillTransition)
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, fold.isFolded ? 12 : 14)
-        .overlay {
-            if fold.isFolded || fold.isOpenedByHand {
-                LoggerFoldChevron(isOpen: !fold.isFolded)
-                    .matchedGeometryEffect(
-                        id: LoggerFoldPiece.chevronSlot, in: foldNamespace, properties: .position, isSource: false
-                    )
-                    .allowsHitTesting(false)
-            }
-        }
+        .padding(.vertical, 12)
         // One continuous grouped container per exercise. The previous layout
         // stacked five full-bleed rules per block, which is what made the
         // logger read as a flat spreadsheet instead of an Apple surface.
@@ -4572,121 +4381,279 @@ private struct LoggerExerciseCard: View, Equatable {
         )
         .clipShape(RoundedRectangle(cornerRadius: LiteweightTheme.heroCornerRadius, style: .continuous))
         .id(workoutExercise.objectID)
-    }
-
-    @ViewBuilder
-    private func foldedSummary(_ snapshot: LoggerExerciseSnapshot) -> some View {
-        VStack(spacing: 0) {
-            LoggerFoldedExerciseSummary(
-                exercise: input.exercise, sets: snapshot.sets, history: snapshot.historySets,
-                weightUnit: input.weightUnit, showsRecords: input.showsRecords,
-                restTitle: snapshot.showsRest ? restTimerTitle : nil,
-                supersetLetter: supersetLetter, isUpNext: fold.isUpNext, namespace: foldNamespace,
-                onOpen: { actions.toggleFold(workoutExercise) }
-            )
-            // The rest that started on this exercise's last set stays with it.
-            if rest != nil {
-                actions.restContent()
-                    .padding(.top, 10)
-                    .transition(restPillTransition)
+        .task(id: recordKey(snapshot)) {
+            guard fold.isFolded else { return }
+            let completed = snapshot.sets.filter(\.isCompleted)
+            guard input.showsRecords, !completed.isEmpty else {
+                if !recordIDs.isEmpty { recordIDs = [] }
+                return
+            }
+            // Let the fold and the guided scroll finish before the record fetches run.
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled else { return }
+            let records = Set(completed.filter { $0.isPersonalRecord == true }.map(\.objectID))
+            if records != recordIDs {
+                withAnimation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion)) { recordIDs = records }
             }
         }
     }
 
-    private func openCard(_ snapshot: LoggerExerciseSnapshot) -> some View {
+    private struct RecordKey: Equatable {
+        let isFolded: Bool
+        let showsRecords: Bool
+        let values: [String]
+    }
+
+    private func recordKey(_ snapshot: LoggerExerciseSnapshot) -> RecordKey {
+        RecordKey(
+            isFolded: fold.isFolded, showsRecords: input.showsRecords,
+            values: fold.isFolded ? snapshot.sets.filter(\.isCompleted).map {
+                "\($0.objectID.uriRepresentation())|\($0.weightValue)|\($0.repetitionsValue)"
+            } : []
+        )
+    }
+
+    /// The old lines clear before the new ones settle in; fading through each other, both were unreadable.
+    private var detailsTransition: AnyTransition {
+        let scale = LiteweightMotion.debugScale
+        let arrival: AnyTransition = reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6))
+        return .asymmetric(
+            insertion: arrival.animation(LiteweightMotion.reveal.delay(0.1 * scale)),
+            removal: .opacity.animation(.easeOut(duration: 0.09).speed(1 / scale))
+        )
+    }
+
+    private var exerciseTitle: String { input.exercise?.title ?? "Unknown Exercise" }
+
+    private func isFinished(_ snapshot: LoggerExerciseSnapshot) -> Bool {
+        !snapshot.sets.isEmpty && snapshot.sets.allSatisfy(\.isCompleted)
+    }
+
+    private func cardHeader(_ snapshot: LoggerExerciseSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                exerciseThumbnail(isFinished: isFinished(snapshot))
+
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        exerciseName
+                        if fold.isFolded, !recordIDs.isEmpty {
+                            LiteweightPRBadge()
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                        if fold.isFolded, fold.isUpNext {
+                            Text("UP NEXT")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(LiteweightTheme.accent)
+                                .fixedSize()
+                                .transition(.opacity)
+                        }
+                    }
+                    if fold.isFolded {
+                        Text(foldedMetaTitle(snapshot))
+                            .font(.footnote)
+                            .foregroundStyle(LiteweightTheme.secondaryText)
+                            .lineLimit(usesAccessibilityHeaderLayout ? 3 : 1)
+                            .frame(minHeight: 24, alignment: .leading)
+                            .transition(detailsTransition)
+                    } else {
+                        exerciseMetadata(snapshot)
+                            .transition(detailsTransition)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if !fold.isFolded {
+                    Menu {
+                        exerciseMenuItems(
+                            for: workoutExercise,
+                            snapshot: snapshot,
+                            isBarbell: snapshot.isBarbell && snapshot.trackingType.usesWeight
+                        )
+                    } label: {
+                        Label("Exercise Actions", systemImage: "ellipsis")
+                            .labelStyle(.iconOnly)
+                            // Quiet like the chevron beside it; blue is for Log Set and Add Set.
+                            .foregroundStyle(LiteweightTheme.secondaryText)
+                            .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
+                            .contentShape(Rectangle())
+                    }
+                    .transition(detailsTransition)
+                }
+
+                if fold.isFolded || fold.isOpenedByHand {
+                    Button {
+                        actions.toggleFold(workoutExercise)
+                    } label: {
+                        LoggerFoldChevron(isOpen: !fold.isFolded)
+                            .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Fold \(exerciseTitle)")
+                }
+            }
+
+            if fold.isFolded {
+                setPills(snapshot)
+                    .padding(.top, 4)
+                    .padding(.leading, LiteweightTheme.iconButtonSize + 10)
+                    .transition(detailsTransition)
+            }
+        }
+        // Folded, the whole header is one button that opens the card.
+        .allowsHitTesting(!fold.isFolded)
+        .accessibilityHidden(fold.isFolded)
+        .overlay {
+            if fold.isFolded {
+                Button {
+                    actions.toggleFold(workoutExercise)
+                } label: {
+                    Color.clear.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(foldedAccessibilitySummary(snapshot))
+                .accessibilityHint("Shows the sets")
+            }
+        }
+    }
+
+    private func exerciseThumbnail(isFinished: Bool) -> some View {
+        Group {
+            if let exercise = input.exercise {
+                ExerciseDiagramThumbnail(exercise: exercise, size: 42)
+            } else {
+                Circle()
+                    .fill(LiteweightTheme.tertiaryFill)
+                    .overlay(Image(systemName: "dumbbell.fill").foregroundStyle(.secondary))
+                    .frame(width: 42, height: 42)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            // A finished exercise keeps its check whether the card is open or folded.
+            if isFinished {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .heavy))
+                    .foregroundStyle(LiteweightTheme.onAccent)
+                    .frame(width: 20, height: 20)
+                    .background(LiteweightTheme.accent, in: Circle())
+                    .overlay(Circle().strokeBorder(LiteweightTheme.surface, lineWidth: 2))
+                    .offset(x: 4, y: 4)
+                    .accessibilityLabel("Finished")
+                    .transition(.scale.combined(with: .opacity))
+            } else if let supersetLetter {
+                Text(supersetLetter)
+                    .font(.caption2.bold())
+                    .foregroundStyle(LiteweightTheme.accent)
+                    .frame(minWidth: 20, minHeight: 20)
+                    .background(LiteweightTheme.accentSoft, in: Circle())
+                    .background(LiteweightTheme.surface, in: Circle())
+                    .offset(x: 4, y: 4)
+                    .accessibilityLabel("Superset exercise \(supersetLetter)")
+            }
+        }
+        .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
+        .contentShape(Rectangle())
+        .onLongPressGesture(minimumDuration: 0.35) {
+            actions.arrangeExercises()
+        }
+        .accessibilityAction(named: Text("Reorder Exercises")) {
+            actions.arrangeExercises()
+        }
+    }
+
+    @ViewBuilder
+    private var exerciseName: some View {
+        if let exercise = input.exercise {
+            exerciseNameButton(exercise)
+        } else {
+            exerciseNameText
+        }
+    }
+
+    private var exerciseNameText: some View {
+        Text(exerciseTitle)
+            .font(.headline)
+            .foregroundStyle(LiteweightTheme.primaryText)
+            .lineLimit(usesAccessibilityHeaderLayout ? (fold.isFolded ? 3 : nil) : (fold.isFolded ? 1 : 2))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .contentShape(Rectangle())
+    }
+
+    // MARK: Folded lines
+
+    private func foldedMetaTitle(_ snapshot: LoggerExerciseSnapshot) -> String {
+        let completed = snapshot.sets.filter(\.isCompleted)
+        let volume = completed.reduce(0) { $0 + $1.trackedVolume }
+        return LoggerFold.metaTitle(
+            setCount: snapshot.sets.count, completedCount: completed.count,
+            volumeTitle: volume > 0 ? WeightUnit.format(weight: volume, from: .metric, to: input.weightUnit) : nil,
+            restTitle: snapshot.showsRest ? restTimerTitle : nil
+        )
+    }
+
+    /// Every set of the exercise in order, with what was logged or what the logger will fill in.
+    /// Nothing shows while there is nothing to say about any of them.
+    @ViewBuilder
+    private func setPills(_ snapshot: LoggerExerciseSnapshot) -> some View {
+        let titles = snapshot.rows.map(pillTitle)
+        if titles.contains(where: { $0 != nil }) {
+            LiteweightChipFlow(spacing: 5) {
+                ForEach(Array(zip(snapshot.rows, titles)), id: \.0.set.objectID) { row, title in
+                    LoggerSetPill(
+                        title: title ?? "–", tag: row.set.tagValue, isLogged: row.set.isCompleted,
+                        isRecord: row.set.isCompleted && recordIDs.contains(row.set.objectID)
+                    )
+                }
+            }
+        }
+    }
+
+    /// "145×5"; nil for a set nothing is known about yet.
+    private func pillTitle(_ row: LoggerExerciseSnapshot.Row) -> String? {
+        let set = row.set
+        let values = set.isCompleted ? set.prefillValues : (row.suggestedValues ?? .init())
+        let type = SetTrackingType.resolved(row.trackingType, from: .init(
+            weight: values.weight ?? 0, reps: values.repetitions ?? 0, duration: values.duration, distance: values.distance
+        ))
+        if type.usesWeight, type.usesReps, let weight = values.weight, let repetitions = values.repetitions {
+            let shown = WeightUnit.convert(weight: weight, from: .metric, to: input.weightUnit)
+            let number = input.weightUnit.displayNumberFormatter.string(from: NSNumber(value: shown)) ?? "0"
+            return "\(type.weightPrefix)\(number)×\(repetitions)"
+        }
+        let title = set.isCompleted ? set.resultTitle(weightUnit: input.weightUnit)
+            : set.resultTitle(values: values, weightUnit: input.weightUnit)
+        return title == "—" ? nil : title
+    }
+
+    private func foldedAccessibilitySummary(_ snapshot: LoggerExerciseSnapshot) -> String {
+        let completed = snapshot.sets.filter(\.isCompleted)
+        var parts = [exerciseTitle]
+        if isFinished(snapshot) { parts.append("finished") } else if fold.isUpNext { parts.append("up next") }
+        parts.append(foldedMetaTitle(snapshot))
+        if !recordIDs.isEmpty { parts.append("personal record") }
+        parts += completed.map {
+            ($0.tagValue == .warmUp ? "warm-up " : "") + $0.resultTitle(weightUnit: input.weightUnit)
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    private func openDetails(_ snapshot: LoggerExerciseSnapshot) -> some View {
         let exercise = input.exercise
         let sets = snapshot.sets
         let isBarbell = snapshot.isBarbell
         let trackingType = snapshot.trackingType
 
         return VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 10) {
-                if let exercise = exercise {
-                    ExerciseDiagramThumbnail(exercise: exercise, size: 42)
-                        .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
-                        .matchedGeometryEffect(id: LoggerFoldPiece.thumbnail, in: foldNamespace, properties: .position)
-                        .contentShape(Rectangle())
-                        .onLongPressGesture(minimumDuration: 0.35) {
-                            actions.arrangeExercises()
-                        }
-                        .accessibilityAction(named: Text("Reorder Exercises")) {
-                            actions.arrangeExercises()
-                        }
-                        .overlay(alignment: .bottomTrailing) {
-                            supersetLetterBadge(supersetLetter)
-                        }
-                } else {
-                    Circle()
-                        .fill(LiteweightTheme.tertiaryFill)
-                        .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
-                        .matchedGeometryEffect(id: LoggerFoldPiece.thumbnail, in: foldNamespace, properties: .position)
-                        .overlay(Image(systemName: "dumbbell.fill").foregroundStyle(.secondary))
-                        .overlay(alignment: .bottomTrailing) {
-                            supersetLetterBadge(supersetLetter)
-                        }
-                }
-
-                VStack(alignment: .leading, spacing: 0) {
-                    if let exercise {
-                        exerciseNameButton(exercise)
-                    } else {
-                        Text("Unknown Exercise")
-                            .font(.headline)
-                            .lineLimit(usesAccessibilityHeaderLayout ? nil : 2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .matchedGeometryEffect(
-                                id: LoggerFoldPiece.title, in: foldNamespace, properties: .position, anchor: .topLeading
-                            )
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    exerciseMetadata(snapshot)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Menu {
-                    exerciseMenuItems(
-                        for: workoutExercise,
-                        snapshot: snapshot,
-                        isBarbell: isBarbell && trackingType.usesWeight
-                    )
-                } label: {
-                    Label("Exercise Actions", systemImage: "ellipsis")
-                        .labelStyle(.iconOnly)
-                        .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
-                        .contentShape(Rectangle())
-                }
-
-                if fold.isOpenedByHand {
-                    Button {
-                        actions.toggleFold(workoutExercise)
-                    } label: {
-                        Color.clear
-                            .frame(width: LoggerFoldChevron.size, height: LoggerFoldChevron.size)
-                            .matchedGeometryEffect(id: LoggerFoldPiece.chevronSlot, in: foldNamespace, properties: .position)
-                            .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Fold \(exercise?.title ?? "exercise")")
-                }
-            }
-
             if showsRestRuler {
                 RestLengthRuler(value: Binding(
                     get: { input.restDuration }, set: { _ in }
-                )) { duration in
+                ), onDone: { actions.toggleRestRuler(workoutExercise) }) { duration in
                     actions.setRest(duration, workoutExercise)
                 }
                 .padding(.top, 10)
                 .transition(restPillTransition)
-
-                HStack {
-                    Spacer(minLength: 0)
-                    Button("Done") { actions.toggleRestRuler(workoutExercise) }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(LiteweightTheme.accent)
-                        .frame(minWidth: LiteweightTheme.controlHeight, minHeight: LiteweightTheme.controlHeight)
-                }
             }
 
             workoutExerciseNotes
@@ -4755,19 +4722,31 @@ private struct LoggerExerciseCard: View, Equatable {
                     .transition(restPillTransition)
             }
 
-            // A text button: a full-width capsule in every card weighed as much as Log Set.
+            // Drawn as the table's next row: the size and shape of a set, with the plus where its number
+            // will be. Neutral, so Log Set stays the one filled blue button.
             Button {
                 actions.addSet(workoutExercise)
             } label: {
-                Label("Add Set", systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(LiteweightTheme.accent)
-                    .padding(.horizontal, InlineWorkoutSetLayout.completedChromeExpansion + 4)
-                    .frame(maxWidth: .infinity, minHeight: LiteweightTheme.controlHeight, alignment: .leading)
-                    .contentShape(Rectangle())
+                HStack(spacing: InlineWorkoutSetLayout.spacing) {
+                    Image(systemName: "plus")
+                        .font(.body.weight(.bold))
+                        .frame(minWidth: InlineWorkoutSetLayout.setWidth)
+                    Text("Add Set")
+                        .font(.body.weight(.semibold))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(LiteweightTheme.accent)
+                .padding(.horizontal, InlineWorkoutSetLayout.completedChromeExpansion)
+                .frame(maxWidth: .infinity, minHeight: InlineWorkoutSetLayout.compactRowHeight)
+                .background(
+                    LiteweightTheme.raisedSurface,
+                    in: RoundedRectangle(cornerRadius: LiteweightTheme.compactCornerRadius, style: .continuous)
+                )
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.top, 4)
+            .padding(.horizontal, -InlineWorkoutSetLayout.completedChromeExpansion)
+            .padding(.top, 6)
         }
     }
 
@@ -4807,6 +4786,8 @@ private struct LoggerExerciseCard: View, Equatable {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // One short note sits at the bottom of its full-size target; take back the blank above it.
+                .padding(.top, -10)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Notes")
                 .accessibilityValue(spokenNotes)
@@ -4869,32 +4850,11 @@ private struct LoggerExerciseCard: View, Equatable {
         .foregroundStyle(LiteweightTheme.secondaryText)
     }
 
-    @ViewBuilder
-    private func supersetLetterBadge(_ letter: String?) -> some View {
-        if let letter {
-            Text(letter)
-                .font(.footnote.bold())
-                .foregroundStyle(LiteweightTheme.accent)
-                .frame(minWidth: 22, minHeight: 22)
-                .background(LiteweightTheme.accentSoft, in: Circle())
-                .accessibilityLabel("Superset exercise \(letter)")
-        }
-    }
-
     private func exerciseNameButton(_ exercise: Exercise) -> some View {
         Button {
             actions.showExercise(exercise, true)
         } label: {
-            Text(exercise.title)
-                .font(.headline)
-                .foregroundStyle(LiteweightTheme.primaryText)
-                .lineLimit(usesAccessibilityHeaderLayout ? nil : 2)
-                .fixedSize(horizontal: false, vertical: true)
-                .matchedGeometryEffect(
-                    id: LoggerFoldPiece.title, in: foldNamespace, properties: .position, anchor: .topLeading
-                )
-                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                .contentShape(Rectangle())
+            exerciseNameText
         }
         .buttonStyle(.plain)
         .highPriorityGesture(
@@ -6221,19 +6181,11 @@ struct InlineWorkoutSetRow: View, Equatable {
         }
         .toolbar {
             if focusedField != nil {
-                ToolbarItemGroup(placement: .keyboard) {
-                    if trackingType.usesWeight, focusedField == .weight, settingsStore.showPlateCalculator {
-                        Button("Plate Calculator", systemImage: "plusminus", action: openPlateCalculator)
-                            .labelStyle(.iconOnly)
-                            .accessibilityHint("Calculates the plates to load for this set")
-                    }
-
-                    Spacer()
-
-                    Button("Done") { setFocusedField(nil) }
-                        .fontWeight(.semibold)
-                        .accessibilityLabel("Dismiss number pad")
-                }
+                LiteweightKeypadToolbar(
+                    openPlates: trackingType.usesWeight && focusedField == .weight && settingsStore.showPlateCalculator
+                        ? { openPlateCalculator() } : nil,
+                    done: { setFocusedField(nil) }
+                )
             }
         }
         .sheet(isPresented: $showingRPEPicker, onDismiss: {
@@ -6318,8 +6270,7 @@ struct InlineWorkoutSetRow: View, Equatable {
                 if plateHintPresentation == .hint, let hint = plateHint {
                     Button(action: openPlateCalculator) {
                         HStack(spacing: 6) {
-                            if let load = plateHintLoad,
-                               plateHintDisplayWeight > load.loadout.baseWeight {
+                            if let load = plateHintLoad, !load.solution.platesPerSide.isEmpty {
                                 PlateBarView(platesPerSide: load.solution.platesPerSide,
                                              unit: settingsStore.weightUnit, height: 22,
                                              showsSleeve: load.loadout.mode != .noBar)
@@ -6601,30 +6552,30 @@ struct InlineWorkoutSetRow: View, Equatable {
         let loadout = exerciseKey.flatMap { preferences.loadouts[$0] }?.converted(to: unit.plateLoadUnit)
             ?? PlateLoadout.standard(for: unit.plateLoadUnit)
         let target = plateHintDisplayWeight
-        guard target >= loadout.baseWeight else { return nil }
+        guard target > 0 else { return nil }
         let inventory = preferences.inventory ?? PlateInventory()
-        let solution = PlateLoadSolver.solve(target: target, loadout: loadout,
-                                            inventory: inventory)
-        // A hint must describe the actual load, not a rounded-down approximation.
-        guard abs(solution.loadedTotal - target) < 0.001 else { return nil }
-        return (loadout, inventory, solution)
+        return (loadout, inventory, PlateLoadSolver.closest(to: target, loadout: loadout, inventory: inventory))
     }
 
     private var plateHint: String? {
         guard let load = plateHintLoad else { return nil }
         let (loadout, _, solution) = load
+        // The enabled plates can't make every weight. Say which load this is instead of passing it off
+        // as the one entered, or leaving the calculator out.
+        let closest = abs(solution.loadedTotal - plateHintDisplayWeight) < 0.001 ? "" :
+            "Closest \(weightFormatter.string(from: NSNumber(value: solution.loadedTotal)) ?? "0") \(settingsStore.weightUnit.unit.symbol)\n"
         guard !solution.platesPerSide.isEmpty else {
             switch loadout.mode {
-            case .barbell: return "Empty bar"
-            case .noBar: return "No plates"
-            case .machine: return "Starting weight only"
+            case .barbell: return closest + "Empty bar"
+            case .noBar: return closest + "No plates"
+            case .machine: return closest + "Starting weight only"
             }
         }
         let weights = solution.platesPerSide.map { plate in
             let title = weightFormatter.string(from: NSNumber(value: plate.weight)) ?? "0"
             return plate.count > 1 ? "\(plate.count) × \(title)" : title
         }
-        return weights.joined(separator: " + ") + (loadout.loadedSides == .both ? " per side" : " on one side")
+        return closest + weights.joined(separator: " + ") + (loadout.loadedSides == .both ? " per side" : " on one side")
     }
 
     #if DEBUG
@@ -6693,7 +6644,7 @@ struct InlineWorkoutSetRow: View, Equatable {
             }
         }
         if !wasCompleted, set.isCompleted {
-            completionFeedback += 1
+            confirmCompletion()
             setFocusedField(nil)
             // This callback is supplied only by the active logger. Historical
             // editing keeps its existing presentation and completion behavior.
@@ -6714,13 +6665,24 @@ struct InlineWorkoutSetRow: View, Equatable {
         }
     }
 
+    /// The haptic and the sound answer the tap together. The save waits for RPE and the scroll to
+    /// the next set, far too late for either.
+    private func confirmCompletion() {
+        completionFeedback += 1
+        // Editing a saved workout stays silent.
+        if onCompletionFlow != nil {
+            LiteweightSoundPlayer.shared.play(.setComplete)
+            BugRecorder.note(.action, "set logged")
+        }
+    }
+
     /// Log Set from the focused editor: the card folds into its row, the row fades to
     /// blue as it lands, the set is saved, then RPE (or the next set). The close and the
     /// fade run on this row's own state; the save follows once the row has closed.
     private func closeEditorThenLog() {
         completionRevealID += 1
         let id = completionRevealID
-        completionFeedback += 1
+        confirmCompletion()
         fadesCompletion = true
         holdsCompletionLook = true
         // 1. The editor's contents fade where they are.
@@ -6973,9 +6935,11 @@ struct InlineWorkoutSetRow: View, Equatable {
                         } else if isRaisedCurrent && !showsCompleted {
                             Image(systemName: "gauge.with.dots.needle.50percent")
                                 .font(.title3.weight(.semibold))
+                        } else if set.isCompleted {
+                            // Skipped, not missing. Still the button that adds one.
+                            Text("–")
                         } else {
-                            // Unrated rows stay blank (still a target): a gauge or dash on every
-                            // row was noise. The open set has its own Add RPE (build 140).
+                            // A set still to do stays blank; the open one has its own Add RPE.
                             Color.clear
                         }
                     }
@@ -7026,7 +6990,7 @@ struct InlineWorkoutSetRow: View, Equatable {
     }
 
     private var rpeAccessibilityLabel: String {
-        guard let rpe = set.rpeValue else { return "Set RPE" }
+        guard let rpe = set.rpeValue else { return set.isCompleted ? "No RPE. Set RPE" : "Set RPE" }
         return "RPE \(String(format: "%g", rpe))"
     }
 

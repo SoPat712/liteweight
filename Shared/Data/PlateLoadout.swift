@@ -726,6 +726,18 @@ enum PlateLoadSolver {
         )
     }
 
+    /// The load nearest the target, which `solve` never exceeds. A tie takes the lighter one.
+    static func closest(
+        to target: Double, loadout: PlateLoadout, inventory: PlateInventory
+    ) -> PlateLoadSolution {
+        let below = solve(target: target, loadout: loadout, inventory: inventory)
+        guard below.shortfall > 0.001,
+              let smallest = inventory.enabledPlates(for: loadout.unit).last else { return below }
+        let above = solve(target: target + smallest * Double(loadout.loadedSides.count),
+                          loadout: loadout, inventory: inventory)
+        return abs(above.loadedTotal - target) < below.shortfall - 0.001 ? above : below
+    }
+
     static func targetStep(loadout: PlateLoadout, inventory: PlateInventory) -> Double {
         let smallest = inventory.enabledPlates(for: loadout.unit).last ?? 0.5
         return 2 * smallest * Double(loadout.loadedSides.count)

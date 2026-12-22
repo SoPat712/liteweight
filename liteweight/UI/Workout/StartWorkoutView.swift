@@ -1159,11 +1159,16 @@ struct StartWorkoutView: View {
                 if currentWorkouts.isEmpty { startEmptyWorkout() }
                 else { onOpenCurrentWorkout() }
             } label: {
-                Label(isWatchWorkout ? "Open on iPhone"
-                        : (currentWorkouts.isEmpty ? (showsMostRested ? "Start Empty Workout" : "Start Workout") : "Resume Workout"),
-                      systemImage: isWatchWorkout ? "iphone" : "play.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
+                Label {
+                    Text(isWatchWorkout ? "Open on iPhone"
+                         : (currentWorkouts.isEmpty ? (showsMostRested ? "Start Empty Workout" : "Start Workout") : "Resume Workout"))
+                } icon: {
+                    // A list tints its labels' icons with the accent, which vanished on the blue button.
+                    Image(systemName: isWatchWorkout ? "iphone" : "play.fill")
+                        .foregroundStyle(showsMostRested ? LiteweightTheme.primaryText : LiteweightTheme.onAccent)
+                }
+                .font(.headline)
+                .frame(maxWidth: .infinity)
             }
             .controlSize(.large)
             .buttonBorderShape(.capsule)

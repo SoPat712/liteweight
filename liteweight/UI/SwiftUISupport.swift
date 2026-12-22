@@ -1695,6 +1695,21 @@ struct LiteweightMuscleTile: View {
     }
 }
 
+/// A list's stand-in while its content loads: centered on the background, not a card of its own.
+struct LiteweightLoadingRow: View {
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        ProgressView(title)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 24)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
 /// Wraps chips onto as many lines as they need.
 struct LiteweightChipFlow: Layout {
     var spacing: CGFloat = 6
@@ -2122,5 +2137,80 @@ struct LiteweightMuscleFigure: View {
             view = view.highlight(muscles, color: Color(LiteweightTheme.muscle(group).resolve(in: environment)))
         }
         return view
+    }
+}
+
+/// The buttons that float above the number pad. From iOS 26 the system sets them right on the pad's edge,
+/// and padding inside its own glass doesn't move them, so these draw their own and keep a small gap.
+struct LiteweightKeypadToolbar: ToolbarContent {
+    var openPlates: (() -> Void)?
+    let done: () -> Void
+
+    @ToolbarContentBuilder
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItemGroup(placement: .keyboard) {
+                if openPlates != nil {
+                    platesButton
+                        .frame(minWidth: LiteweightTheme.controlHeight, minHeight: LiteweightTheme.controlHeight)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .padding(.bottom, Self.gap)
+                }
+                Spacer()
+                doneButton
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: LiteweightTheme.controlHeight)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .padding(.bottom, Self.gap)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItemGroup(placement: .keyboard) {
+                if openPlates != nil { platesButton }
+                Spacer()
+                doneButton
+            }
+        }
+    }
+
+    private static let gap: CGFloat = 10
+
+    private var platesButton: some View {
+        Button("Plate Calculator", systemImage: "plusminus") { openPlates?() }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .accessibilityHint("Calculates the plates to load for this set")
+    }
+
+    private var doneButton: some View {
+        Button("Done", action: done)
+            .fontWeight(.semibold)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss number pad")
+    }
+}
+
+/// The keyboard scrolls the field being typed in to just above itself, which is right behind the buttons
+/// of `LiteweightKeypadToolbar`. While it's up, the list keeps that much more room at its end.
+private struct LiteweightKeypadClearance: ViewModifier {
+    let height: CGFloat
+    @State private var isKeyboardShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.bottom, isKeyboardShown ? height : 0, for: .scrollContent)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                if !isKeyboardShown { isKeyboardShown = true }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                if isKeyboardShown { isKeyboardShown = false }
+            }
+    }
+}
+
+extension View {
+    /// Apply to the scroll view. `below` is how much under the text field has to stay visible with it.
+    func liteweightKeypadClearance(below: CGFloat = 0) -> some View {
+        modifier(LiteweightKeypadClearance(height: 64 + below))
     }
 }

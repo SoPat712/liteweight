@@ -891,6 +891,7 @@ class WorkoutSessionManagerStore: ObservableObject {
 
     private func recordPersistenceFailure(_ error: Error) {
         os_log("Could not persist watch workout change: %@", type: .error, error.localizedDescription)
+        BugRecorder.note(.error, "could not save a workout change: \(error.localizedDescription)")
         DispatchQueue.main.async {
             self.persistenceFailure = PersistenceFailure(message: error.localizedDescription)
         }

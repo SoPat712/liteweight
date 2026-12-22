@@ -333,6 +333,7 @@ struct WorkoutRoutineView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteFeedback) { _, _ in settingsStore.workoutHaptics }
         .animation(LiteweightMotion.preferred(LiteweightMotion.collapse, reduceMotion: reduceMotion), value: workoutRoutineExercises.map(\.objectID))
         .scrollDismissesKeyboard(.interactively)
+        .liteweightKeypadClearance()
         .navigationTitle(isNew ? "New Workout" : "Edit Workout")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -1270,18 +1271,10 @@ private struct WorkoutRoutineSetRow: View {
         }
         .toolbar {
             if focusedField != nil {
-                ToolbarItemGroup(placement: .keyboard) {
-                    if trackingType.usesWeight, focusedField == .weight {
-                        Button("Plate Calculator", systemImage: "plusminus", action: openPlateCalculator)
-                            .labelStyle(.iconOnly)
-                            .accessibilityHint("Calculates the plates to load for this set")
-                    }
-
-                    Spacer()
-
-                    Button("Done") { focusedField = nil }
-                        .fontWeight(.semibold)
-                }
+                LiteweightKeypadToolbar(
+                    openPlates: trackingType.usesWeight && focusedField == .weight ? { openPlateCalculator() } : nil,
+                    done: { focusedField = nil }
+                )
             }
         }
     }

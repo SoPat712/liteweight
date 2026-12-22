@@ -95,6 +95,26 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         if wantsActiveWorkout && arguments.contains("-liteweightSeedRecordSet") {
             seedActiveRecordSet()
         }
+        if wantsActiveWorkout && arguments.contains("-liteweightSeedAllSetsLogged") {
+            logAllActiveSets()
+        }
+    }
+
+    /// Logs every set of the active workout, to look at the logger, the bar and the Live Activity with
+    /// nothing left to do.
+    private func logAllActiveSets() {
+        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        guard let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first else { return }
+        for case let exercise as WorkoutExercise in workout.workoutExercises ?? [] {
+            for case let set as WorkoutSet in exercise.workoutSets ?? [] where !set.isCompleted {
+                if let values = exercise.prefilledValues(for: set) {
+                    if let weight = values.weight { set.weightValue = weight }
+                    if let repetitions = values.repetitions { set.repetitionsValue = Int16(clamping: repetitions) }
+                }
+                set.isCompleted = true
+            }
+        }
+        context.saveOrCrash()
     }
 
     /// Makes the active workout's first exercise end on a set heavier than its history,
