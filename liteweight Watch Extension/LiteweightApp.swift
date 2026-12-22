@@ -76,8 +76,7 @@ class AppDelegate: NSObject, WKApplicationDelegate {
             // Use a switch statement to check the task type
             switch task {
             case let backgroundTask as WKApplicationRefreshBackgroundTask:
-                refreshConnectivity()
-                backgroundTask.setTaskCompletedWithSnapshot(false)
+                refreshConnectivity { backgroundTask.setTaskCompletedWithSnapshot(false) }
             case let snapshotTask as WKSnapshotRefreshBackgroundTask:
                 // Snapshot tasks have a unique completion call, make sure to set your expiration date
                 snapshotTask.setTaskCompleted(restoredDefaultState: true, estimatedSnapshotExpiration: Date.distantFuture, userInfo: nil)
@@ -85,8 +84,7 @@ class AppDelegate: NSObject, WKApplicationDelegate {
                 // Re-attach the delegate and drain liteweight's durable event outbox
                 // before releasing the connectivity wake-up. This lets edits
                 // made offline progress without requiring a foreground launch.
-                refreshConnectivity()
-                connectivityTask.setTaskCompletedWithSnapshot(false)
+                refreshConnectivity { connectivityTask.setTaskCompletedWithSnapshot(false) }
             case let urlSessionTask as WKURLSessionRefreshBackgroundTask:
                 // Be sure to complete the URL session task once you’re done.
                 urlSessionTask.setTaskCompletedWithSnapshot(false)
@@ -103,12 +101,12 @@ class AppDelegate: NSObject, WKApplicationDelegate {
         }
     }
 
-    private func refreshConnectivity() {
+    private func refreshConnectivity(completion: @escaping () -> Void) {
         let connection = PhoneConnectionManager.shared
         if !connection.isActivated {
             connection.activateSession()
         }
-        connection.flushEventOutbox()
+        connection.drainInBackground(completion: completion)
     }
     
     func handleActiveWorkoutRecovery() {

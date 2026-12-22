@@ -192,6 +192,13 @@ final class WatchWorkoutStore {
         }
     }
 
+    /// The phone ignores numbers it has already seen for a workout. A reinstalled app or a new Watch starts at the
+    /// current time, so its edits count as newer than those of the one before.
+    private static func advanceSequence(_ state: inout WatchWorkoutPersistedState) throws {
+        guard state.nextSequence < Int64.max else { throw WatchWorkoutPersistenceError.sequenceOverflow }
+        state.nextSequence = state.nextSequence == 0 ? Int64(Date().timeIntervalSince1970 * 1_000) : state.nextSequence + 1
+    }
+
     @discardableResult
     func commitEvent(
         snapshotChange: WatchWorkoutSnapshotChange,
@@ -200,8 +207,7 @@ final class WatchWorkoutStore {
     ) throws -> WatchWorkoutEvent {
         try mutationQueue.sync {
             var candidate = read { state }
-            guard candidate.nextSequence < Int64.max else { throw WatchWorkoutPersistenceError.sequenceOverflow }
-            candidate.nextSequence += 1
+            try Self.advanceSequence(&candidate)
             if case .replace(let snapshot) = snapshotChange { candidate.snapshot = snapshot }
             let event = WatchWorkoutPersistence.append(makeEvent(candidate.nextSequence, candidate.snapshot),
                                                        to: &candidate)
@@ -303,8 +309,7 @@ final class WatchWorkoutStore {
                   snapshot.isFinished == true else { return false }
             if !healthWorkoutSaved, !snapshot.isHealthTestWorkout,
                !candidate.outbox.contains(where: { $0.workoutID == workoutID && $0.kind == .workoutFailed && $0.snapshot?.isFinishedRecord == true }) {
-                guard candidate.nextSequence < Int64.max else { throw WatchWorkoutPersistenceError.sequenceOverflow }
-                candidate.nextSequence += 1
+                try Self.advanceSequence(&candidate)
                 candidate.outbox.append(WatchWorkoutEvent(
                     workoutID: workoutID, sequence: candidate.nextSequence, kind: .workoutFailed,
                     startDate: snapshot.startDate, endDate: snapshot.endDate, title: failureMessage,
@@ -1922,6 +1927,7 @@ extension WorkoutSessionManagerStore {
     func endWorkoutSession(start: Date, end: Date, title: String?, uuid: UUID,
                            sessionEffort: Double? = nil,
                            notifyPhone: Bool = true,
+                           savesToHealth: Bool = true,
                            healthTestMode: Bool? = nil) {
         WorkoutSessionManager.perform {
             os_log("Ending workout session start=%@ end=%@ title=%@ uuid=%@", start as NSDate, end as NSDate, title ?? "nil", uuid as NSUUID)
@@ -1984,6 +1990,17 @@ extension WorkoutSessionManagerStore {
                 guard persisted else { return }
             }
             
+            if !savesToHealth {
+                // Finished on the iPhone with Apple Health off for this workout.
+                if let manager = self.workoutSessionManager, manager.uuid == nil || manager.uuid == uuid {
+                    manager.discard()
+                    self.workoutSessionManager = nil
+                }
+                self.archiveSnapshot(workoutID: uuid)
+                DispatchQueue.main.async { PhoneConnectionManager.shared.requestCurrentSnapshotIfReady() }
+                return
+            }
+
             guard let workoutSessionManager = self.workoutSessionManager else {
                 os_log("No HealthKit session; persisted workout finish locally", type: .info)
                 #if DEBUG
@@ -2402,11 +2419,14 @@ extension WorkoutSessionManagerStore {
                            kind: .workoutStructureUpdated, eventSnapshot: snapshot, fieldChanges: fields)
     }
 
-    func completeSet(exerciseID: UUID, setID: UUID) {
+    /// Without `completed`, the set's state is switched. Log Set asks for true, so a set the iPhone checked off a
+    /// moment earlier stays checked.
+    func completeSet(exerciseID: UUID, setID: UUID, completed target: Bool? = nil) {
         WorkoutSessionManager.perform {
             guard var snapshot = self.workoutSnapshot, !snapshot.isFinishedRecord,
                   let exercise = snapshot.exercises.firstIndex(where: { $0.id == exerciseID }),
-                  let set = snapshot.exercises[exercise].sets.firstIndex(where: { $0.id == setID }) else { return }
+                  let set = snapshot.exercises[exercise].sets.firstIndex(where: { $0.id == setID }),
+                  snapshot.exercises[exercise].sets[set].completed != target else { return }
             if !snapshot.exercises[exercise].sets[set].completed {
                 guard self.persistDisplayedSetValues(&snapshot, setID: setID) else { return }
             }

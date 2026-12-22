@@ -237,7 +237,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // UserNotifications may synchronously wait on its XPC service. Keep that work off
         // the main thread so a slow simulator or notification daemon cannot stall launch.
         NotificationManager.shared.removeAllDeliveredNotifications()
-        NotificationManager.shared.removePendingNotificationRequests(withIdentifiers: [.unfinishedWorkout])
+        NotificationManager.shared.cancelUnfinishedWorkoutReminders()
         
         NotificationManager.shared.removePendingNotificationRequests(withIdentifiers: [.unfinishedTraining]) // TODO: remove unfinishedTraining in future version
     }

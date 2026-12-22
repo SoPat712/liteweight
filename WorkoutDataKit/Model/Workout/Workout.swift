@@ -48,7 +48,8 @@ public class Workout: NSManagedObject, Codable {
     public var isImported: Bool { importSource != nil }
 
     // v6 also generates healthExportState: nil (legacy/not requested),
-    // "pending", "exported", "watch" (Watch owns the Health recording), or
+    // "pending", "exported", "watch" (Watch owns the Health recording),
+    // "watch-off" (logged with the Watch, finished with Health turned off), or
     // "test" (permanently excluded debug test workout; survives release installs).
 
     public enum HealthExportEligibility: Equatable {

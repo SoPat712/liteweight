@@ -79,6 +79,7 @@ enum PayloadKey {
         static let uuid = "uuid" // UUID
         static let data = "data" // Data
         static let isHealthTestWorkout = "isHealthTestWorkout" // Bool, sticky start provenance
+        static let savesToHealth = "savesToHealth" // Bool, false ends the recording without saving it
     }
 }
 

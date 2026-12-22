@@ -102,7 +102,12 @@ final class WatchNavigation: ObservableObject {
                 value.exercises[index].restTimerDuration = duration
             }
         }
-        store.completeSet(exerciseID: exercise.id, setID: set.id)
+        store.completeSet(exerciseID: exercise.id, setID: set.id, completed: true)
+        // The iPhone can check off or delete the same set in between, and then no log follows to end this.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, self.isLogging, self.pendingLog?.setID == set.id else { return }
+            self.cancelPendingLog()
+        }
     }
     func resolveLog(_ snapshot: WatchWorkoutSnapshot?) {
         guard let pendingLog, let snapshot, snapshot.workoutID == pendingLog.workoutID,

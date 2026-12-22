@@ -378,6 +378,7 @@ extension PhoneConnectionManager {
         WorkoutSessionManagerStore.shared.endWorkoutSession(start: start, end: end,
                                                             title: title, uuid: uuid,
                                                             notifyPhone: false,
+                                                            savesToHealth: message[PayloadKey.Arg.savesToHealth] as? Bool ?? true,
                                                             healthTestMode: message[PayloadKey.healthTestMode] as? Bool)
     }
     
@@ -581,6 +582,27 @@ extension PhoneConnectionManager {
             // A Crown burst shares one disk checkpoint and one drain request.
             self.connectivityQueue.asyncAfter(deadline: .now() + 0.25, execute: work)
         }
+    }
+
+    /// Holds a background wake-up while queued edits go out. Edits are sent one at a time, each after the phone
+    /// confirmed the one before, and a confirmation wakes this app only briefly. Ending that wake-up at once left
+    /// the rest of a workout on the Watch until someone opened the app. Now several go out each time, and the last
+    /// one sent brings the next wake-up. Must be called on the main queue, and calls back there.
+    func drainInBackground(completion: @escaping () -> Void) {
+        flushEventOutbox()
+        let start = Date()
+        func check() {
+            connectivityQueue.asyncAfter(deadline: .now() + 0.5) { [self] in
+                let elapsed = Date().timeIntervalSince(start)
+                let next = WatchWorkoutStore.shared.pendingEvents().min { $0.sequence < $1.sequence }
+                let isHandedOver = next.map { eventTransferSent.contains($0.id) } ?? true
+                let isQuiet = isActivated && !session.hasContentPending && !outboxPersistenceInFlight
+                // watchOS ends apps that hold a wake-up for too long.
+                guard (next == nil && isQuiet) || (isHandedOver && elapsed >= 6) || elapsed >= 9 else { return check() }
+                DispatchQueue.main.async(execute: completion)
+            }
+        }
+        check()
     }
 
     private func flushEventOutboxOnConnectivityQueue() {

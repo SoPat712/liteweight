@@ -1007,7 +1007,7 @@ enum WatchWorkoutSummary {
             guard !previous.isEmpty else { continue }
             var earlier: [WatchWorkoutSet] = []
             for set in exercise.sets {
-                if set.completed, let weight = set.weight, let reps = set.reps, reps > 0,
+                if set.completed, set.tag != "warmUp", let weight = set.weight, let reps = set.reps, reps > 0,
                    !previous.contains(where: { ($0.weight ?? -1) >= weight && ($0.reps ?? 0) >= reps }),
                    !earlier.contains(where: { ($0.weight ?? 0) >= weight && ($0.reps ?? 0) >= reps }) { result.insert(set.id) }
                 earlier.append(set)

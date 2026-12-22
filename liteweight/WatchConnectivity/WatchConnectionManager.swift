@@ -1161,6 +1161,7 @@ extension WatchConnectionManager {
                 if wasCurrent {
                     self?.currentWatchWorkoutUuid = nil
                     RestTimerStore.shared.cancel()
+                    NotificationManager.shared.cancelUnfinishedWorkoutReminders()
                     WorkoutLiveActivityManager.shared.end(for: workout, completed: true)
                 }
             }
@@ -1168,6 +1169,12 @@ extension WatchConnectionManager {
         case .workoutDiscarded:
             guard acceptsWatchEdits(workout) else { return .none }
             let wasCurrent = workout.isCurrentWorkout
+            // Discarded on the Watch while it was out of reach, but the training went on here. Those sets win.
+            if wasCurrent, (workout.workoutExercises?.array as? [WorkoutExercise] ?? [])
+                .flatMap({ $0.workoutSets?.array as? [WorkoutSet] ?? [] })
+                .contains(where: { $0.isCompleted && ($0.completedAt ?? .distantPast) > event.createdAt }) {
+                return DeferredWatchEventEffects { [weak self] in self?.currentWatchWorkoutUuid = nil }
+            }
             let activityEndSnapshot = wasCurrent ? WorkoutLiveActivityManager.shared.endSnapshot(for: workout) : nil
             let workoutID = workout.uuid
             context.delete(workout)
@@ -1176,6 +1183,7 @@ extension WatchConnectionManager {
                 if wasCurrent {
                     self?.currentWatchWorkoutUuid = nil
                     RestTimerStore.shared.cancel()
+                    NotificationManager.shared.cancelUnfinishedWorkoutReminders()
                     if let activityEndSnapshot {
                         WorkoutLiveActivityManager.shared.end(using: activityEndSnapshot, completed: false)
                     }
@@ -1187,6 +1195,8 @@ extension WatchConnectionManager {
             // The existing failure event can arrive before the finish event. Its
             // completed snapshot must survive that lifecycle sequence ordering.
             let wasCurrent = workout.isCurrentWorkout
+            // Finished here with Apple Health off, so there is nothing to save in the Watch's place.
+            guard workout.healthExportState != "watch-off" else { return .none }
             if event.endDate != nil || event.snapshot?.isFinishedRecord == true {
                 if workout.isCurrentWorkout || isWatchOwned(workout) {
                     if event.fieldChanges != nil {
@@ -1207,8 +1217,10 @@ extension WatchConnectionManager {
             return DeferredWatchEventEffects { [weak self] in
                 if !workout.isCurrentWorkout { self?.retireSnapshotDelivery(workoutID: event.workoutID) }
                 if shouldClearWatchWorkout { self?.currentWatchWorkoutUuid = nil }
-                if wasCurrent {
+                // Losing the Watch's recording, to another workout app say, doesn't end the training here.
+                if wasCurrent, !workout.isCurrentWorkout {
                     RestTimerStore.shared.cancel()
+                    NotificationManager.shared.cancelUnfinishedWorkoutReminders()
                     WorkoutLiveActivityManager.shared.end(for: workout, completed: true)
                 }
                 if workout.healthExportEligibility == .eligible, workout.healthExportState == "pending" {
@@ -1392,7 +1404,7 @@ extension WatchConnectionManager {
     private func isWatchOwned(_ workout: Workout) -> Bool {
         // Test provenance is also set on phone-started workouts. It cannot
         // authorize replacing an active phone graph with a Watch projection.
-        (workout.healthExportState == "watch" ||
+        (workout.healthExportState == "watch" || workout.healthExportState == "watch-off" ||
             (workout.healthExportState == "test" && !workout.isCurrentWorkout)) && workout.importSource == nil
     }
 
@@ -2850,7 +2862,7 @@ extension WatchConnectionManager {
         syncCurrentWorkoutSnapshot()
     }
     
-    func finishWatchWorkout(start: Date, end: Date, title: String?, uuid: UUID,
+    func finishWatchWorkout(start: Date, end: Date, title: String?, uuid: UUID, savesToHealth: Bool = true,
                             healthTestMode: Bool = false) {
         os_log("Finishing watch workout", log: .watch, type: .default)
         retireSnapshotDelivery(workoutID: uuid)
@@ -2861,6 +2873,7 @@ extension WatchConnectionManager {
         var arguments: [String: Any] = [PayloadKey.Arg.start: start, PayloadKey.Arg.end: end,
                                        PayloadKey.Arg.uuid: uuid.uuidString]
         if let title { arguments[PayloadKey.Arg.title] = title }
+        if !savesToHealth { arguments[PayloadKey.Arg.savesToHealth] = false }
         #if DEBUG
         arguments[PayloadKey.healthTestMode] = healthTestMode || SettingsStore.shared.healthTestMode
         #endif

@@ -117,16 +117,21 @@ class NotificationManager: NSObject {
                 content.sound = UNNotificationSound.default
             }
             
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 15*60, repeats: true)
-            
-            let request = UNNotificationRequest(identifier: NotificationIdentifier.unfinishedWorkout.rawValue, content: content, trigger: trigger)
-            
-            self.notificationCenter.add(request) { (error) in
-                if let error = error {
-                    print("error \(String(describing: error))")
+            // Two reminders, then quiet: a forgotten workout shouldn't ring all night.
+            for (identifier, minutes) in [(NotificationIdentifier.unfinishedWorkout, 15.0), (.unfinishedWorkoutLater, 60.0)] {
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: minutes * 60, repeats: false)
+                let request = UNNotificationRequest(identifier: identifier.rawValue, content: content, trigger: trigger)
+                self.notificationCenter.add(request) { (error) in
+                    if let error = error {
+                        print("error \(String(describing: error))")
+                    }
                 }
             }
         }
+    }
+
+    func cancelUnfinishedWorkoutReminders() {
+        removePendingNotificationRequests(withIdentifiers: [.unfinishedWorkout, .unfinishedWorkoutLater])
     }
     
     /// Atomically replaces the rest timer alert. A generation check prevents a
@@ -231,6 +236,7 @@ class NotificationManager: NSObject {
     
     enum NotificationIdentifier: String {
         case unfinishedWorkout
+        case unfinishedWorkoutLater
         case unfinishedTraining // TODO: remove unfinishedTraining in future version
         case restTimerUp
         case startedWorkout

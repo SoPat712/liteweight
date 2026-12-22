@@ -336,7 +336,7 @@ extension Workout {
                 healthExportState = "test"
             } else {
                 healthExportState = healthExportEligibility == .eligible
-                    ? (watchWorkoutUuid != nil ? "watch" : (syncToHealth ? "pending" : nil))
+                    ? (watchWorkoutUuid != nil ? (syncToHealth ? "watch" : "watch-off") : (syncToHealth ? "pending" : nil))
                     : nil
             }
         }
@@ -359,7 +359,7 @@ extension Workout {
             }
             if let start = start, let end = end, let uuid = uuid {
                 WatchConnectionManager.shared.finishWatchWorkout(start: start, end: end, title: optionalDisplayTitle(in: ExerciseStore.shared.exercises), uuid: uuid,
-                    healthTestMode: healthExportState == "test")
+                    savesToHealth: syncToHealth, healthTestMode: healthExportState == "test")
             }
         } else if healthExportState == "pending" {
             healthManager.saveWorkout(workout: self, exerciseStore: ExerciseStore.shared)
