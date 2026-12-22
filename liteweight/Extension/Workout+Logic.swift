@@ -92,6 +92,7 @@ extension WorkoutExercise {
 
     /// The same values for surfaces outside the logger, which has its own cached history.
     func prefilledValues(for set: WorkoutSet) -> SetValuePrefill.Values? {
+        guard !set.isCompleted else { return nil }
         let sets = workoutSets?.array.compactMap { $0 as? WorkoutSet } ?? []
         // Once a set of this kind is logged, the last workout no longer informs the ones after it.
         let isInformedByThisWorkout = sets.prefix { $0 != set }.contains {
@@ -317,8 +318,12 @@ extension Workout {
         }
         
         let watchWorkoutUuid = WatchConnectionManager.shared.currentWatchWorkoutUuid
+        var droppedSetIDs: [UUID] = []
         try context.persistMutation(save: { try save?() ?? context.save() }) {
             updatingValues()
+            droppedSetIDs = (workoutExercises?.array as? [WorkoutExercise] ?? [])
+                .flatMap { $0.workoutSets?.array as? [WorkoutSet] ?? [] }
+                .filter { !$0.isCompleted }.compactMap(\.uuid)
             deleteExercisesWhereAllSetsAreUncompleted()
             deleteUncompletedSets()
             start = safeStart
@@ -336,6 +341,9 @@ extension Workout {
             }
         }
 
+        if watchWorkoutUuid != nil, let uuid {
+            WatchConnectionManager.recordDroppedSets(droppedSetIDs, workoutID: uuid)
+        }
         RestTimerStore.shared.cancel()
         WorkoutLiveActivityManager.shared.end(for: self, completed: true)
         
@@ -371,6 +379,7 @@ extension Workout {
             context.delete(self)
         }
         if let workoutID {
+            FinishWorkoutMediaStore.remove(for: workoutID)
             HealthManager.shared.deleteWorkout(uuid: workoutID, eligibility: healthEligibility)
             Shortcuts.deleteStartWorkoutInteractionDonation(uuid: workoutID)
         }
@@ -1219,11 +1228,14 @@ enum WorkoutLiveActivityIntentHandler {
         let previousDuration = set.durationValue
         let previousDistance = set.distanceValue
 
-        // Log the numbers the activity shows. The set stores only typed ones until now.
-        if let weight = values?.weight { set.weightValue = weight }
-        if let repetitions = values?.repetitions { set.repetitions = NSNumber(value: repetitions) }
-        if let duration = values?.duration { set.durationValue = duration }
-        if let distance = values?.distance { set.distanceValue = distance }
+        // Log the numbers the activity shows, and nothing it doesn't: a set started without a target
+        // stores a placeholder that nobody typed. The logger's own check does the same.
+        if let values {
+            set.weight = values.weight.map { NSNumber(value: $0) }
+            set.repetitions = values.repetitions.map { NSNumber(value: $0) }
+            set.durationValue = values.duration
+            set.distanceValue = values.distance
+        }
 
         set.isCompleted = true
         set.completedAt = date

@@ -4016,11 +4016,12 @@ struct CurrentWorkoutView: View {
             guard let workoutUUID = workoutUUID else {
                 throw FinishWorkoutMediaError.missingWorkoutIdentifier
             }
-            guard let data = try await item.loadTransferable(type: Data.self) else {
+            guard let file = try await item.loadTransferable(type: FinishWorkoutMediaFile.self) else {
                 throw FinishWorkoutMediaError.unreadableMedia
             }
+            defer { try? FileManager.default.removeItem(at: file.url) }
             let mediaURL = try FinishWorkoutMediaStore.save(
-                data: data,
+                fileAt: file.url,
                 for: workoutUUID,
                 fileExtension: fileExtension
             )
@@ -4539,7 +4540,7 @@ private struct LoggerExerciseCard: View, Equatable {
                     .background(LiteweightTheme.accent, in: Circle())
                     .overlay(Circle().strokeBorder(LiteweightTheme.surface, lineWidth: 2))
                     .offset(x: 4, y: 4)
-                    .accessibilityLabel("Finished")
+                    .accessibilityLabel(supersetLetter.map { "Finished, superset exercise \($0)" } ?? "Finished")
                     .transition(.scale.combined(with: .opacity))
             } else if let supersetLetter {
                 Text(supersetLetter)
@@ -5415,6 +5416,25 @@ private enum FinishWorkoutMediaError: LocalizedError {
     }
 }
 
+/// A picked photo or video as a file. Loading it as data would hold a long video in memory at once.
+private struct FinishWorkoutMediaFile: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { try Self.copy(of: $0) }
+        FileRepresentation(importedContentType: .image) { try Self.copy(of: $0) }
+    }
+
+    /// The received file is only there until the import returns.
+    private static func copy(of received: ReceivedTransferredFile) throws -> Self {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: false)
+            .appendingPathExtension(received.file.pathExtension)
+        try FileManager.default.copyItem(at: received.file, to: url)
+        return Self(url: url)
+    }
+}
+
 enum FinishWorkoutMediaStore {
     private static let directoryName = "LiteweightWorkoutMedia"
 
@@ -5433,18 +5453,26 @@ enum FinishWorkoutMediaStore {
         }
     }
 
+    /// Moves the file in, and removes the workout's earlier photo or video only once that worked.
     @discardableResult
-    static func save(data: Data, for workoutUUID: UUID, fileExtension: String) throws -> URL {
+    static func save(fileAt source: URL, for workoutUUID: UUID, fileExtension: String) throws -> URL {
         guard let directoryURL = directoryURL(createIfNeeded: true) else {
             throw FinishWorkoutMediaError.unreadableMedia
         }
 
-        remove(for: workoutUUID)
+        let previousURL = existingURL(for: workoutUUID)
         let safeExtension = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: "."))
         let mediaURL = directoryURL
             .appendingPathComponent(workoutUUID.uuidString, isDirectory: false)
             .appendingPathExtension(safeExtension.isEmpty ? "bin" : safeExtension)
-        try data.write(to: mediaURL, options: [.atomic])
+        if FileManager.default.fileExists(atPath: mediaURL.path) {
+            _ = try FileManager.default.replaceItemAt(mediaURL, withItemAt: source)
+        } else {
+            try FileManager.default.moveItem(at: source, to: mediaURL)
+        }
+        if let previousURL, previousURL.lastPathComponent != mediaURL.lastPathComponent {
+            try? FileManager.default.removeItem(at: previousURL)
+        }
         return mediaURL
     }
 
@@ -6279,8 +6307,9 @@ struct InlineWorkoutSetRow: View, Equatable {
                             } else {
                                 Image(systemName: "circle.circle")
                             }
+                            // The closest-weight line sits above the plates, which can need two lines themselves.
                             Text(hint)
-                                .lineLimit(2)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                         }
                         .font(.subheadline)
                         .foregroundStyle(LiteweightTheme.secondaryText)

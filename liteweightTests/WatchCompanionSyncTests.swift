@@ -412,6 +412,97 @@ final class WatchCompanionSyncTests: XCTestCase {
         XCTAssertEqual(set.rpeValue, 9)
     }
 
+    /// The phone waited in the locker: it knows the first set only, and finishes before the Watch's queue arrives.
+    func testSetsLoggedOnTheWatchBeforeThePhoneFinishedComeBackInOrder() throws {
+        let suite = "WatchCompanionSyncTests.lateSets." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let workout = Workout.create(context: context)
+        workout.isCurrentWorkout = true
+        let workoutID = try XCTUnwrap(workout.uuid)
+        func sets(_ count: Int) -> [WatchWorkoutSet] {
+            (1...count).map { WatchWorkoutSet(order: $0, weight: 60 + Double($0), reps: 8) }
+        }
+        var onWatch = snapshot(workoutID: workoutID)
+        onWatch.exercises = [
+            WatchWorkoutExercise(order: 1, name: "Bench", sets: sets(3), restTimerDuration: 90, exerciseUuid: UUID()),
+            WatchWorkoutExercise(order: 2, name: "Row", sets: sets(1), restTimerDuration: 60, exerciseUuid: UUID()),
+            WatchWorkoutExercise(order: 3, name: "Curl", sets: sets(1), restTimerDuration: 60, exerciseUuid: UUID()),
+        ]
+        onWatch.exercises[0].sets[2].completed = true
+        onWatch.exercises[2].sets[0].completed = true
+        manager.applyComplete(onWatch, to: workout, in: context)
+        let bench = onWatch.exercises[0], row = onWatch.exercises[1]
+        let deletedOnPhone = UUID()
+
+        let end = onWatch.startDate.addingTimeInterval(600)
+        WatchConnectionManager.recordPhoneFinalization(workoutID, at: end, defaults: defaults)
+        WatchConnectionManager.recordDroppedSets([bench.sets[0].id, bench.sets[1].id, row.sets[0].id],
+                                                 workoutID: workoutID, defaults: defaults)
+        workout.deleteExercisesWhereAllSetsAreUncompleted()
+        workout.deleteUncompletedSets()
+        workout.end = end
+        workout.isCurrentWorkout = false
+        workout.healthExportState = "watch"
+        try context.save()
+
+        var sequence: Int64 = 10
+        func log(_ setID: UUID, in exerciseID: UUID, completed: Bool = true, at date: Date) throws {
+            sequence += 1
+            for exercise in onWatch.exercises.indices {
+                for set in onWatch.exercises[exercise].sets.indices where onWatch.exercises[exercise].sets[set].id == setID {
+                    onWatch.exercises[exercise].sets[set].completed = completed
+                }
+            }
+            let event = WatchWorkoutEvent(workoutID: workoutID, sequence: sequence, kind: .setCompletionChanged,
+                                          exerciseID: exerciseID, setID: setID, completed: completed,
+                                          snapshot: onWatch, createdAt: date)
+            try manager.applyWatchEventModelMutation(event, to: workout, in: context,
+                                                     finalizationDefaults: defaults).perform()
+            try context.save()
+        }
+        func rows() -> [[UUID?]] {
+            (workout.workoutExercises?.array as? [WorkoutExercise] ?? []).map {
+                ($0.workoutSets?.array as? [WorkoutSet] ?? []).map(\.uuid)
+            }
+        }
+        let curlSet = onWatch.exercises[2].sets[0].id
+        XCTAssertEqual(rows(), [[bench.sets[2].id], [curlSet]])
+
+        let inTime = end.addingTimeInterval(-60)
+        try log(bench.sets[1].id, in: bench.id, at: inTime)
+        try log(row.sets[0].id, in: row.id, at: inTime)
+        XCTAssertEqual(rows(), [[bench.sets[1].id, bench.sets[2].id], [row.sets[0].id], [curlSet]])
+        let restored = try XCTUnwrap((workout.workoutExercises?.array as? [WorkoutExercise])?.first?
+            .workoutSets?.firstObject as? WorkoutSet)
+        XCTAssertTrue(restored.isCompleted)
+        XCTAssertEqual(restored.weightValue, 62)
+        XCTAssertEqual(restored.repetitionsValue, 8)
+        XCTAssertEqual(restored.completedAt, inTime)
+
+        // Taken back on the Watch, still before the phone finished.
+        try log(row.sets[0].id, in: row.id, completed: false, at: inTime)
+        XCTAssertEqual(rows(), [[bench.sets[1].id, bench.sets[2].id], [curlSet]])
+
+        // Logged after the workout was finished, and a set the phone had deleted: neither comes back.
+        try log(bench.sets[0].id, in: bench.id, at: end.addingTimeInterval(5))
+        onWatch.exercises[0].sets.append(WatchWorkoutSet(id: deletedOnPhone, order: 4, weight: 60, reps: 8))
+        try log(deletedOnPhone, in: bench.id, at: inTime)
+        XCTAssertEqual(rows(), [[bench.sets[1].id, bench.sets[2].id], [curlSet]])
+
+        // Added on the Watch, so the phone never knew it.
+        sequence += 1
+        let added = WatchWorkoutSet(order: 5, weight: 70, reps: 6)
+        onWatch.exercises[0].sets.append(added)
+        try manager.applyWatchEventModelMutation(
+            WatchWorkoutEvent(workoutID: workoutID, sequence: sequence, kind: .setAdded, exerciseID: bench.id,
+                              setID: added.id, snapshot: onWatch, createdAt: inTime),
+            to: workout, in: context, finalizationDefaults: defaults).perform()
+        try log(added.id, in: bench.id, at: inTime)
+        XCTAssertEqual(rows(), [[bench.sets[1].id, bench.sets[2].id, added.id], [curlSet]])
+        XCTAssertFalse(workout.isCurrentWorkout)
+    }
+
     func testDelayedWatchPatchesPreservePostFinishPhoneFieldsAndAdvanceOnlySavedValues() throws {
         let suite = "WatchCompanionSyncTests.finalizedValues." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

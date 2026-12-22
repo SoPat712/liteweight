@@ -751,6 +751,24 @@ final class WorkoutLiveActivityReconciliationTests: XCTestCase {
         XCTAssertEqual(sets[1].repetitionsValue, 5)
     }
 
+    /// A set started without a rep target stores a placeholder of 5, which neither the logger nor the
+    /// activity shows. Logging from the activity must not turn it into a result.
+    @MainActor
+    func testActivityDoesNotLogAPlaceholderItDoesNotShow() throws {
+        sets[1].weightValue = 0
+        sets[1].repetitionsValue = 5
+        sets[1].durationValue = 60
+
+        try WorkoutLiveActivityIntentHandler.persistCompletion(
+            set: sets[1], workout: workout, at: Date(timeIntervalSinceReferenceDate: 4_000),
+            values: .init(weight: 45), save: {})
+
+        XCTAssertTrue(sets[1].isCompleted)
+        XCTAssertEqual(sets[1].weightValue, 45)
+        XCTAssertNil(sets[1].repetitions)
+        XCTAssertNil(sets[1].durationValue)
+    }
+
     @MainActor
     func testActivityCarriesTheLastLoggedSetIntoAnUntouchedOne() throws {
         sets[0].weightValue = 45
