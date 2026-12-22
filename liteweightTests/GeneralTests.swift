@@ -235,6 +235,14 @@ class GeneralTests: XCTestCase {
         XCTAssertEqual(formatted(try lightFormatDate(2025, 11, 2, calendar: calendar)), "Nov 2, 2025")
     }
 
+    func testEstimatesStopAtOneDecimal() {
+        let formatter = WeightUnit.imperial.estimateNumberFormatter
+        formatter.locale = Locale(identifier: "en_US")
+        XCTAssertEqual(formatter.string(from: 143.333), "143.3")
+        XCTAssertEqual(formatter.string(from: 516), "516")
+        XCTAssertEqual(formatter.string(from: 12_345.678), "12,345.7")
+    }
+
     func testDaysAgoCountsCalendarDaysNotHours() throws {
         let calendar = lightFormatCalendar
         let earlyMorning = calendar.startOfDay(for: try lightFormatDate(2026, 11, 5, calendar: calendar))

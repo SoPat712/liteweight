@@ -1474,7 +1474,7 @@ private struct WorkoutPlanTrendChart: View {
                 LiteweightChartHeader(
                     caption: selectedPoint == nil ? "Latest" : "Session",
                     value: valueText(shown.value),
-                    detail: "\(dateLabel(shown.date)) · \(shown.completedSets) sets · \(durationLabel(shown.duration))"
+                    detail: "\(dateLabel(shown.date)) · \(shown.completedSets) \(shown.completedSets == 1 ? "set" : "sets") · \(durationLabel(shown.duration))"
                 )
                 .contentTransition(reduceMotion ? .opacity : .numericText())
                 .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: shown.id)

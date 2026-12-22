@@ -801,7 +801,8 @@ struct FeedView : View {
         switch record.kind {
         case .heaviest: return "\(weight) × \(set.repetitions) · Heaviest"
         case .estimatedOneRepMax:
-            return "e1RM \(WeightUnit.format(weight: set.estimatedOneRepMax ?? 0, from: .metric, to: unit))"
+            let estimate = WeightUnit.convert(weight: set.estimatedOneRepMax ?? 0, from: .metric, to: unit)
+            return "e1RM \(unit.estimateNumberFormatter.string(from: NSNumber(value: estimate)) ?? "0") \(unit.unit.symbol)"
         case .set:
             // History also counts Pareto improvements that are neither an all-time
             // heaviest set nor an e1RM maximum. Keep their label accurate.

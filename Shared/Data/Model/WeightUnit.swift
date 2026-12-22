@@ -52,6 +52,12 @@ extension WeightUnit {
         numberFormatter(locale: .current, grouped: true)
     }
 
+    /// Estimates and totals stop at one decimal: "143.333 lb" claims a precision that no estimate has.
+    /// Logged weights keep every digit that was typed.
+    var estimateNumberFormatter: NumberFormatter {
+        Self.makeNumberFormatter(minimumFractionDigits: 0, maximumFractionDigits: 1, locale: .current, grouped: true)
+    }
+
     var formatter: MeasurementFormatter {
         formatter(locale: .current)
     }

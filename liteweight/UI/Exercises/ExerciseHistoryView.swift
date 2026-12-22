@@ -279,7 +279,7 @@ struct ExerciseHistorySessionRow: View {
     }
 
     private func weightNumber(_ value: Double) -> String {
-        settingsStore.weightUnit.displayNumberFormatter.string(from: NSNumber(value: value)) ?? "\(value)"
+        settingsStore.weightUnit.estimateNumberFormatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 
     private func accessibilitySummary(_ workout: Workout) -> String {

@@ -693,8 +693,14 @@ private struct ExerciseBestsCard: View {
         return weightUnit.displayNumberFormatter.string(from: NSNumber(value: display)) ?? "—"
     }
 
+    private func estimate(_ kilograms: Double) -> String {
+        let display = WeightUnit.convert(weight: kilograms, from: .metric, to: weightUnit)
+        return weightUnit.estimateNumberFormatter.string(from: NSNumber(value: display)) ?? "—"
+    }
+
     private func value(_ kind: ExerciseBests.Kind, best: ExerciseBests.Best) -> String {
         if kind == .mostReps { return "\(best.repetitions)" }
+        if kind == .estimatedOneRepMax { return estimate(best.value) }
         if kind == .sessionVolume {
             return WorkoutPreviewFormatting.volume(WeightUnit.convert(weight: best.value, from: .metric, to: weightUnit))
         }
@@ -716,9 +722,9 @@ private struct ExerciseBestsCard: View {
         let result: String
         switch kind {
         case .heaviest: result = "\(weight(best.value)) \(unit) for \(best.repetitions) reps"
-        case .estimatedOneRepMax: result = "estimated one rep max \(weight(best.value)) \(unit), from \(weight(best.weight)) \(unit) for \(best.repetitions) reps"
+        case .estimatedOneRepMax: result = "estimated one rep max \(estimate(best.value)) \(unit), from \(weight(best.weight)) \(unit) for \(best.repetitions) reps"
         case .mostReps: result = "\(best.repetitions) reps at \(weight(best.weight)) \(unit)"
-        case .sessionVolume: result = "\(weight(best.value)) \(unit) total volume"
+        case .sessionVolume: result = "\(estimate(best.value)) \(unit) total volume"
         }
         return "\(kind.title), \(result), \(best.date.formatted(.dateTime.month(.wide).day()))\(isNew(best.date) ? ", new record" : "")"
     }

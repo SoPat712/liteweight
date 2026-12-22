@@ -327,11 +327,19 @@ private struct WorkoutHistoryRow: View {
         return titles.count > 2 ? leading + " +\(titles.count - 2)" : leading
     }
 
-    private var metadata: Text {
-        let duration = metricNumber(LiteweightFormat.duration(session.duration))
-        return Text(LiteweightFormat.listDate(session.date)) + Text(" · ") + duration
-            + Text(" · ") + metricNumber("\(session.setCount)") + Text(" sets · ")
+    /// On one line where it fits, otherwise split between time and work, so no line ends on a dot.
+    private var metadata: some View {
+        let time = Text(LiteweightFormat.listDate(session.date)) + Text(" · ")
+            + metricNumber(LiteweightFormat.duration(session.duration))
+        let work = metricNumber("\(session.setCount)") + Text(session.setCount == 1 ? " set · " : " sets · ")
             + metricNumber(volumeNumber) + Text(" \(settingsStore.weightUnit.unit.symbol)")
+        return ViewThatFits(in: .horizontal) {
+            (time + Text(" · ") + work).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                time
+                work
+            }
+        }
     }
 
     private func metricNumber(_ value: String) -> Text {

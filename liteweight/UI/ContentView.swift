@@ -728,7 +728,15 @@ struct ContentView : View {
     }
 
     private var inspectionWorkoutExercise: WorkoutExercise? {
-        inspectionWorkoutExercises.first(where: { ($0.numberOfCompletedSets ?? 0) > 1 })
+        // `-liteweightInspectExerciseTitle "Bench Press: Barbell"` picks one; otherwise the order within a workout varies.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let flag = arguments.firstIndex(of: "-liteweightInspectExerciseTitle"), arguments.indices.contains(flag + 1),
+           let named = inspectionWorkoutExercises.first(where: {
+               $0.exercise(in: exerciseStore.exercises)?.title == arguments[flag + 1]
+           }) {
+            return named
+        }
+        return inspectionWorkoutExercises.first(where: { ($0.numberOfCompletedSets ?? 0) > 1 })
             ?? inspectionWorkoutExercises.first
     }
 

@@ -688,8 +688,9 @@ struct ExerciseProgressData {
             let parts = formatDistance(value).split(separator: " ", maxSplits: 1).map(String.init)
             return (parts[0], parts.count > 1 ? parts[1] : nil)
         case .oneRM, .topWeight, .totalWeight:
-            let number = settingsStore.weightUnit.displayNumberFormatter.string(from: NSNumber(value: value)) ?? "\(value)"
-            return (number, settingsStore.weightUnit.unit.symbol)
+            let unit = settingsStore.weightUnit
+            let formatter = metric == .topWeight ? unit.displayNumberFormatter : unit.estimateNumberFormatter
+            return (formatter.string(from: NSNumber(value: value)) ?? "\(value)", unit.unit.symbol)
         case .totalSets, .totalRepetitions, .bestRepetitions:
             return (value.formatted(.number.precision(.fractionLength(0...1))), nil)
         }
