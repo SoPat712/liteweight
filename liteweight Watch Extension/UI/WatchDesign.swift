@@ -464,7 +464,8 @@ struct WatchRatingVitalsHeader: View {
         if let manager, manager.uuid == snapshot.workoutID {
             LiveVitals(manager: manager, textSize: textSize)
         } else {
-            VitalsLine(heartRate: "—", energy: WatchNumber.whole(snapshot.activeEnergyKilocalories), textSize: textSize)
+            VitalsLine(heartRate: WatchVitalsRow.demoHeartRate ?? "—", energy: WatchNumber.whole(snapshot.activeEnergyKilocalories),
+                       textSize: textSize)
         }
     }
 

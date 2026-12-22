@@ -259,16 +259,39 @@ enum WatchFocusDemo {
         if let first = exercises.first, let id = first.exerciseUuid {
             ExerciseNotes.setNote(first.exerciseNote, for: id, notify: false)
         }
-        var snapshot = WatchWorkoutSnapshot(workoutID: UUID(), title: "Upper Body", startDate: Date().addingTimeInterval(-240),
-            exercises: exercises, restTimerEnd: ["rest", "after-log", "rpe-auto"].contains(mode) ? Date().addingTimeInterval(90) : nil, weightUnit: .pound)
+        // Believable numbers for App Store pictures; the plain demo repeats one weight.
+        let isShowcase = args.contains("--showcase")
+        func lift(_ name: String, _ weight: Double, _ reps: Int, sets: Int = 3, done: Int = 0) -> WatchWorkoutExercise {
+            let pick = catalog.first { $0.name == name }
+            return WatchWorkoutExercise(id: UUID(), order: 0, name: name,
+                sets: (1...sets).map { WatchWorkoutSet(order: $0, weight: weight, reps: reps, rpe: $0 <= done ? 8 : nil,
+                                                      previousWeight: weight - 5, previousReps: reps, completed: $0 <= done) },
+                restTimerDuration: 120, muscleGroup: pick?.muscle, exerciseUuid: pick?.id, imageURL: pick?.imageURL)
+        }
+        func ordered(_ lifts: [WatchWorkoutExercise]) -> [WatchWorkoutExercise] {
+            lifts.enumerated().map { index, lift in var lift = lift; lift.order = index + 1; return lift }
+        }
+        func day(_ name: String, done: Bool = false) -> [WatchWorkoutExercise] {
+            let sets = done ? 3 : 0
+            switch name {
+            case "Pull": return ordered([lift("Deadlift: Barbell", 295, 5, done: sets), lift("Pulldown (Wide Grip)", 135, 10, done: sets)])
+            case "Legs": return ordered([lift("Squat: Barbell", 235, 6, done: sets), lift("Romanian Deadlift", 195, 8, done: sets),
+                                         lift("Leg Press", 360, 12, done: sets)])
+            default: return ordered([lift("Bench Press: Barbell", 190, 8, done: done ? 3 : 1),
+                                     lift("Overhead Press: Barbell", 105, 8, done: sets), lift("Lateral Raise: Dumbbell", 20, 15, done: sets)])
+            }
+        }
+        var snapshot = WatchWorkoutSnapshot(workoutID: UUID(), title: isShowcase ? "Push" : "Upper Body",
+            startDate: Date().addingTimeInterval(isShowcase ? -760 : -240),
+            exercises: isShowcase ? day("Push") : exercises, restTimerEnd: ["rest", "after-log", "rpe-auto"].contains(mode) ? Date().addingTimeInterval(90) : nil, weightUnit: .pound)
         snapshot.selectedSetID = WatchWorkoutEditing.nextSet(in: snapshot)
         snapshot.activeEnergyKilocalories = args.firstIndex(of: "--demo-energy").flatMap { args.indices.contains($0 + 1) ? Double(args[$0 + 1]) : nil } ?? 1_240
         if ["rpe", "rpe-manual"].contains(mode), let next = snapshot.nextSet,
            let exercise = snapshot.exercises.firstIndex(where: { $0.id == next.exercise.id }),
            let set = snapshot.exercises[exercise].sets.firstIndex(where: { $0.id == next.set.id }) {
-            snapshot.exercises[exercise].sets[set].rpe = 5
+            snapshot.exercises[exercise].sets[set].rpe = isShowcase ? 8 : 5
         }
-        if mode == "effort" { snapshot.sessionEffort = 5 }
+        if mode == "effort" { snapshot.sessionEffort = isShowcase ? 7 : 5 }
         if mode == "empty" { snapshot.exercises = [] }
         if mode == "complete" || mode == "after-final-rest" {
             for e in snapshot.exercises.indices { for s in snapshot.exercises[e].sets.indices { snapshot.exercises[e].sets[s].completed = true } }
@@ -278,10 +301,23 @@ enum WatchFocusDemo {
         history.endDate = history.startDate.addingTimeInterval(2_400); history.isFinished = true
         let saved = WatchSavedWorkout(id: UUID(), title: "Upper Body", exercises: exercises, weightUnit: .pound,
             comment: "Saved workout", updatedAt: Date())
+        var savedWorkouts = [saved], pastWorkouts = [history]
+        if isShowcase {
+            func past(_ title: String, daysAgo: Double, minutes: Double) -> WatchWorkoutSnapshot {
+                let start = Date().addingTimeInterval(-daysAgo * 86_400)
+                return WatchWorkoutSnapshot(workoutID: UUID(), title: title, startDate: start,
+                    endDate: start.addingTimeInterval(minutes * 60), exercises: day(title, done: true), weightUnit: .pound,
+                    isFinished: true)
+            }
+            savedWorkouts = ["Push", "Pull", "Legs"].map {
+                WatchSavedWorkout(id: UUID(), title: $0, exercises: day($0), weightUnit: .pound, comment: nil, updatedAt: Date())
+            }
+            pastWorkouts = [past("Legs", daysAgo: 1, minutes: 52), past("Pull", daysAgo: 2, minutes: 49), past("Push", daysAgo: 4, minutes: 55)]
+        }
         do {
             try WatchWorkoutStore.shared.clear()
             try WatchWorkoutStore.shared.replaceLibrary(WatchWorkoutLibrary(generatedAt: Date(), exercises: catalog,
-                savedWorkouts: [saved], history: [history], weightUnit: .pound))
+                savedWorkouts: savedWorkouts, history: pastWorkouts, weightUnit: .pound))
             let libraryOnly = ["home", "saved", "saved-detail", "saved-editor", "history", "history-detail", "settings", "summary"]
             if !libraryOnly.contains(mode) { try WatchWorkoutStore.shared.replaceSnapshot(snapshot) }
         } catch { assertionFailure("Could not prepare Watch fixture: \(error)") }

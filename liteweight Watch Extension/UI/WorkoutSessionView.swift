@@ -2337,7 +2337,18 @@ struct WatchVitalsRow: View {
     }
     @ViewBuilder private var vitals: some View {
         if let manager, manager.uuid == snapshot.workoutID { LiveWatchVitals(manager: manager, availableWidth: availableWidth) }
-        else { WatchVitalsLine(heartRate: nil, energy: snapshot.activeEnergyKilocalories, availableWidth: availableWidth) }
+        else { WatchVitalsLine(heartRate: Self.demoHeartRate, energy: snapshot.activeEnergyKilocalories, availableWidth: availableWidth) }
+    }
+
+    /// The simulator has no sensors; `--demo-heart-rate 128` fills in a reading for pictures.
+    static var demoHeartRate: String? {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "--demo-heart-rate"), arguments.indices.contains(flag + 1) else { return nil }
+        return arguments[flag + 1]
+        #else
+        return nil
+        #endif
     }
 }
 
