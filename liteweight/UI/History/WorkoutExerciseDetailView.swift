@@ -447,7 +447,8 @@ struct WorkoutExerciseDetailView: View {
                 index: index,
                 trackingType: set.isCompleted ? set.trackingType : workoutExercise.setTrackingType,
                 onOpenPlateCalculator: { plateCalculatorSet = set },
-                onToggleCompleted: { toggleCompleted(set) },
+                // A finished workout holds only completed sets, so there is nothing to uncheck.
+                onToggleCompleted: isCurrentWorkout ? { toggleCompleted(set) } : nil,
                 onDelete: { delete(set) },
                 onChanged: save
             )
@@ -901,7 +902,7 @@ private struct HistoryWorkoutSetRow: View {
     let index: Int
     let trackingType: SetTrackingType
     let onOpenPlateCalculator: () -> Void
-    let onToggleCompleted: () -> Void
+    let onToggleCompleted: (() -> Void)?
     let onDelete: () -> Bool
     let onChanged: () -> Bool
 
@@ -1307,6 +1308,7 @@ private struct HistoryWorkoutSetRow: View {
     }
 
     private func toggleCompletion() {
+        guard let onToggleCompleted else { return }
         let wasCompleted = set.isCompleted
         withAnimation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion)) {
             onToggleCompleted()
@@ -1354,6 +1356,8 @@ private struct HistoryWorkoutSetRow: View {
                 .accessibilityLabel(set.isCompleted ? "Set \(index + 1) completed" : "Mark set \(index + 1) complete")
                 .accessibilityValue(set.isCompleted ? "Completed" : "Not completed")
                 .accessibilityAddTraits(set.isCompleted ? .isSelected : [])
+                .allowsHitTesting(onToggleCompleted != nil)
+                .accessibilityRemoveTraits(onToggleCompleted == nil ? .isButton : [])
             }
             ForEach(trackingType.columns) { column in
                 VStack(alignment: .leading, spacing: 4) {
@@ -1435,6 +1439,8 @@ private struct HistoryWorkoutSetRow: View {
             .accessibilityValue(set.isCompleted ? "Completed" : "Not completed")
             .accessibilityRemoveTraits(.isSelected)
             .accessibilityAddTraits(set.isCompleted ? .isSelected : [])
+            .allowsHitTesting(onToggleCompleted != nil)
+            .accessibilityRemoveTraits(onToggleCompleted == nil ? .isButton : [])
         }
         // Keep a 52 pt compact row while preserving its columns and 44 pt targets.
         .padding(.vertical, 2)

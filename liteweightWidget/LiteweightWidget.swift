@@ -324,7 +324,7 @@ private extension WorkoutDataStorage {
             guard let start = workouts.first?.start, let end = workouts.first?.end else { return nil }
             return WorkoutInfo(start: start, end: end)
         } catch {
-            fatalError("Could not execute fetch request for last workout date.")
+            return nil
         }
     }
 }

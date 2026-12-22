@@ -240,7 +240,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         
         // Save changes in the application's managed object context when the application transitions to the background.
         os_log("Scene did enter background, saving workout data", log: .default)
-        WorkoutDataStorage.shared.persistentContainer.viewContext.saveOrCrash()
+        WorkoutDataStorage.shared.persistentContainer.viewContext.saveOrKeepChanges()
 
         if SettingsStore.shared.autoBackup {
             AutomaticBackupCoordinator.shared.start {

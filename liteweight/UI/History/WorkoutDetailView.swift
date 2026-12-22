@@ -156,8 +156,10 @@ struct WorkoutDetailView: View {
                         workout.title = trimmedTitle.isEmpty ? nil : trimmedTitle
                         workout.comment = trimmedComment.isEmpty ? nil : trimmedComment
                         workout.sessionEffortValue = effort
-                        workout.safeStart = start
-                        workout.safeEnd = end
+                        // Both at once: checked one after the other, a move to a later day puts the new start
+                        // after the old end.
+                        workout.start = start
+                        workout.end = max(end, start)
                     } onSuccess: {
                         HealthManager.shared.syncWorkoutEffort(workout: workout)
                         showingDetailsEditor = false

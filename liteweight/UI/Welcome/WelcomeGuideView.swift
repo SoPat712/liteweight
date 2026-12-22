@@ -329,7 +329,9 @@ private struct WelcomeStartPage: View {
     private enum FileKind { case hevy, backup }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var fileKind: FileKind?
+    /// Kept apart from `isPickingFile`: SwiftUI clears the presentation before it hands over the files.
+    @State private var fileKind = FileKind.hevy
+    @State private var isPickingFile = false
     @State private var fileError: String?
     let onPlans: () -> Void
     let onContinue: () -> Void
@@ -343,13 +345,13 @@ private struct WelcomeStartPage: View {
                 .padding(.top, 16)
             VStack(spacing: 0) {
                 row("list.bullet.clipboard", tint: LiteweightTheme.accent, title: "Use a starter plan",
-                    detail: "Ready-made workouts for 3 or 4 days a week.", action: onPlans)
+                    detail: "Ready-made workouts for 3 to 6 days a week.", action: onPlans)
                 Divider().padding(.leading, 60)
                 row("square.and.arrow.down", tint: LiteweightTheme.metricBody, title: "Import from Hevy",
-                    detail: "Bring your history from a Hevy CSV export.") { fileKind = .hevy }
+                    detail: "Bring your history from a Hevy CSV export.") { pickFile(.hevy) }
                 Divider().padding(.leading, 60)
                 row("arrow.counterclockwise", tint: LiteweightTheme.metricVolume, title: "Restore a backup",
-                    detail: "Open a .liteweightbackup file.") { fileKind = .backup }
+                    detail: "Open a .liteweightbackup file.") { pickFile(.backup) }
                 Divider().padding(.leading, 60)
                 row("plus", tint: LiteweightTheme.secondaryText, title: "Start from scratch",
                     detail: "Build workouts as you go.", action: onContinue)
@@ -360,13 +362,11 @@ private struct WelcomeStartPage: View {
             EmptyView()
         }
         .fileImporter(
-            isPresented: Binding(get: { fileKind != nil }, set: { if !$0 { fileKind = nil } }),
+            isPresented: $isPickingFile,
             allowedContentTypes: fileKind == .backup ? Self.backupTypes : [.commaSeparatedText],
             allowsMultipleSelection: fileKind == .hevy
         ) { result in
-            let kind = fileKind
-            fileKind = nil
-            pickedFiles(result, kind: kind)
+            pickedFiles(result, kind: fileKind)
         }
         .alert("File Not Opened", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
             Button("OK", role: .cancel) { fileError = nil }
@@ -375,12 +375,17 @@ private struct WelcomeStartPage: View {
         }
     }
 
+    private func pickFile(_ kind: FileKind) {
+        fileKind = kind
+        isPickingFile = true
+    }
+
     /// The files open after the welcome closes, through the same import and
     /// restore paths as a file opened from Files.
-    private func pickedFiles(_ result: Result<[URL], Error>, kind: FileKind?) {
+    private func pickedFiles(_ result: Result<[URL], Error>, kind: FileKind) {
         do {
             let urls = try result.get()
-            guard let kind, !urls.isEmpty else { return }
+            guard !urls.isEmpty else { return }
             let documents = try urls.map { url -> Data in
                 let accessing = url.startAccessingSecurityScopedResource()
                 defer { if accessing { url.stopAccessingSecurityScopedResource() } }

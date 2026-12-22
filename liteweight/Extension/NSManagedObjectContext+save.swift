@@ -25,6 +25,18 @@ extension NSManagedObjectContext {
 }
 
 extension NSManagedObjectContext {
+    /// For moments when nobody can act on a failure, such as leaving the app with a full disk. The changes
+    /// stay in the context, so the next save tries them again.
+    func saveOrKeepChanges() {
+        guard hasChanges else { return }
+        do {
+            try save()
+        } catch {
+            os_log("Could not save context, keeping the changes: %@", log: .workoutData, type: .error,
+                   Self.descriptionWithDetailedErrors(error: error as NSError))
+        }
+    }
+
     static func descriptionWithDetailedErrors(error: NSError) -> String {
         var append: String?
         if let detailedErrors = (error as NSError).userInfo[NSDetailedErrorsKey] as? [NSError] {

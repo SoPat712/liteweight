@@ -99,6 +99,8 @@ struct WorkoutRoutineView: View {
     @State private var workoutRoutineTitleInput: String?
     @State private var workoutRoutineCommentInput: String?
     @State private var routineExerciseToDelete: WorkoutRoutineExercise?
+    @State private var hasDraftChanges = false
+    @State private var confirmingDiscard = false
     @State private var selectionFeedback = 0
     @State private var deleteFeedback = 0
 
@@ -157,7 +159,15 @@ struct WorkoutRoutineView: View {
         )
     }
 
+    /// Something would be lost by closing the editor without saving.
+    private var hasUnsavedChanges: Bool {
+        !autosavesChanges && (hasDraftChanges
+            || workoutRoutineTitleInput.map { $0 != workoutRoutine.displayTitle } ?? false
+            || workoutRoutineCommentInput.map { $0 != workoutRoutine.comment ?? "" } ?? false)
+    }
+
     private func recordDraftChange() {
+        hasDraftChanges = true
         managedObjectContext.processPendingChanges()
         if autosavesChanges {
             managedObjectContext.saveOrCrash()
@@ -173,6 +183,7 @@ struct WorkoutRoutineView: View {
             }) {
                 exercise.comment = text.isEmpty ? nil : text
             }
+            hasDraftChanges = true
             if autosavesChanges { trackingDraft.commit() }
             return true
         } catch {
@@ -336,9 +347,17 @@ struct WorkoutRoutineView: View {
         .liteweightKeypadClearance()
         .navigationTitle(isNew ? "New Workout" : "Edit Workout")
         .navigationBarTitleDisplayMode(.inline)
+        .interactiveDismissDisabled(hasUnsavedChanges)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel", action: cancelEditor)
+                Button("Cancel") {
+                    if hasUnsavedChanges { confirmingDiscard = true } else { cancelEditor() }
+                }
+                .confirmationDialog(isNew ? "Discard this workout?" : "Discard your changes?",
+                                    isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                    Button(isNew ? "Discard Workout" : "Discard Changes", role: .destructive, action: cancelEditor)
+                    Button("Keep Editing", role: .cancel) {}
+                }
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(isNew ? "Create" : "Update", action: commitEditor)
