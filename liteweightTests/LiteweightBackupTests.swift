@@ -1017,6 +1017,25 @@ class LiteweightBackupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), data)
     }
 
+    func testBackupAfterARestoreKeepsTheOneFromBefore() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func write(_ text: String, date: Date) throws -> URL {
+            try BackupFileStore.writeBackup(data: Data(text.utf8), directory: directory, date: date, defaults: userDefaults)
+        }
+        let today = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let before = try write("before", date: today)
+        BackupFileStore.noteRestore(date: today, defaults: userDefaults)
+        let after = try write("after", date: today)
+        let nextDay = try write("next", date: today.addingTimeInterval(86_400))
+
+        XCTAssertEqual(Set([before, after, nextDay]).count, 3)
+        XCTAssertEqual(try Data(contentsOf: before), Data("before".utf8))
+        XCTAssertFalse(nextDay.lastPathComponent.contains("restore"))
+    }
+
     func testSettingsRestoreSkipsWrongTypesAndRestoresOtherValues() throws {
         userDefaults.set("light", forKey: "liteweightAppearance")
         userDefaults.set(false, forKey: "logRPE")

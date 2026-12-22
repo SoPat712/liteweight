@@ -591,6 +591,30 @@ extension ExportImportWorkoutDataTests {
         XCTAssertTrue(store.save(entry, exportToHealth: false))
     }
 
+    func testDamagedMeasurementsStayNextToTheNewList() throws {
+        let suiteName = "DamagedMeasurements.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suiteName, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let url = folder.appendingPathComponent("BodyMeasurements.json")
+        let damaged = Data("[{\"id\":".utf8)
+        try damaged.write(to: url)
+
+        let store = BodyMetricsStore(userDefaults: defaults, fileURL: url)
+        XCTAssertTrue(store.save(BodyMeasurementEntry(values: [BodyMeasurementKind.bodyWeight.rawValue: 80]),
+                                 exportToHealth: false))
+        store.reload()
+
+        XCTAssertEqual(store.entries.count, 1)
+        let copies = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent != url.lastPathComponent }
+        XCTAssertEqual(try copies.map { try Data(contentsOf: $0) }, [damaged])
+    }
+
     func testBodyMetricsReplacementWritesWithoutPublishingAndRollsBack() throws {
         let suiteName = "HevyStagedMeasurements.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -849,6 +873,31 @@ extension ExportImportWorkoutDataTests {
         XCTAssertEqual(result.skippedDuplicateWorkouts, 4)
         XCTAssertEqual(result.importedWorkouts, 1)
         XCTAssertEqual(try context.count(for: Workout.fetchRequest()), 5)
+    }
+
+    /// The same routine every day also matches the day before, seen from another time zone. The new day stays.
+    func testHevyReimportInAnotherTimeZoneKeepsTheNewDayOfADailyRoutine() throws {
+        let context = persistenContainer.viewContext
+        let title = try XCTUnwrap(ExerciseStore.shared.exercises.first).title.replacingOccurrences(of: "\"", with: "\"\"")
+        func file(days: ClosedRange<Int>) -> Data {
+            let rows = days.map { "Morning,2026-08-\($0)T08:16:00Z,2026-08-\($0)T08:35:00Z,\"\(title)\",0,normal,0,20" }
+            return Data((["title,start_time,end_time,exercise_title,set_index,set_type,weight_kg,reps"] + rows)
+                .joined(separator: "\n").utf8)
+        }
+        for hours in [10.5, 17] {
+            try HevyImportedWorkouts.fetch(in: context).forEach(context.delete)
+            _ = try HevyCSV.importData(file(days: 10...13), into: context, exerciseStore: .shared)
+            for workout in try HevyImportedWorkouts.fetch(in: context) {
+                workout.start = workout.safeStart.addingTimeInterval(hours * 3_600)
+                workout.end = workout.safeEnd.addingTimeInterval(hours * 3_600)
+            }
+            try context.save()
+
+            let result = try HevyCSV.importData(file(days: 10...14), into: context, exerciseStore: .shared)
+
+            XCTAssertEqual(result.skippedDuplicateWorkouts, 4, "\(hours) hours")
+            XCTAssertEqual(result.importedWorkouts, 1, "\(hours) hours")
+        }
     }
 
     /// The same bodyweight routine every morning is training, not a copy.

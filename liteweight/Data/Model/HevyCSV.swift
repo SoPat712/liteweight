@@ -1020,18 +1020,35 @@ enum HevyCSV {
 
     /// Hevy writes local times without a time zone, so a file imported again after travelling puts every start
     /// some hours off. Those are the workouts whose exercises and sets all match an imported one at the same
-    /// distance as at least two others in the file. Under 15 hours, so the same routine a day later still counts.
+    /// distance as at least two others in the file, and less than a day away.
     private static func timeZoneCopies(among groups: [ImportedWorkoutKey], of imported: Set<ImportedWorkoutKey>) -> Set<Int> {
+        let day: TimeInterval = 24 * 3_600
         let starts = Dictionary(grouping: imported, by: \.exercises).mapValues { $0.map(\.startSecond) }
         var copies = [TimeInterval: Set<Int>]()
         for (index, group) in groups.enumerated() where !imported.contains(group) {
             for start in starts[group.exercises] ?? [] {
                 let offset = group.startSecond - start
-                guard abs(offset) < 15 * 3_600, offset.remainder(dividingBy: 15 * 60) == 0 else { continue }
+                guard abs(offset) < day, offset.remainder(dividingBy: 15 * 60) == 0 else { continue }
                 copies[offset, default: []].insert(index)
             }
         }
-        return copies.values.filter { $0.count >= 3 }.reduce(into: Set<Int>()) { $0.formUnion($1) }
+        // The same routine every day also matches the day before or after. The real distance finds at least as many
+        // workouts and reaches the oldest one; what it leaves over is new, not a copy.
+        let oldest: [TimeInterval: TimeInterval] = copies.mapValues { indices in
+            indices.map { groups[$0].startSecond }.min() ?? 0
+        }
+        let ranked: [TimeInterval] = copies.keys.filter { copies[$0]!.count >= 3 }.sorted { first, second in
+            let counts = (copies[first]!.count, copies[second]!.count)
+            if counts.0 != counts.1 { return counts.0 > counts.1 }
+            if oldest[first]! != oldest[second]! { return oldest[first]! < oldest[second]! }
+            return abs(first) < abs(second)
+        }
+        var accepted = [TimeInterval]()
+        for offset in ranked {
+            let isADayOff = accepted.contains { abs(abs(offset - $0) - day) <= 2 * 3_600 }
+            if !isADayOff { accepted.append(offset) }
+        }
+        return accepted.reduce(into: Set<Int>()) { $0.formUnion(copies[$1]!) }
     }
 
     /// Title and notes are intentionally absent: renaming an imported session

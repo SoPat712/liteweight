@@ -208,10 +208,25 @@ extension BackupFileStore {
         return "\(name) \(identifier.uuidString.prefix(4))"
     }
 
-    static func writeBackup(data: Data, directory: URL, date: Date = Date()) throws -> URL {
+    private static let restoreDayKey = "backup.restoreDay"
+
+    /// There is one backup a day. After a restore, today's is the only copy of what the restore replaced, so the
+    /// rest of the day goes to a second file.
+    static func noteRestore(date: Date = Date(), defaults: UserDefaults = .standard) {
+        defaults.set(dayFormatter.string(from: date), forKey: restoreDayKey)
+    }
+
+    private static var dayFormatter: DateFormatter {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
-        let fileURL = directory.appendingPathComponent(formatter.string(from: date))
+        return formatter
+    }
+
+    static func writeBackup(data: Data, directory: URL, date: Date = Date(),
+                            defaults: UserDefaults = .standard) throws -> URL {
+        let day = dayFormatter.string(from: date)
+        let name = defaults.string(forKey: restoreDayKey) == day ? day + " after restore" : day
+        let fileURL = directory.appendingPathComponent(name)
             .appendingPathExtension(LiteweightBackup.backupFilenameExtension)
         os_log("Saving backup to %@", log: .backup, type: .default, fileURL as NSURL)
         try data.write(to: fileURL, options: .atomic)

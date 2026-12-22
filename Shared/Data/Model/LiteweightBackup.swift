@@ -57,6 +57,25 @@ enum LiteweightBackup {
             }
             defaults.removeObject(forKey: bodyMeasurementsStorageKey)
         }
+
+        /// The first half of a replacement: the new file lies next to the old one, so a full disk shows while
+        /// everything is still in place. Nil when there is nothing to write ahead.
+        static func stage(_ data: Data?, fileURL: URL?) throws -> URL? {
+            guard let data, let fileURL else { return nil }
+            let staged = fileURL.appendingPathExtension("new")
+            try data.write(to: staged, options: .atomic)
+            return staged
+        }
+
+        static func install(_ data: Data?, staged: URL?, defaults: UserDefaults, fileURL: URL?) throws {
+            guard let staged, let fileURL else { return try save(data, defaults: defaults, fileURL: fileURL) }
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: staged)
+            } else {
+                try FileManager.default.moveItem(at: staged, to: fileURL)
+            }
+            defaults.removeObject(forKey: bodyMeasurementsStorageKey)
+        }
     }
 
     enum RestoreValidationError: LocalizedError {
@@ -234,8 +253,7 @@ enum LiteweightBackup {
         let previousCustomExercises = exerciseStore.customExercises
         var changedCustomExercises = false
         let measurementsURL = BodyMeasurementStorage.fileURL(for: userDefaults)
-        var previousMeasurements: Data?
-        var changedMeasurements = false
+        var stagedMeasurements: URL?
         var success = false
         defer {
             if !success {
@@ -247,13 +265,7 @@ enum LiteweightBackup {
                         os_log("Could not restore custom exercises after failed backup restore", log: .backup, type: .error)
                     }
                 }
-                if changedMeasurements {
-                    do {
-                        try BodyMeasurementStorage.save(previousMeasurements, defaults: userDefaults, fileURL: measurementsURL)
-                    } catch {
-                        os_log("Could not restore body measurements after failed backup restore", log: .backup, type: .error)
-                    }
-                }
+                if let stagedMeasurements { try? FileManager.default.removeItem(at: stagedMeasurements) }
             }
             restoringBackupData = false
         }
@@ -313,13 +325,11 @@ enum LiteweightBackup {
         try exerciseStore.replaceCustomExercises(with: customExercisesToRestore)
         changedCustomExercises = true
 
-        // Older backups intentionally preserve the user's current body data.
-        // Version 4+ backups replace it with the data captured in the archive.
+        // Older backups intentionally preserve the user's current body data. Version 4+ backups replace it, but
+        // only once the workouts are saved: stopping halfway must not leave new measurements with old workouts.
         if workoutDataBackup.version >= 4 {
-            previousMeasurements = try BodyMeasurementStorage.load(defaults: userDefaults, fileURL: measurementsURL)
-            changedMeasurements = true
-            try BodyMeasurementStorage.save(workoutDataBackup.bodyMeasurementsData, defaults: userDefaults,
-                                            fileURL: measurementsURL)
+            stagedMeasurements = try BodyMeasurementStorage.stage(workoutDataBackup.bodyMeasurementsData,
+                                                                  fileURL: measurementsURL)
         }
 
         // The child save is inside the parent's scoped undo transaction so a
@@ -335,6 +345,17 @@ enum LiteweightBackup {
                 },
                 mutation: { try context.save() }
             )
+        }
+
+        if workoutDataBackup.version >= 4 {
+            do {
+                try BodyMeasurementStorage.install(workoutDataBackup.bodyMeasurementsData, staged: stagedMeasurements,
+                                                   defaults: userDefaults, fileURL: measurementsURL)
+            } catch {
+                // The workouts are restored by now. Failing here would put the old custom exercises back under them.
+                os_log("Could not install restored body measurements: %@", log: .backup, type: .fault,
+                       error.localizedDescription)
+            }
         }
 
         // Defaults are outside Core Data's undo transaction. Restore them only

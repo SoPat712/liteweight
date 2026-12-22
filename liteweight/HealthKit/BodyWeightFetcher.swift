@@ -166,13 +166,29 @@ final class BodyMetricsStore: ObservableObject {
 
     func reload() {
         do {
-            let data = try storedData()
+            entries = try storedEntries().sorted { $0.date > $1.date }
             isUnreadable = false
-            let decoded = data.flatMap { try? JSONDecoder().decode([BodyMeasurementEntry].self, from: $0) } ?? []
-            entries = decoded.sorted { $0.date > $1.date }
         } catch {
             isUnreadable = true
             os_log("Could not read body measurements: %@", log: .health, type: .error, error.localizedDescription)
+        }
+    }
+
+    /// A damaged list won't get better by itself, so a copy stays next to it and a new list can start.
+    private func storedEntries() throws -> [BodyMeasurementEntry] {
+        guard let data = try storedData() else { return [] }
+        do {
+            return try JSONDecoder().decode([BodyMeasurementEntry].self, from: data)
+        } catch {
+            os_log("Body measurements are damaged: %@", log: .health, type: .fault, String(describing: error))
+            guard let fileURL else { return [] }
+            let changed = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            let copy = fileURL.deletingPathExtension()
+                .appendingPathExtension("damaged-\(Int(changed?.timeIntervalSince1970 ?? 0)).json")
+            if !FileManager.default.fileExists(atPath: copy.path) {
+                try data.write(to: copy, options: .atomic)
+            }
+            return []
         }
     }
 
@@ -215,6 +231,11 @@ final class BodyMetricsStore: ObservableObject {
     }
 
     func stageReplacement(with entries: [BodyMeasurementEntry]) throws -> StagedReplacement {
+        guard !isUnreadable else {
+            // The new list was made without the stored one. Read that now, so trying again includes it.
+            reload()
+            throw HevyCSVError.couldNotSaveMeasurements
+        }
         guard entries.allSatisfy({ entry in
             entry.date.timeIntervalSinceReferenceDate.isFinite
                 && entry.values.values.allSatisfy { $0.isFinite && $0 > 0 }

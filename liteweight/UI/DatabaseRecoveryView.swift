@@ -23,10 +23,12 @@ enum DatabaseRecovery {
         return WorkoutDataStorage.shared.isLoaded
     }
 
-    /// The database and the two files SQLite keeps next to it.
+    /// The database, the two files SQLite keeps next to it, and what is stored in files of its own.
     static var files: [URL] {
         let url = WorkoutDataStorage.groupStoreURL
-        return ["", "-wal", "-shm"].map { URL(fileURLWithPath: url.path + $0) }
+        return (["", "-wal", "-shm"].map { URL(fileURLWithPath: url.path + $0) }
+            + [LiteweightBackup.BodyMeasurementStorage.fileURL(for: .appGroup), ExerciseStore.customExercisesURL]
+            .compactMap { $0 })
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 }
@@ -36,7 +38,7 @@ struct DatabaseRecoveryView: View {
         ContentUnavailableView {
             Label("Your Workouts Won’t Open", systemImage: "externaldrive.badge.exclamationmark")
         } description: {
-            Text("They’re still on this iPhone, and liteweight hasn’t changed them.\n\nFree up some storage, then close liteweight in the App Switcher and open it again. If that doesn’t help, save a copy of the file before you delete the app.")
+            Text("They’re still on this iPhone, and liteweight hasn’t changed them.\n\nFree up some storage, then close liteweight in the App Switcher and open it again. If that doesn’t help, save a copy and get help.\n\nDon’t delete the app. That deletes your workouts.")
             if let error = DatabaseRecovery.error {
                 Text(error.localizedDescription).font(.footnote)
             }

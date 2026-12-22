@@ -75,10 +75,14 @@ struct RestoreBackupView: View {
 
                 case .unavailable:
                     LabeledContent("Status") {
-                        Text("iCloud Drive Unavailable")
-                            .foregroundStyle(LiteweightTheme.danger)
+                        Text(backupStore.backups.isEmpty ? "iCloud Drive Unavailable" : "Some Still Downloading")
+                            .foregroundStyle(backupStore.backups.isEmpty ? LiteweightTheme.danger
+                                             : LiteweightTheme.secondaryText)
                     }
                     Button("Try Again", action: backupStore.fetchBackups)
+                    ForEach(backupStore.backups.indices, id: \.self) { index in
+                        backupRow(backupStore.backups[index])
+                    }
 
                 case .loaded:
                     if backupStore.backups.isEmpty {
@@ -356,6 +360,7 @@ enum RestoreActionSheet {
                 exerciseStore: exerciseStore
             )
             BodyMetricsStore.shared.reload()
+            BackupFileStore.noteRestore()
             completion(.success(()))
         } catch {
             completion(.failure(error))

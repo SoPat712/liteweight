@@ -32,6 +32,8 @@ extension WorkoutDataStorage {
         }
         #endif
         let workoutDataStorage = WorkoutDataStorage(storeDescription: .init(url: storeURL))
+        // Nothing to observe then, and an empty history must not reach the cache or the widget.
+        guard workoutDataStorage.isLoaded else { return workoutDataStorage }
         workoutDataStorage.persistentContainer.viewContext.publisher
             .drop { _ in LiteweightBackup.restoringBackupData } // better to ignore the spam while we are restoring
             .sink { changes in
