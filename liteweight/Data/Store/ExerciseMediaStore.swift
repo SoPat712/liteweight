@@ -47,6 +47,11 @@ final class ExerciseMediaStore {
     init(cacheDirectoryURL: URL? = nil) {
         cacheDirectoryOverride = cacheDirectoryURL
         try? fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        // Every picture can be downloaded again, so they don't belong in the device's backup.
+        var directory = directoryURL
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? directory.setResourceValues(values)
     }
 
     private var directoryURL: URL {

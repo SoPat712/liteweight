@@ -143,26 +143,36 @@ final class BodyMetricsStore: ObservableObject {
     @Published private(set) var entries: [BodyMeasurementEntry]
 
     private let userDefaults: UserDefaults
-    private let storageKey = LiteweightBackup.bodyMeasurementsStorageKey
+    private let fileURL: URL?
+    /// The stored measurements exist but couldn't be read. Saving now would replace them.
+    private var isUnreadable = false
 
-    init(userDefaults: UserDefaults = .appGroup) {
+    init(userDefaults: UserDefaults = .appGroup, fileURL: URL? = nil) {
         self.userDefaults = userDefaults
-        if let data = userDefaults.data(forKey: storageKey),
-           let decoded = try? JSONDecoder().decode([BodyMeasurementEntry].self, from: data) {
-            entries = decoded.sorted { $0.date > $1.date }
-        } else {
-            entries = []
-        }
+        self.fileURL = fileURL ?? LiteweightBackup.BodyMeasurementStorage.fileURL(for: userDefaults)
+        entries = []
+        reload()
+    }
+
+    private func storedData() throws -> Data? {
+        try LiteweightBackup.BodyMeasurementStorage.load(defaults: userDefaults, fileURL: fileURL)
+    }
+
+    private func store(_ data: Data?) throws {
+        try LiteweightBackup.BodyMeasurementStorage.save(data, defaults: userDefaults, fileURL: fileURL)
     }
 
     var latest: BodyMeasurementEntry? { entries.first }
 
     func reload() {
-        if let data = userDefaults.data(forKey: storageKey),
-           let decoded = try? JSONDecoder().decode([BodyMeasurementEntry].self, from: data) {
+        do {
+            let data = try storedData()
+            isUnreadable = false
+            let decoded = data.flatMap { try? JSONDecoder().decode([BodyMeasurementEntry].self, from: $0) } ?? []
             entries = decoded.sorted { $0.date > $1.date }
-        } else {
-            entries = []
+        } catch {
+            isUnreadable = true
+            os_log("Could not read body measurements: %@", log: .health, type: .error, error.localizedDescription)
         }
     }
 
@@ -214,7 +224,7 @@ final class BodyMetricsStore: ObservableObject {
         let sorted = entries.sorted { $0.date > $1.date }
         do {
             return StagedReplacement(
-                previousData: userDefaults.data(forKey: storageKey),
+                previousData: try storedData(),
                 replacementData: try JSONEncoder().encode(sorted),
                 replacementEntries: sorted
             )
@@ -223,32 +233,31 @@ final class BodyMetricsStore: ObservableObject {
         }
     }
 
-    /// UserDefaults does not expose durable-write failures. Encoding is done
-    /// during staging; this method only installs the already encoded value.
-    func write(_ replacement: StagedReplacement) {
-        userDefaults.set(replacement.replacementData, forKey: storageKey)
+    /// Encoding is done during staging; this method only installs the already encoded value.
+    func write(_ replacement: StagedReplacement) throws {
+        try store(replacement.replacementData)
     }
 
     func publish(_ replacement: StagedReplacement) {
         entries = replacement.replacementEntries
     }
 
-    func rollback(_ replacement: StagedReplacement) {
-        if let previousData = replacement.previousData {
-            userDefaults.set(previousData, forKey: storageKey)
-        } else {
-            userDefaults.removeObject(forKey: storageKey)
-        }
+    func rollback(_ replacement: StagedReplacement) throws {
+        try store(replacement.previousData)
     }
 
     private func persist(_ updated: [BodyMeasurementEntry]) -> Bool {
+        guard !isUnreadable else {
+            // Read them now, so that trying again works on the full list.
+            reload()
+            return false
+        }
         do {
-            let data = try JSONEncoder().encode(updated)
-            userDefaults.set(data, forKey: storageKey)
+            try store(try JSONEncoder().encode(updated))
             entries = updated
             return true
         } catch {
-            os_log("Could not encode body measurements: %@", log: .health, type: .error, error.localizedDescription)
+            os_log("Could not save body measurements: %@", log: .health, type: .error, error.localizedDescription)
             return false
         }
     }

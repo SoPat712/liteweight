@@ -25,6 +25,40 @@ enum LiteweightBackup {
 
     private static let currentVersion = 7
 
+    /// Where body measurements and their progress photos live. They are one file in the app group: iOS
+    /// doesn't accept more than 4 MB in UserDefaults, which about ten photos reach. Other suites, as in
+    /// tests, keep the value in their defaults.
+    enum BodyMeasurementStorage {
+        static func fileURL(for defaults: UserDefaults) -> URL? {
+            guard defaults === UserDefaults.appGroup else { return nil }
+            return FileManager.default.appGroupContainerApplicationSupportURL
+                .appendingPathComponent("BodyMeasurements").appendingPathExtension("json")
+        }
+
+        /// Throws when the file is there but can't be read, so nobody mistakes that for "no measurements".
+        static func load(defaults: UserDefaults, fileURL: URL?) throws -> Data? {
+            if let fileURL, FileManager.default.fileExists(atPath: fileURL.path) {
+                return try Data(contentsOf: fileURL)
+            }
+            // Measurements saved before the file existed move into it with the next change.
+            return defaults.data(forKey: bodyMeasurementsStorageKey)
+        }
+
+        static func save(_ data: Data?, defaults: UserDefaults, fileURL: URL?) throws {
+            guard let fileURL else {
+                if let data { defaults.set(data, forKey: bodyMeasurementsStorageKey) }
+                else { defaults.removeObject(forKey: bodyMeasurementsStorageKey) }
+                return
+            }
+            if let data {
+                try data.write(to: fileURL, options: .atomic)
+            } else if FileManager.default.fileExists(atPath: fileURL.path) {
+                try FileManager.default.removeItem(at: fileURL)
+            }
+            defaults.removeObject(forKey: bodyMeasurementsStorageKey)
+        }
+    }
+
     enum RestoreValidationError: LocalizedError {
         case unsupportedVersion(Int)
         case invalidBodyMeasurements
@@ -169,7 +203,8 @@ enum LiteweightBackup {
             customExercises: exerciseStore.customExercises,
             workoutPlans: workoutPlans,
             workouts: workouts,
-            bodyMeasurementsData: userDefaults.data(forKey: bodyMeasurementsStorageKey),
+            bodyMeasurementsData: try BodyMeasurementStorage.load(
+                defaults: userDefaults, fileURL: BodyMeasurementStorage.fileURL(for: userDefaults)),
             trackingPreferences: SetTrackingPreferences.load(defaults: trackingDefaults),
             exerciseNotes: ExerciseNotes.load(defaults: notesDefaults),
             routineNoteLinks: WorkoutRoutineNoteLinks.load(defaults: notesDefaults),
@@ -198,6 +233,9 @@ enum LiteweightBackup {
     ) throws {
         let previousCustomExercises = exerciseStore.customExercises
         var changedCustomExercises = false
+        let measurementsURL = BodyMeasurementStorage.fileURL(for: userDefaults)
+        var previousMeasurements: Data?
+        var changedMeasurements = false
         var success = false
         defer {
             if !success {
@@ -207,6 +245,13 @@ enum LiteweightBackup {
                         try exerciseStore.replaceCustomExercises(with: previousCustomExercises)
                     } catch {
                         os_log("Could not restore custom exercises after failed backup restore", log: .backup, type: .error)
+                    }
+                }
+                if changedMeasurements {
+                    do {
+                        try BodyMeasurementStorage.save(previousMeasurements, defaults: userDefaults, fileURL: measurementsURL)
+                    } catch {
+                        os_log("Could not restore body measurements after failed backup restore", log: .backup, type: .error)
                     }
                 }
             }
@@ -268,6 +313,15 @@ enum LiteweightBackup {
         try exerciseStore.replaceCustomExercises(with: customExercisesToRestore)
         changedCustomExercises = true
 
+        // Older backups intentionally preserve the user's current body data.
+        // Version 4+ backups replace it with the data captured in the archive.
+        if workoutDataBackup.version >= 4 {
+            previousMeasurements = try BodyMeasurementStorage.load(defaults: userDefaults, fileURL: measurementsURL)
+            changedMeasurements = true
+            try BodyMeasurementStorage.save(workoutDataBackup.bodyMeasurementsData, defaults: userDefaults,
+                                            fileURL: measurementsURL)
+        }
+
         // The child save is inside the parent's scoped undo transaction so a
         // failed durable save removes only this import from the parent.
         try managedObjectContext.performAndWait {
@@ -283,15 +337,6 @@ enum LiteweightBackup {
             )
         }
 
-        // Older backups intentionally preserve the user's current body data.
-        // Version 4+ backups replace it with the data captured in the archive.
-        if workoutDataBackup.version >= 4 {
-            if let bodyMeasurementsData = workoutDataBackup.bodyMeasurementsData {
-                userDefaults.set(bodyMeasurementsData, forKey: bodyMeasurementsStorageKey)
-            } else {
-                userDefaults.removeObject(forKey: bodyMeasurementsStorageKey)
-            }
-        }
         // Defaults are outside Core Data's undo transaction. Restore them only
         // after the parent save, and retain the active workout's measurement types.
         // Missing metadata in older archives leaves existing preferences intact.

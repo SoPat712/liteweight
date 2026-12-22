@@ -488,7 +488,7 @@ enum HevyCSV {
                     customWasWritten = true
                 }
                 if let stagedMeasurements {
-                    bodyMetricsStore.write(stagedMeasurements)
+                    try bodyMetricsStore.write(stagedMeasurements)
                     measurementsWereWritten = true
                 }
 
@@ -563,10 +563,11 @@ enum HevyCSV {
                 result.removedWorkouts = workoutsToReplace.count
                 return result
             } catch {
-                if measurementsWereWritten, let stagedMeasurements {
-                    bodyMetricsStore.rollback(stagedMeasurements)
-                }
                 var rollbackErrors = [Error]()
+                if measurementsWereWritten, let stagedMeasurements {
+                    do { try bodyMetricsStore.rollback(stagedMeasurements) }
+                    catch { rollbackErrors.append(error) }
+                }
                 if customWasWritten, let stagedExercises {
                     do { try exerciseStore.rollback(stagedExercises) }
                     catch { rollbackErrors.append(error) }
@@ -892,6 +893,8 @@ enum HevyCSV {
                             .converted(to: .centimeters).value
                     }
                 }
+                // Some exports write 0 for a measurement that wasn't taken.
+                measurementValues = measurementValues.filter { $0.value > 0 }
                 guard !measurementValues.isEmpty,
                       measurementValues.values.allSatisfy(\.isFinite) else {
                     skippedRows += 1

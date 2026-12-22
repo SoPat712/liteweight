@@ -295,6 +295,26 @@ class ExportImportWorkoutDataTests: XCTestCase {
         XCTAssertEqual(BodyMetricsStore(userDefaults: defaults).entries, store.entries)
     }
 
+    /// A 0 means "not measured". It used to fail the whole import, with the workouts chosen alongside it.
+    func testMeasurementImportLeavesOutZeros() throws {
+        let suiteName = "HevyZeroMeasurements.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = BodyMetricsStore(userDefaults: defaults)
+        let data = Data("""
+        date,weight_kg,fat_percent
+        2026-08-19T08:00:00Z,80,0
+        2026-08-20T08:00:00Z,0,0
+        """.utf8)
+
+        let result = try HevyCSV.importData(data, into: persistenContainer.viewContext,
+                                            exerciseStore: .shared, bodyMetricsStore: store)
+
+        XCTAssertEqual(result.importedMeasurements, 1)
+        XCTAssertEqual(result.skippedRows, 1)
+        XCTAssertEqual(store.entries.map(\.values), [[BodyMeasurementKind.bodyWeight.rawValue: 80]])
+    }
+
     func testHevyCSVBatchPreflightsEveryFileBeforeWriting() throws {
         let exercise = try XCTUnwrap(ExerciseStore.shared.exercises.first)
         let exerciseTitle = exercise.title.replacingOccurrences(of: "\"", with: "\"\"")
@@ -527,6 +547,50 @@ extension ExportImportWorkoutDataTests {
         XCTAssertEqual(try Data(contentsOf: url), corrupt)
     }
 
+    /// Progress photos outgrow what UserDefaults accepts, so the app keeps measurements in a file.
+    func testBodyMeasurementsMoveFromDefaultsIntoTheirFile() throws {
+        let suiteName = "MeasurementFile.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(suiteName).json")
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: url)
+        }
+        let first = BodyMeasurementEntry(date: Date(timeIntervalSince1970: 1_000),
+                                         values: [BodyMeasurementKind.bodyWeight.rawValue: 80])
+        XCTAssertTrue(BodyMetricsStore(userDefaults: defaults).save(first, exportToHealth: false))
+
+        let store = BodyMetricsStore(userDefaults: defaults, fileURL: url)
+        XCTAssertEqual(store.entries, [first])
+        let photo = BodyMeasurementEntry(date: Date(timeIntervalSince1970: 2_000), values: [:],
+                                         progressPhotoData: Data(repeating: 7, count: 5_000_000))
+        XCTAssertTrue(store.save(photo, exportToHealth: false))
+
+        XCTAssertNil(defaults.data(forKey: LiteweightBackup.bodyMeasurementsStorageKey))
+        XCTAssertEqual(BodyMetricsStore(userDefaults: defaults, fileURL: url).entries, [photo, first])
+    }
+
+    func testUnreadableMeasurementsAreNotReplaced() throws {
+        let suiteName = "UnreadableMeasurements.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        // A folder at the file's place exists but can't be read as data.
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(suiteName, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: url)
+        }
+        let store = BodyMetricsStore(userDefaults: defaults, fileURL: url)
+        let entry = BodyMeasurementEntry(values: [BodyMeasurementKind.bodyWeight.rawValue: 80])
+
+        XCTAssertFalse(store.save(entry, exportToHealth: false))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+
+        try FileManager.default.removeItem(at: url)
+        XCTAssertFalse(store.save(entry, exportToHealth: false), "The first try only reads the list again")
+        XCTAssertTrue(store.save(entry, exportToHealth: false))
+    }
+
     func testBodyMetricsReplacementWritesWithoutPublishingAndRollsBack() throws {
         let suiteName = "HevyStagedMeasurements.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -543,11 +607,11 @@ extension ExportImportWorkoutDataTests {
         )
         let replacement = try store.stageReplacement(with: [replacementEntry])
 
-        store.write(replacement)
+        try store.write(replacement)
 
         XCTAssertEqual(store.entries, [original])
         XCTAssertEqual(BodyMetricsStore(userDefaults: defaults).entries, [replacementEntry])
-        store.rollback(replacement)
+        try store.rollback(replacement)
         XCTAssertEqual(BodyMetricsStore(userDefaults: defaults).entries, [original])
     }
 

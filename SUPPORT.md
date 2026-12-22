@@ -17,8 +17,9 @@ Body measurements import the same way. Importing a newer export again skips the 
 
 ### How do I move to a new iPhone?
 
-On the old one, **Settings → Import & Export → Share Full Backup** makes one file with everything in it. Open that file on
-the new one. Restoring replaces the workouts already there.
+On the old one, **Settings → Import & Export → Share Full Backup** makes one file with your workouts, saved workouts,
+custom exercises, measurements, progress photos and settings. Open that file on the new one. Restoring replaces the
+workouts already there. Photos and videos attached to a workout aren't in the backup.
 
 ### Why don't my imported workouts show up in Apple Health?
 

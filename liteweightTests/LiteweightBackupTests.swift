@@ -996,6 +996,15 @@ class LiteweightBackupTests: XCTestCase {
         XCTAssertFalse(LiteweightBackup.acceptsBackupFile(typeIdentifier: "public.data", pathExtension: "txt"))
     }
 
+    func testEveryDeviceHasItsOwnBackupFolder() {
+        let first = UUID(uuidString: "3F2A0000-0000-0000-0000-000000000000")
+        let second = UUID(uuidString: "9C1B0000-0000-0000-0000-000000000000")
+        XCTAssertEqual(BackupFileStore.folderName(device: "iPhone", identifier: first), "iPhone 3F2A")
+        XCTAssertNotEqual(BackupFileStore.folderName(device: "iPhone", identifier: first),
+                          BackupFileStore.folderName(device: "iPhone", identifier: second))
+        XCTAssertEqual(BackupFileStore.folderName(device: "Gym/Phone: 2", identifier: nil), "GymPhone 2")
+    }
+
     func testNewBackupWritesCurrentExtension() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

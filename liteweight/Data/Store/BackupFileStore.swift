@@ -168,11 +168,8 @@ extension BackupFileStore {
         UbiquityContainer.backupsUrl { result in
             do {
                 let backupsUrl = try result.get()
-                let deviceName = UIDevice.current.name
-                    .components(separatedBy: CharacterSet(charactersIn: "\\/:*?\"<>|").union(.illegalCharacters))
-                    .joined(separator: "")
-                    .components(separatedBy: .whitespacesAndNewlines)
-                    .joined(separator: " ")
+                let deviceName = folderName(device: UIDevice.current.name,
+                                            identifier: UIDevice.current.identifierForVendor)
                 var deviceBackupUrl = backupsUrl.appendingPathComponent(deviceName)
                 
                 if !FileManager.default.fileExists(atPath: deviceBackupUrl.path) {
@@ -197,6 +194,18 @@ extension BackupFileStore {
                 completion(.failure(error))
             }
         }
+    }
+
+    /// iOS calls every iPhone "iPhone" here, and there is one backup a day. Without the identifier's start, a
+    /// new phone's first backup would replace the old phone's.
+    static func folderName(device: String, identifier: UUID?) -> String {
+        let name = device
+            .components(separatedBy: CharacterSet(charactersIn: "\\/:*?\"<>|").union(.illegalCharacters))
+            .joined(separator: "")
+            .components(separatedBy: .whitespacesAndNewlines)
+            .joined(separator: " ")
+        guard let identifier else { return name }
+        return "\(name) \(identifier.uuidString.prefix(4))"
     }
 
     static func writeBackup(data: Data, directory: URL, date: Date = Date()) throws -> URL {
