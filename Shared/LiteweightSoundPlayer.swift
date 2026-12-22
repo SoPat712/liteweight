@@ -39,6 +39,16 @@ final class LiteweightSoundPlayer: NSObject {
 
     static let shared = LiteweightSoundPlayer()
 
+    /// The simulator plays every cue, and the Watch's taps as tones, out of the Mac's speakers. It stays
+    /// silent unless it's launched with `-liteweightPlaySounds`.
+    static let isSimulatorMuted: Bool = {
+        #if targetEnvironment(simulator)
+        return !ProcessInfo.processInfo.arguments.contains("-liteweightPlaySounds")
+        #else
+        return false
+        #endif
+    }()
+
     #if os(watchOS)
     /// WatchKit supplies a paired system tap/tone, governed by Silent Mode.
     /// AVAudioPlayer's Watch silent-mode behavior is not guaranteed here, so
@@ -50,7 +60,7 @@ final class LiteweightSoundPlayer: NSObject {
             DispatchQueue.main.async { self.play(sound, preview: preview) }
             return
         }
-        guard UserDefaults.standard.object(forKey: "workoutHaptics") as? Bool ?? true else { return }
+        guard UserDefaults.standard.object(forKey: "workoutHaptics") as? Bool ?? true, !Self.isSimulatorMuted else { return }
         let haptic: WKHapticType
         switch sound {
         case .setComplete, .workoutFinish: haptic = .success
@@ -135,7 +145,7 @@ final class LiteweightSoundPlayer: NSObject {
             DispatchQueue.main.async { self.play(sound, preview: preview) }
             return
         }
-        guard SettingsStore.shared.workoutSounds else { return }
+        guard SettingsStore.shared.workoutSounds, !Self.isSimulatorMuted else { return }
         sessionQueue.async {
             guard self.isAppActive else { return }
             let now = ProcessInfo.processInfo.systemUptime

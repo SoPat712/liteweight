@@ -14,7 +14,7 @@ import WatchKit
 /// on iPhone. Use one cue per event, never a rapid sequence of haptics.
 enum WatchFeedback {
     static var hapticsEnabled: Bool {
-        UserDefaults.standard.object(forKey: "workoutHaptics") as? Bool ?? true
+        (UserDefaults.standard.object(forKey: "workoutHaptics") as? Bool ?? true) && !LiteweightSoundPlayer.isSimulatorMuted
     }
 
     private static var pendingWorkoutSave: UUID?
