@@ -257,6 +257,25 @@ final class ExerciseSearchTests: XCTestCase {
         XCTAssertEqual(try store(input).builtInExercises, input)
     }
 
+    func testBuiltInTitlesLoseUploadNotesAndMisspellings() throws {
+        let titles = ExerciseCatalogMetadata.usingDisplayTitles([
+            exercise("Barbell Deadlift (side Pov)", equipment: ["barbell"]),
+            exercise("Dumbbell Arnold Press V. 2", equipment: ["dumbbell"]),
+            exercise("Swimmer Kicks V. 2 (male)"),
+            exercise("Side Plank with Raised Leg V. 2 (left)"),
+            exercise("Dumbbell Peacher Hammer Curl", equipment: ["dumbbell"]),
+            exercise("Plain Curl"),
+        ]).map(\.title)
+        XCTAssertEqual(titles, [
+            "Deadlift (Side View): Barbell",
+            "Arnold Press (Version 2): Dumbbell",
+            "Swimmer Kicks (Version 2)",
+            "Side Plank with Raised Leg (Version 2) (Left)",
+            "Preacher Hammer Curl: Dumbbell",
+            "Plain Curl",
+        ])
+    }
+
     func testBuiltInCatalogStripsOnlyTrailingGenderSuffixesIncludingColonTitles() throws {
         let fixtures: [(String, [String], String)] = [
             ("Crunch (male)", [], "Crunch"),

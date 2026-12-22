@@ -60,6 +60,7 @@ public struct ExerciseCatalogMetadata {
             break
         }
         guard !title.contains(":") else { return title }
+        title = tidied(title)
 
         let equipment = Set(exercise.equipment.map { $0.lowercased() })
         for rule in displayEquipmentPrefixes where !equipment.isDisjoint(with: rule.equipment) {
@@ -71,6 +72,68 @@ public struct ExerciseCatalogMetadata {
         }
         return title
     }
+
+    /// Source titles carry upload notes ("V. 2", "side Pov"), small letters in parentheses, a few misspellings and
+    /// abbreviations written as words ("Rdl").
+    /// Runs for every built-in at launch, so the common title without any of these leaves early.
+    private static func tidied(_ source: String) -> String {
+        var title = correctedTitles[source] ?? source
+        guard title.utf8.contains(where: { $0 == UInt8(ascii: "(") || $0 == UInt8(ascii: ".") }) else { return title }
+        if let version = title.range(of: " V. "), version.upperBound < title.endIndex, title[version.upperBound].isNumber {
+            let number = title[version.upperBound]
+            title.replaceSubrange(version.lowerBound...version.upperBound, with: " (Version \(number))")
+        }
+        title = title.replacingOccurrences(of: " Pov)", with: " View)")
+        var result = ""
+        var startsParentheses = false
+        for character in title {
+            result += startsParentheses ? character.uppercased() : String(character)
+            startsParentheses = character == "("
+        }
+        return result
+    }
+
+    // Keep in sync with scripts/generate_watch_catalogue.py.
+    private static let correctedTitles = [
+        "Barbell Jm Bench Press": "Barbell JM Bench Press",
+        "Barbell Revers Wrist Curl V. 2": "Barbell Reverse Wrist Curl V. 2",
+        "Barbell Split Stance Rdl": "Barbell Split Stance RDL",
+        "Bodyweight Single Leg Rdl": "Bodyweight Single Leg RDL",
+        "Cable Cross-over Revers Fly": "Cable Cross-over Reverse Fly",
+        "Dumbbell Flat Flye Hold": "Dumbbell Flat Fly Hold",
+        "Dumbbell Incline 30 Degrees Flye Hold": "Dumbbell Incline 30 Degrees Fly Hold",
+        "Dumbbell Over Bench Revers Wrist Curl": "Dumbbell Over Bench Reverse Wrist Curl",
+        "Dumbbell Peacher Hammer Curl": "Dumbbell Preacher Hammer Curl",
+        "Dumbbell Rdl Death March": "Dumbbell RDL Death March",
+        "Dumbbell Rdl Stretch": "Dumbbell RDL Stretch",
+        "Dumbbell Rdl and Bent Over Row": "Dumbbell RDL and Bent Over Row",
+        "Dumbbell Rdl to Jump Shrug": "Dumbbell RDL to Jump Shrug",
+        "Dumbbell Revers Grip Biceps Curl": "Dumbbell Reverse Grip Biceps Curl",
+        "Dumbbell Seated Revers Grip Concentration Curl": "Dumbbell Seated Reverse Grip Concentration Curl",
+        "EZ Barbell Jm Bench Press": "EZ Barbell JM Bench Press",
+        "Ez-bar Biceps Curl (with Arm Blaster)": "EZ-bar Biceps Curl (with Arm Blaster)",
+        "Ez-bar Close-grip Bench Press": "EZ-bar Close-grip Bench Press",
+        "Ez-barbell Standing Wide Grip Biceps Curl": "EZ-barbell Standing Wide Grip Biceps Curl",
+        "Half Kneeling Pvc Pec Mobilization Stretch": "Half Kneeling PVC Pec Mobilization Stretch",
+        "Landmine Single Leg Landmine Rdl": "Landmine Single Leg Landmine RDL",
+        "Lever Multy Mode Rope Lat Pulldown": "Lever Multi Mode Rope Lat Pulldown",
+        "Pvc External Rotation": "PVC External Rotation",
+        "Pvc Front Rack Stretch": "PVC Front Rack Stretch",
+        "Pvc Good Morning": "PVC Good Morning",
+        "Pvc Hip Hinge": "PVC Hip Hinge",
+        "Pvc Overhead Squat": "PVC Overhead Squat",
+        "Pvc Pass Through": "PVC Pass Through",
+        "Roll Ball Iliospsoas": "Roll Ball Iliopsoas",
+        "Roller Seated Shoulder Flexor Depresor Retractor": "Roller Seated Shoulder Flexor Depressor Retractor",
+        "Roller Seated Single Leg Shoulder Flexor Depresor Retractor": "Roller Seated Single Leg Shoulder Flexor Depressor Retractor",
+        "Smith Jm Bench Press": "Smith JM Bench Press",
+        "Standing Hip Out Aductor Stretch": "Standing Hip Out Adductor Stretch",
+        "Trap Bar Split Stance Rdl": "Trap Bar Split Stance RDL",
+        "Warrior Ii Yoga Pose": "Warrior II Yoga Pose",
+        "Warrior Iii Pose": "Warrior III Pose",
+        "Warrior Pose Ii": "Warrior Pose II",
+        "Weighted Ball Reverse Hyperextension on Ghd": "Weighted Ball Reverse Hyperextension on GHD",
+    ]
 
     // Deliberate allowlist: equipment such as "weighted", "assisted", "roller"
     // and machine/cardio names must never become display-name suffixes.

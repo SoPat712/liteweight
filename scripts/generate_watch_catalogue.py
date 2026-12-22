@@ -4,6 +4,7 @@
 No images are copied. Existing free-provider media references are preserved.
 """
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -27,6 +28,56 @@ equipment_prefixes = sorted(
     key=lambda rule: len(rule[0]), reverse=True)
 
 
+corrected_titles = {
+    'Barbell Jm Bench Press': 'Barbell JM Bench Press',
+    'Barbell Revers Wrist Curl V. 2': 'Barbell Reverse Wrist Curl V. 2',
+    'Barbell Split Stance Rdl': 'Barbell Split Stance RDL',
+    'Bodyweight Single Leg Rdl': 'Bodyweight Single Leg RDL',
+    'Cable Cross-over Revers Fly': 'Cable Cross-over Reverse Fly',
+    'Dumbbell Flat Flye Hold': 'Dumbbell Flat Fly Hold',
+    'Dumbbell Incline 30 Degrees Flye Hold': 'Dumbbell Incline 30 Degrees Fly Hold',
+    'Dumbbell Over Bench Revers Wrist Curl': 'Dumbbell Over Bench Reverse Wrist Curl',
+    'Dumbbell Peacher Hammer Curl': 'Dumbbell Preacher Hammer Curl',
+    'Dumbbell Rdl Death March': 'Dumbbell RDL Death March',
+    'Dumbbell Rdl Stretch': 'Dumbbell RDL Stretch',
+    'Dumbbell Rdl and Bent Over Row': 'Dumbbell RDL and Bent Over Row',
+    'Dumbbell Rdl to Jump Shrug': 'Dumbbell RDL to Jump Shrug',
+    'Dumbbell Revers Grip Biceps Curl': 'Dumbbell Reverse Grip Biceps Curl',
+    'Dumbbell Seated Revers Grip Concentration Curl': 'Dumbbell Seated Reverse Grip Concentration Curl',
+    'EZ Barbell Jm Bench Press': 'EZ Barbell JM Bench Press',
+    'Ez-bar Biceps Curl (with Arm Blaster)': 'EZ-bar Biceps Curl (with Arm Blaster)',
+    'Ez-bar Close-grip Bench Press': 'EZ-bar Close-grip Bench Press',
+    'Ez-barbell Standing Wide Grip Biceps Curl': 'EZ-barbell Standing Wide Grip Biceps Curl',
+    'Half Kneeling Pvc Pec Mobilization Stretch': 'Half Kneeling PVC Pec Mobilization Stretch',
+    'Landmine Single Leg Landmine Rdl': 'Landmine Single Leg Landmine RDL',
+    'Lever Multy Mode Rope Lat Pulldown': 'Lever Multi Mode Rope Lat Pulldown',
+    'Pvc External Rotation': 'PVC External Rotation',
+    'Pvc Front Rack Stretch': 'PVC Front Rack Stretch',
+    'Pvc Good Morning': 'PVC Good Morning',
+    'Pvc Hip Hinge': 'PVC Hip Hinge',
+    'Pvc Overhead Squat': 'PVC Overhead Squat',
+    'Pvc Pass Through': 'PVC Pass Through',
+    'Roll Ball Iliospsoas': 'Roll Ball Iliopsoas',
+    'Roller Seated Shoulder Flexor Depresor Retractor': 'Roller Seated Shoulder Flexor Depressor Retractor',
+    'Roller Seated Single Leg Shoulder Flexor Depresor Retractor': 'Roller Seated Single Leg Shoulder Flexor Depressor Retractor',
+    'Smith Jm Bench Press': 'Smith JM Bench Press',
+    'Standing Hip Out Aductor Stretch': 'Standing Hip Out Adductor Stretch',
+    'Trap Bar Split Stance Rdl': 'Trap Bar Split Stance RDL',
+    'Warrior Ii Yoga Pose': 'Warrior II Yoga Pose',
+    'Warrior Iii Pose': 'Warrior III Pose',
+    'Warrior Pose Ii': 'Warrior Pose II',
+    'Weighted Ball Reverse Hyperextension on Ghd': 'Weighted Ball Reverse Hyperextension on GHD',
+}
+
+
+def tidied(title):
+    """Mirror ExerciseCatalogMetadata.tidied: upload notes, small letters in parentheses, misspellings."""
+    title = corrected_titles.get(title, title)
+    title = re.sub(r' V\. (\d)', r' (Version \1)', title, count=1)
+    title = title.replace(' Pov)', ' View)')
+    return re.sub(r'\((.)', lambda match: '(' + match[1].upper(), title)
+
+
 def display_title(item):
     """Move only a verified equipment prefix, preserving source movement text."""
     title = item['title']
@@ -38,6 +89,7 @@ def display_title(item):
             break
     if ':' in title:
         return title
+    title = tidied(title)
 
     equipment = {key.lower() for key in item.get('equipment', [])}
     for prefix, suffix, accepted_equipment in equipment_prefixes:
