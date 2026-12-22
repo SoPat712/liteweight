@@ -21,7 +21,7 @@ enum SetTrackingType: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    enum Column: String, Codable, Identifiable, Hashable {
+    enum Column: String, Codable, Identifiable, Hashable, CaseIterable {
         case weight, reps, distance, duration
         var id: String { rawValue }
     }
@@ -186,8 +186,15 @@ enum SetTrackingType: String, Codable, CaseIterable, Identifiable {
     /// The fields to show while a recorded set is being edited. An empty or zero weight makes a result reps only, but
     /// its weight field has to stay, or clearing 100 to type 105 would take the field away.
     static func editing(_ preferred: Self, from data: SetData) -> Self {
-        let type = resolved(preferred, from: data)
-        return type == .bodyweightReps && preferred.usesWeight && preferred.usesReps ? preferred : type
+        let recorded = Column.allCases.filter { column in
+            switch column {
+            case .weight: return data.weight > 0
+            case .reps: return data.reps > 0
+            case .duration: return (data.duration ?? 0) > 0
+            case .distance: return (data.distance ?? 0) > 0
+            }
+        }
+        return recorded.allSatisfy(preferred.columns.contains) ? preferred : resolved(preferred, from: data)
     }
 
     private static func normalized(_ value: String) -> String {
@@ -527,6 +534,8 @@ struct SetTrackingPreferences: Codable, Equatable {
         /// Frozen plan targets, with load in canonical kilograms.
         var targets: SetValuePrefill.Values? = nil
         var updatedAt: TimeInterval
+        /// When the exercise was replaced. Anything typed before that no longer counts, on either device.
+        var clearedAt: TimeInterval? = nil
 
         var contentKey: String {
             let measurements = [targets?.weight, targets?.repetitions.map(Double.init), targets?.duration, targets?.distance]
@@ -655,8 +664,22 @@ struct SetTrackingPreferences: Codable, Equatable {
         guard preferences.loggerFields?[setID.uuidString]?.fields != fields ||
                 preferences.loggerFields?[setID.uuidString]?.targets != savedTargets else { return }
         if preferences.loggerFields == nil { preferences.loggerFields = [:] }
+        let clearedAt = preferences.loggerFields?[setID.uuidString]?.clearedAt
         preferences.loggerFields?[setID.uuidString] = LoggerFields(fields: fields, targets: savedTargets,
-                                                                  updatedAt: Date().timeIntervalSince1970)
+                                                                  updatedAt: Date().timeIntervalSince1970, clearedAt: clearedAt)
+        preferences.save(defaults: defaults)
+        NotificationCenter.default.post(name: didChangeNotification, object: defaults)
+    }
+    /// For a set whose exercise was replaced: nothing in it was typed for the new one.
+    static func resetLoggerFields(for setID: UUID?, targets: SetValuePrefill.Values = .init(),
+                                  defaults: UserDefaults = .standard) {
+        guard let setID else { return }
+        SyncedPreferenceStorage.lock.lock()
+        defer { SyncedPreferenceStorage.lock.unlock() }
+        var preferences = load(defaults: defaults)
+        let now = Date().timeIntervalSince1970
+        if preferences.loggerFields == nil { preferences.loggerFields = [:] }
+        preferences.loggerFields?[setID.uuidString] = LoggerFields(fields: [], targets: targets, updatedAt: now, clearedAt: now)
         preferences.save(defaults: defaults)
         NotificationCenter.default.post(name: didChangeNotification, object: defaults)
     }
@@ -708,8 +731,9 @@ struct SetTrackingPreferences: Codable, Equatable {
                 (remote.updatedAt == local.updatedAt && remote.contentKey > local.contentKey) ? remote : local
             // Ownership only grows during a session. A delayed initialization
             // or concurrent edit on the other device cannot untype a field.
-            merged.fields.formUnion(local.fields)
-            merged.fields.formUnion(remote.fields)
+            let clearedAt = max(local.clearedAt ?? 0, remote.clearedAt ?? 0)
+            for entry in [local, remote] where entry.updatedAt >= clearedAt { merged.fields.formUnion(entry.fields) }
+            merged.clearedAt = clearedAt > 0 ? clearedAt : nil
             merged.targets = merged.targets ?? local.targets ?? remote.targets
             return merged
         }

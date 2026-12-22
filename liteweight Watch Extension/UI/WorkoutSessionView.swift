@@ -919,8 +919,16 @@ struct WatchAddExerciseView: View {
                     let type = SetTrackingPreferences.override(for: pick.id)
                         ?? SetTrackingType.defaultType(name: pick.name, equipment: WatchWorkoutSummary.equipment(pick.name).map { [$0] } ?? [])
                     snapshot.exercises[index].trackingType = type.rawValue
+                    // The old exercise's numbers don't fit the new one. Empty fields fill in from its own history.
                     for set in snapshot.exercises[index].sets.indices where !snapshot.exercises[index].sets[set].completed {
+                        snapshot.exercises[index].sets[set].weight = nil
+                        snapshot.exercises[index].sets[set].reps = nil
+                        snapshot.exercises[index].sets[set].duration = nil
+                        snapshot.exercises[index].sets[set].distance = nil
+                        snapshot.exercises[index].sets[set].previousWeight = nil
+                        snapshot.exercises[index].sets[set].previousReps = nil
                         snapshot.exercises[index].sets[set].prepareForTracking(type)
+                        SetTrackingPreferences.resetLoggerFields(for: snapshot.exercises[index].sets[set].id)
                     }
                 }
             } else {

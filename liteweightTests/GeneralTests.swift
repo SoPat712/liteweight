@@ -2208,6 +2208,10 @@ final class SetTrackingTypeTests: XCTestCase {
         XCTAssertEqual(SetTrackingType.editing(.bodyweightReps, from: .init(reps: 8)), .bodyweightReps)
         XCTAssertEqual(SetTrackingType.editing(.duration, from: .init(reps: 8)), .bodyweightReps)
         XCTAssertEqual(SetTrackingType.editing(.weightReps, from: .init(duration: 60)), .duration)
+        XCTAssertEqual(SetTrackingType.editing(.weightDistance, from: .init(distance: 400)), .weightDistance)
+        XCTAssertEqual(SetTrackingType.editing(.weightDuration, from: .init(duration: 60)), .weightDuration)
+        XCTAssertEqual(SetTrackingType.editing(.bodyweightReps, from: .init(weight: 20, reps: 8)), .weightedBodyweight)
+        XCTAssertEqual(SetTrackingType.editing(.weightReps, from: .init()), .weightReps)
     }
 
     func testVolumeCountsOnlyExternalLoadTimesReps() {

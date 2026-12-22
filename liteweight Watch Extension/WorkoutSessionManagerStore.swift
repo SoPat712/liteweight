@@ -587,6 +587,8 @@ class WorkoutSessionManagerStore: ObservableObject {
     private var finishedRecoveryLookupID: UUID?
     private var restExpiry: DispatchWorkItem?
     private var lastRestAlertEnd: Date?
+    /// The set whose logging started the current rest. Used only on the session queue.
+    private var restSetID: UUID?
 
     private func syncTrackingPreferences() {
         // Local editor compatibility only. The connection manager is the sole
@@ -2436,7 +2438,9 @@ extension WorkoutSessionManagerStore {
             if completed {
                 snapshot.restTimerEnd = Date().addingTimeInterval(snapshot.exercises[exercise].restTimerDuration ?? 60)
                 snapshot.pausedRestRemaining = nil
-            } else {
+                self.restSetID = setID
+            } else if self.restSetID == nil || self.restSetID == setID {
+                // The rest belongs to the last set logged. Unchecking an older one leaves it running.
                 snapshot.restTimerEnd = nil
                 snapshot.pausedRestRemaining = nil
             }

@@ -1127,8 +1127,10 @@ extension WatchConnectionManager {
                     )
                 }
             } else {
+                // Unchecking an older set leaves the rest running, and the Watch's snapshot says so.
+                let restContinues = (event.snapshot?.restTimerEnd).map { $0 > Date() } ?? false
                 return DeferredWatchEventEffects {
-                    RestTimerStore.shared.cancel()
+                    if !restContinues { RestTimerStore.shared.cancel() }
                     WorkoutLiveActivityManager.shared.startOrUpdate(
                         for: workout,
                         preservingTransition: false
@@ -1173,7 +1175,11 @@ extension WatchConnectionManager {
             if wasCurrent, (workout.workoutExercises?.array as? [WorkoutExercise] ?? [])
                 .flatMap({ $0.workoutSets?.array as? [WorkoutSet] ?? [] })
                 .contains(where: { $0.isCompleted && ($0.completedAt ?? .distantPast) > event.createdAt }) {
-                return DeferredWatchEventEffects { [weak self] in self?.currentWatchWorkoutUuid = nil }
+                return DeferredWatchEventEffects { [weak self] in
+                    // The Watch won't record this workout again, so the iPhone has to save it to Health.
+                    UserDefaults.standard.set(event.workoutID.uuidString, forKey: Self.discardedOnWatchKey)
+                    self?.currentWatchWorkoutUuid = nil
+                }
             }
             let activityEndSnapshot = wasCurrent ? WorkoutLiveActivityManager.shared.endSnapshot(for: workout) : nil
             let workoutID = workout.uuid
@@ -2893,13 +2899,21 @@ extension WatchConnectionManager {
         currentWatchWorkoutUuid = nil
     }
     
+    private static let discardedOnWatchKey = "discardedOnWatchWorkoutUuid"
+
+    /// Discarded on the Watch, but still being logged here.
+    static func wasDiscardedOnWatch(_ workoutID: UUID?) -> Bool {
+        guard let workoutID else { return false }
+        return UserDefaults.standard.string(forKey: discardedOnWatchKey) == workoutID.uuidString
+    }
+
     var currentWatchWorkoutUuid: UUID? {
         get {
             UserDefaults.standard.watchWorkoutUuid
         }
         set {
             let previous = UserDefaults.standard.watchWorkoutUuid
-            guard newValue != previous else { return }
+            guard newValue != previous, !Self.wasDiscardedOnWatch(newValue) else { return }
             UserDefaults.standard.watchWorkoutUuid = newValue
             liveMetrics.clear()
         }

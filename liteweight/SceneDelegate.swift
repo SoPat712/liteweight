@@ -225,7 +225,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             do {
                 // check if we have a workout running
                 os_log("Watch companion is enabled and no watch workout was started, checking if we have a current workout", log: .watch)
-                if let currentWorkout = try WorkoutDataStorage.shared.persistentContainer.viewContext.fetch(Workout.currentWorkoutFetchRequest).first {
+                if let currentWorkout = try WorkoutDataStorage.shared.persistentContainer.viewContext.fetch(Workout.currentWorkoutFetchRequest).first,
+                   !WatchConnectionManager.wasDiscardedOnWatch(currentWorkout.uuid) {
                     os_log("Current workout exists, but no watch workout was started. Trying to start it now.", log: .watch)
                     WatchConnectionManager.shared.prepareAndStartWatchWorkout(workout: currentWorkout)
                 }

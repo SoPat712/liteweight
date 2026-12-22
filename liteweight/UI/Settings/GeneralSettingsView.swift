@@ -60,8 +60,6 @@ struct GeneralSettingsView: View {
                     RestTimerStore.shared.notifyKeepRestTimerRunningChanged()
                 }
             ))
-        } header: {
-            Text("Rest Timer")
             if notificationsAreOff {
                 Button {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
@@ -70,6 +68,8 @@ struct GeneralSettingsView: View {
                                         trailingSymbol: "arrow.up.forward.app")
                 }
             }
+        } header: {
+            Text("Rest Timer")
         } footer: {
             Text("Count Past Zero shows overtime in red."
                 + (notificationsAreOff ? " With notifications off, liteweight can’t tell you that a rest is over while you use another app." : ""))

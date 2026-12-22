@@ -545,6 +545,20 @@ final class LoggerAssistTests: XCTestCase {
         XCTAssertTrue(merged.hasSameContent(as: delayed.merging(watch).merging(phone)))
     }
 
+    func testReplacingAnExerciseForgetsWhatWasTypedBeforeOnBothDevices() {
+        let id = UUID().uuidString
+        var watch = SetTrackingPreferences()
+        watch.loggerFields = [id: .init(fields: [.weight], updatedAt: 10)]
+        var phone = SetTrackingPreferences()
+        phone.loggerFields = [id: .init(fields: [], targets: .init(), updatedAt: 20, clearedAt: 20)]
+        XCTAssertEqual(phone.merging(watch).loggerFields?[id]?.fields, [])
+        XCTAssertEqual(watch.merging(phone).loggerFields?[id]?.fields, [])
+        XCTAssertFalse(watch.hasSameContent(as: phone))
+        // Typed for the new exercise.
+        watch.loggerFields = [id: .init(fields: [.reps], updatedAt: 30)]
+        XCTAssertEqual(phone.merging(watch).loggerFields?[id]?.fields, [.reps])
+    }
+
     func testNewWorkoutProvenanceReplacesOldSessionInEitherMergeOrder() {
         let oldSet = UUID().uuidString, newSet = UUID().uuidString
         var old = SetTrackingPreferences()

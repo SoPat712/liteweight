@@ -924,7 +924,7 @@ private struct HistoryWorkoutSetRow: View {
     @State private var weightText = ""
     @State private var repetitionsText = ""
     @State private var distanceText = ""
-    /// The type the row opened with. Clearing the weight to type a new one mustn't remove the field.
+    /// The type the row opened with. Clearing a number to type a new one mustn't remove its field.
     @State private var openedType: SetTrackingType?
     @State private var measuredRowWidth: CGFloat = 0
     @State private var swipeOffset: CGFloat = 0
@@ -968,8 +968,7 @@ private struct HistoryWorkoutSetRow: View {
     }
 
     private var trackingType: SetTrackingType {
-        guard recordedType == .bodyweightReps, let openedType, openedType.usesWeight, openedType.usesReps else { return recordedType }
-        return openedType
+        self.set.isCompleted ? openedType ?? recordedType : recordedType
     }
 
     private var valueColor: Color {

@@ -1006,6 +1006,8 @@ extension HealthManager {
     struct BodyMeasurementRead {
         let values: [BodyMeasurementKind: Double]
         let date: Date?
+        /// Kinds whose latest value was saved by liteweight itself.
+        var ownKinds: Set<BodyMeasurementKind> = []
     }
 
     func fetchLatestBodyMeasurements(completion: @escaping (Result<BodyMeasurementRead, Error>) -> Void) {
@@ -1026,6 +1028,7 @@ extension HealthManager {
             let lock = NSLock()
             var values: [BodyMeasurementKind: Double] = [:]
             var newestDate: Date?
+            var ownKinds: Set<BodyMeasurementKind> = []
             var firstError: Error?
 
             for (kind, identifier, unit, multiplier) in requested {
@@ -1043,6 +1046,7 @@ extension HealthManager {
                     guard let sample = samples?.first as? HKQuantitySample else { return }
                     lock.lock()
                     values[kind] = sample.quantity.doubleValue(for: unit) * multiplier
+                    if sample.sourceRevision.source == .default() { ownKinds.insert(kind) }
                     newestDate = max(newestDate ?? sample.endDate, sample.endDate)
                     lock.unlock()
                 }
@@ -1053,7 +1057,7 @@ extension HealthManager {
                 if values.isEmpty, let firstError {
                     completion(.failure(firstError))
                 } else {
-                    completion(.success(BodyMeasurementRead(values: values, date: newestDate)))
+                    completion(.success(BodyMeasurementRead(values: values, date: newestDate, ownKinds: ownKinds)))
                 }
             }
         }

@@ -461,7 +461,7 @@ struct CurrentWorkoutView: View {
     @State private var finishTitle = ""
     /// What the finish screen filled in by itself. Anything different was entered by hand, and stays after going
     /// back to log one more set.
-    @State private var finishDefaults: (workoutID: NSManagedObjectID, title: String, start: Date, effort: Double)?
+    @State private var finishDefaults: (workoutID: NSManagedObjectID, named: String?, title: String, start: Date, effort: Double)?
     @State private var sessionEffort = 0.0
     @State private var finishRecap = FinishWorkoutRecap()
     @State private var finishMediaItem: PhotosPickerItem?
@@ -1124,6 +1124,10 @@ struct CurrentWorkoutView: View {
             // Child-set edits (including Watch events) do not always invalidate
             // an observed Workout. Refresh aggregates on edits, not clock ticks.
             let changed = changes.inserted.union(changes.updated).union(changes.deleted)
+            // A set can be completed from the Lock Screen or the Watch while its row isn't on screen.
+            for case let set as WorkoutSet in changed where set.isDeleted || set.isCompleted {
+                SetStopwatches.starts[set.objectID] = nil
+            }
             if changed.contains(where: { object in
                 if let exercise = object as? WorkoutExercise {
                     return exercise.isDeleted || exercise.workout == workout
@@ -3434,7 +3438,7 @@ struct CurrentWorkoutView: View {
                 for set in openSets {
                     let plannedReps = workout.workoutRoutine == nil ? nil
                         : (set.maxTargetRepetitionsValue ?? set.minTargetRepetitionsValue).map(Int.init)
-                    SetTrackingPreferences.setLoggerFields([], for: set.uuid, targets: .init(repetitions: plannedReps))
+                    SetTrackingPreferences.resetLoggerFields(for: set.uuid, targets: .init(repetitions: plannedReps))
                 }
                 refreshLoggerHistory()
                 exercisePendingReplacement = nil
@@ -4026,10 +4030,11 @@ struct CurrentWorkoutView: View {
         let start = workout.safeStart
         let effort = workout.sessionEffortValue ?? 0
         let earlier = finishDefaults.flatMap { $0.workoutID == workout.objectID ? $0 : nil }
-        if earlier == nil || finishTitle == earlier?.title { finishTitle = title }
-        if earlier == nil || finishStartDate == earlier?.start { finishStartDate = start }
-        if earlier == nil || sessionEffort == earlier?.effort { sessionEffort = effort }
-        finishDefaults = (workout.objectID, title, start, effort)
+        // A title or start changed in the logger since is newer than what was entered here.
+        if earlier == nil || finishTitle == earlier?.title || workout.title != earlier?.named { finishTitle = title }
+        if earlier == nil || finishStartDate == earlier?.start || start != earlier?.start { finishStartDate = start }
+        if earlier == nil || sessionEffort == earlier?.effort || effort != earlier?.effort { sessionEffort = effort }
+        finishDefaults = (workout.objectID, workout.title, title, start, effort)
         finishDuration = max(workout.safeDuration, 0)
         finishRecap = FinishWorkoutRecap(workout: workout, exercises: exerciseStore.exercises, weightUnit: settingsStore.weightUnit)
         syncWithHealth = UserDefaults.standard.syncFinishedWorkoutsWithHealth
@@ -4114,15 +4119,23 @@ struct CurrentWorkoutView: View {
             guard loggedSets.contains(where: \.isCompleted) else { continue }
 
             var routineSets = routineExercise.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
-            // By position in the whole exercise: a skipped set keeps its own plan values.
-            for (index, completedSet) in loggedSets.enumerated() where completedSet.isCompleted {
+            // By position among the warm-ups or the working sets: a skipped set keeps its own plan values, and
+            // warm-ups added in the logger don't shift the working sets.
+            let planned = Dictionary(grouping: routineSets) { $0.tagValue == .warmUp }
+            var positions: [Bool: Int] = [:]
+            for completedSet in loggedSets {
+                let isWarmUp = completedSet.tagValue == .warmUp
+                let position = positions[isWarmUp, default: 0]
+                positions[isWarmUp] = position + 1
+                guard completedSet.isCompleted else { continue }
                 let routineSet: WorkoutRoutineSet
-                if routineSets.indices.contains(index) {
-                    routineSet = routineSets[index]
+                if let sets = planned[isWarmUp], sets.indices.contains(position) {
+                    routineSet = sets[position]
                 } else {
                     routineSet = WorkoutRoutineSet.create(context: managedObjectContext)
                     routineSet.workoutRoutineExercise = routineExercise
-                    routineSets.append(routineSet)
+                    let firstWorkingSet = routineSets.firstIndex { $0.tagValue != .warmUp } ?? routineSets.endIndex
+                    routineSets.insert(routineSet, at: isWarmUp ? firstWorkingSet : routineSets.endIndex)
                 }
 
                 let type = completedSet.trackingType

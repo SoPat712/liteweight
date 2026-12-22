@@ -2291,7 +2291,10 @@ struct BodyMeasurementsView: View {
                     let display = kind.displayValue(from: value, weightUnit: settingsStore.weightUnit)
                     inputs[kind.rawValue] = editableMeasurementText(display)
                     editedKinds.insert(kind.rawValue)
-                    healthValues[kind.rawValue] = value
+                    // An entry being edited may own that value in Health. It has to be written again, or saving
+                    // would only delete it there.
+                    let isOwnValue = editingEntryID != nil && read.ownKinds.contains(kind)
+                    healthValues[kind.rawValue] = isOwnValue ? nil : value
                 }
                 if let healthDate = read.date { date = healthDate }
                 healthImportNotice = HealthImportNotice(
