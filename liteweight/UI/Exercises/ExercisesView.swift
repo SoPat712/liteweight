@@ -104,6 +104,9 @@ struct ExerciseDiagramThumbnail: View {
             Circle()
                 .stroke(LiteweightTheme.outline.opacity(0.55), lineWidth: 1)
         )
+        // A pressed row fades its label. Without this, the canvas and the picture fade separately
+        // and the picture's white square shows brighter than the circle behind it.
+        .compositingGroup()
         .shadow(color: LiteweightTheme.mediaBackdrop.opacity(0.08), radius: 2, x: 0, y: 1)
         .task(id: request) {
             guard let request else {

@@ -2694,6 +2694,8 @@ struct WatchExerciseThumbnail: View {
             if let image { Image(uiImage: image).resizable().scaledToFit().padding(size * 0.14) }
         }
         .frame(width: size, height: size).clipShape(Circle())
+        // Fade as one piece when a row is pressed, so the picture's square doesn't show.
+        .compositingGroup()
         .task(id: imageURL) { await load() }
         .onChange(of: imageData) { image = imageData.flatMap(UIImage.init(data:)) }
         .accessibilityHidden(true)
