@@ -8,6 +8,12 @@ does.
 If `docs/notes/AGENTS.md` exists on your machine, read it before anything else: it holds the maintainer's local
 working notes and takes precedence over this file. The folder isn't part of the repository.
 
+## Read this too
+
+`CONTRIBUTING.md` has the setup, tests and debug launch arguments, `docs/ARCHITECTURE.md` explains how the code fits
+together, and `docs/RELEASING.md` covers versions and releases. Add a line to **Unreleased** in `CHANGELOG.md` for every
+change people would notice.
+
 ## What it is
 
 liteweight is a SwiftUI strength-training app for iPhone and Apple Watch, continued from
@@ -27,8 +33,10 @@ account, server or social feed.
 | `liteweightIntents/`, `liteweightIntentsUI/` | Siri and Shortcuts extensions |
 | `liteweightTests/` | Unit tests |
 | `Packages/MuscleMap/` | Vendored body-map package, with its license and `LITEWEIGHT_CHANGES.md` |
-| `scripts/` | Generators for the exercise catalog and the app's sounds |
+| `scripts/` | Generators for the exercise catalog and the app's sounds, and the release archive check |
 | `Config/` | Signing settings (see below) |
+| `Licenses/` | Third-party license texts that ship in the app |
+| `docs/` | Architecture and release guides |
 
 ## Build and test
 

@@ -1,0 +1,87 @@
+# Architecture
+
+How liteweight's code fits together. [CONTRIBUTING.md](../CONTRIBUTING.md) covers building and testing.
+
+## Targets
+
+| Target | What it is |
+| --- | --- |
+| `liteweight` | The iPhone app (SwiftUI, iOS 17 and later) |
+| `liteweight Watch App`, `liteweight Watch Extension` | The Apple Watch app (watchOS 10 and later) |
+| `liteweightWidgetExtension` | Home Screen and Lock Screen widgets, and the Live Activity |
+| `liteweightIntents`, `liteweightIntentsUI` | Siri requests: start, finish and cancel a workout, records, one-rep max |
+| `WorkoutDataKit` | A framework with the Core Data model, its migrations and the exercise catalog |
+| `liteweightTests` | Unit tests |
+
+`Shared/` is compiled into several of these targets rather than being a framework of its own.
+
+Two packages: [Charts](https://github.com/danielgindi/Charts) for some of the charts, and MuscleMap for the body maps,
+which is kept in `Packages/MuscleMap` with liteweight's own changes listed next to it.
+
+## Data
+
+**Workouts** are Core Data objects: a `Workout` has `WorkoutExercise`s, which have `WorkoutSet`s. Saved workouts are
+`WorkoutPlan` → `WorkoutRoutine` → `WorkoutRoutineExercise` → `WorkoutRoutineSet`. The store lives in the app group, so
+the widgets and Siri extensions read the same file. The workout being logged is an ordinary `Workout` with
+`isCurrentWorkout` set.
+
+The model has six versions. Versions 1 to 3 migrate to 4 with custom mappings, and later ones are lightweight.
+Never edit a version that has shipped: add a new one, and add a test to `WorkoutDataMigrationTests`.
+
+**Weights** are always stored in kilograms, and measurements in metric units. The unit only matters on screen.
+
+**Exercises** come from JSON files in `WorkoutDataKit/everkinetic-data`, loaded by `ExerciseStore`, plus the custom ones
+people add. An exercise's UUID links it to workouts, so IDs in the catalog never change. The scripts in `scripts/`
+generate the catalog files.
+
+**Settings** are in `UserDefaults`, through `SettingsStore`. Notes, set types and body measurements are small JSON
+values next to them.
+
+**Backups** (`Shared/Data/Model/LiteweightBackup.swift`) are one JSON file with all of it. The version history is at the
+top of the type. Backups from Iron still restore.
+
+## Logging a workout
+
+`CurrentWorkoutView` is the logger. A set's stored weight and reps stay empty until it's logged: what you see before that
+is filled in by `SetValuePrefill.resolve`, from the sets before it or the last workout. The logger, the Live Activity,
+the floating bar and the Watch all have to use that one rule, or they show different numbers.
+
+The list is long and updates often, so its rows are `Equatable` and get plain values instead of bindings. Actions go
+through `LoggerActions`. Text fields only exist while you type in them.
+
+`RestTimerStore` owns the rest timer. `WorkoutLiveActivityManager` keeps the Live Activity in step, and
+`WorkoutLiveActivityIntentHandler` handles its buttons.
+
+## Apple Watch
+
+The Watch keeps its own copy of the current workout and can log without the phone. The two talk over
+WatchConnectivity, with the payloads defined in `Shared/WatchConnectivity/PayloadKey.swift`:
+
+- The phone sends **snapshots** of the current workout and a **library** of saved workouts and recent sessions.
+- The Watch sends **events**, each with its own ID. They wait in a queue on the Watch until the phone confirms them, so
+  nothing is lost while the phone is away, and nothing is applied twice.
+
+`WatchConnectionManager` is the phone's side and `PhoneConnectionManager` the Watch's. During a workout the Watch runs an
+`HKWorkoutSession`, which provides the heart rate and calories.
+
+## Apple Health
+
+`HealthManager` does all the reading and writing on the phone. Only workouts finished in liteweight are saved, and each
+one remembers whether it has been, so none is saved twice. A workout with an `importSource` is never saved to Health.
+When the Watch recorded the workout, the Watch saves it.
+
+## Pictures
+
+`ExerciseMediaStore` downloads exercise pictures from ExerciseDB and keeps them on the device. This is the app's only use
+of the network, apart from iCloud Drive for backups.
+
+## Look and feel
+
+Colors, type and motion are defined once: `LiteweightTheme` and `LiteweightMotion` in
+`Shared/UI/SwiftUI/LiteweightStyle.swift`, and `Font.liteweightMetric` for numbers. Controls used on more than one screen
+are in `liteweight/UI/SwiftUISupport.swift`.
+
+## Debug builds
+
+Debug builds have launch arguments that open a screen or fill in sample data, and a bug log that records freezes, dropped
+frames and errors in a file on the device. Release builds contain neither, and `scripts/check-archive.sh` checks that.
