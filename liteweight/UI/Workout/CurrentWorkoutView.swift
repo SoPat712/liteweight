@@ -154,17 +154,33 @@ struct WorkoutSummaryAccessibleRow: View {
     let tint: Color
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).foregroundStyle(LiteweightTheme.secondaryText)
-            Spacer(minLength: 0)
-            Text(value).font(.liteweightMetric(.subheadline)).foregroundStyle(tint)
-                .contentTransition(reduceMotion ? .opacity : .numericText())
+        // A long volume moves under its label at the largest sizes instead of being cut off.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                labelText
+                Spacer(minLength: 0)
+                valueText
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                labelText
+                valueText
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.subheadline)
         .lineLimit(1)
         .minimumScaleFactor(0.85)
         .frame(minHeight: max(rowHeight, LiteweightTheme.controlHeight))
         .accessibilityElement(children: .combine)
+    }
+
+    private var labelText: some View {
+        Text(label).foregroundStyle(LiteweightTheme.secondaryText)
+    }
+
+    private var valueText: some View {
+        Text(value).font(.liteweightMetric(.subheadline)).foregroundStyle(tint)
+            .contentTransition(reduceMotion ? .opacity : .numericText())
     }
 }
 
