@@ -13,11 +13,13 @@ import os.log
 enum WatchTips {
     /// Simulator demos and screenshot flags never see tips.
     static var isSuppressed: Bool {
-        let arguments = ProcessInfo.processInfo.arguments.dropFirst()
         #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments.dropFirst()
         if arguments.contains("-liteweightShowTips") { return false }
-        #endif
         return arguments.contains { $0.hasPrefix("--") || $0.hasPrefix("-liteweight") }
+        #else
+        return false
+        #endif
     }
 
     static func configure() {

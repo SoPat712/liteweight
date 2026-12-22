@@ -32,10 +32,11 @@ Never edit a version that has shipped: add a new one, and add a test to `Workout
 
 **Exercises** come from JSON files in `WorkoutDataKit/everkinetic-data`, loaded by `ExerciseStore`, plus the custom ones
 people add. An exercise's UUID links it to workouts, so IDs in the catalog never change. The scripts in `scripts/`
-generate the catalog files.
+generate the catalog files. `generate_exercise_catalog.mjs` and `import_opengym_catalogue.py` read OpenGym's catalog, which
+isn't in this repository.
 
-**Settings** are in `UserDefaults`, through `SettingsStore`. Notes, set types and body measurements are small JSON
-values next to them.
+**Settings** are in `UserDefaults`, through `SettingsStore`. Notes and set types are small JSON values next to
+them. Body measurements and progress photos are a file in the app group, `BodyMeasurements.json`.
 
 **Backups** (`Shared/Data/Model/LiteweightBackup.swift`) are one JSON file with all of it. The version history is at the
 top of the type. Backups from Iron still restore.
@@ -72,8 +73,8 @@ When the Watch recorded the workout, the Watch saves it.
 
 ## Pictures
 
-`ExerciseMediaStore` downloads exercise pictures from ExerciseDB and keeps them on the device. This is the app's only use
-of the network, apart from iCloud Drive for backups.
+`ExerciseMediaStore` downloads exercise pictures from ExerciseDB and keeps them on the iPhone. The Watch app loads the few
+it shows by itself. Those are the only uses of the network, apart from iCloud Drive for backups.
 
 ## Look and feel
 

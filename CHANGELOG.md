@@ -2,7 +2,7 @@
 
 What changed in each release of liteweight, in plain words. Versions follow [semantic versioning](https://semver.org).
 
-liteweight continues [Iron](https://github.com/karimknaebel/Iron). Tags up to `v1.6.0` are Iron's releases.
+liteweight continues [Iron](https://github.com/karimknaebel/Iron). Iron's own releases went up to 1.6.0.
 
 ## Unreleased
 
@@ -28,4 +28,4 @@ The first release under the name liteweight.
 - An Apple Watch app that logs whole workouts by itself, with live heart rate and calories.
 - Home Screen and Lock Screen widgets, Live Activities, and Siri.
 - Import from Hevy, export to CSV, full backups to a file or iCloud Drive, and saving to Apple Health.
-- Starter plans for three to six days a week, and more than 5,000 exercises with instructions.
+- Starter plans for three, four or six days a week, and more than 5,000 exercises with instructions.

@@ -4,7 +4,8 @@
 
 - `MARKETING_VERSION` in `liteweight.xcodeproj` is the version people see. It follows [semantic versioning](https://semver.org).
 - `CURRENT_PROJECT_VERSION` is the build number. It goes up with every build that leaves the Mac, and never down.
-- Both appear once per target and configuration. Change all of them together: App Store Connect rejects a Watch app or
+- Both appear once per target and configuration, except in `WorkoutDataKit`, a framework whose version nobody sees. Change
+  all of them together: App Store Connect rejects a Watch app or
   extension whose version differs from the app's.
 - Every TestFlight or App Store build gets a tag, `v<version>`, or `v<version>-beta.<build>` before the release.
 

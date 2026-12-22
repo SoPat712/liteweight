@@ -12,8 +12,7 @@ import WorkoutDataKit
 import os.log
 
 enum Shortcuts {
-    /// The LiteweightIntents and LiteweightIntentsUI extensions are shelved until a real release, so nothing can run these shortcuts.
-    /// Set to true when they're embedded again.
+    /// False for a build without the LiteweightIntents extensions: nothing could run the shortcuts then.
     private static let isAvailable = true
 
     static func setShortcutSuggestions() {

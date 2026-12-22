@@ -27,7 +27,7 @@ for bundle in $bundles; do
   executable=$bundle/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" $bundle/Info.plist 2>/dev/null)
   if [[ -f $executable ]]; then
     # Launch arguments and the bug log are for Debug builds only.
-    leftovers=$(strings -a $executable | grep -E -- "-liteweight(Seed|Inspect|Skip|Hide|Animation|Frame)|BugRecorder|HitchRecorder" | sort -u | head -5)
+    leftovers=$(strings -a $executable | grep -E -- "-liteweight[A-Z]|BugRecorder|HitchRecorder" | sort -u | head -5)
     [[ -z $leftovers ]] && pass "$name has no debug switches" || fail "$name contains debug code: ${leftovers//$'\n'/, }"
   fi
 done

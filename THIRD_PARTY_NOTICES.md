@@ -51,13 +51,18 @@ The media is not covered by the dataset's MIT License. The dataset identifies Gy
 rights holder and says its permission is not transferable, while ExerciseDB presents the official
 V1 hosted media as a free app-development API. These provenance claims are not treated as legally
 resolved by runtime loading. Product distribution may therefore require written confirmation from
-the relevant rights holder. liteweight retains its original bundled diagrams for the exercise detail
-page of any exercise without other media.
-
+the relevant rights holder.
 liteweight saves the first frame of its existing provider's GIFs as a persistent PNG for list
 thumbnails, preserving the original animation for demonstrations. This does not increase the
 source resolution. OpenGym's separately licensed stills and clips are not copied into liteweight;
 its media notice limits the non-commercial exception to forks of OpenGym.
+
+## Exercise diagrams
+
+The line drawings on the pages of some exercises (`WorkoutDataKit/everkinetic-data/pdf`) come from
+[Everkinetic](https://github.com/everkinetic/data), an open data project based on everkinetic.com, created by Greg
+Priday. They came to liteweight through Iron, converted to PDF, and are licensed under the
+[Creative Commons Attribution-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Charts
 

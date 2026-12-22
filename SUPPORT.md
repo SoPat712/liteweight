@@ -32,7 +32,8 @@ Open the Watch app on your iPhone, scroll to liteweight and tap Install. The Wat
 
 ### Exercise pictures are missing
 
-They're downloaded the first time and then kept on your phone, so the first look needs a connection.
+About a quarter of the exercises have one; the others only have instructions. Pictures are downloaded in the background
+over Wi-Fi, or the first time you look at them, and then kept on your phone.
 
 ### Does liteweight work offline?
 
