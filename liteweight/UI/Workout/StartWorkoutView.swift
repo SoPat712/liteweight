@@ -1920,6 +1920,7 @@ private struct MostRestedWorkoutCard: View {
                      + Text(" exercise\(suggestion.workout.exerciseCount == 1 ? "" : "s") · ") + lastDone)
                         .font(.subheadline)
                         .foregroundStyle(LiteweightTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 restTags
                 VStack(spacing: 10) {

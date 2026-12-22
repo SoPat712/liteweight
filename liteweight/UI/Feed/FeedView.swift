@@ -1038,16 +1038,17 @@ struct FeedView : View {
             + "\(HomeCardSpeech.count(summary.lastSets, singular: "set", plural: "sets")), "
             + "volume \(HomeCardSpeech.weight(summary.lastVolume, unit: settingsStore.weightUnit))."
             + (records > 0 ? " \(recordsText)." : "")
+        let rangeText = Text(range)
+            .font(.subheadline)
+            .foregroundStyle(LiteweightTheme.secondaryText)
+            .lineLimit(1)
         return Section {
             HStack(alignment: .center, spacing: 10) {
                 cardTitle("Last Week")
                     .accessibilityAddTraits(.isHeader)
-                LiteweightPlateMark(scale: 0.6)
+                if !dynamicTypeSize.isAccessibilitySize { LiteweightPlateMark(scale: 0.6) }
                 Spacer(minLength: 8)
-                Text(range)
-                    .font(.subheadline)
-                    .foregroundStyle(LiteweightTheme.secondaryText)
-                    .lineLimit(1)
+                if !dynamicTypeSize.isAccessibilitySize { rangeText }
                 Button {
                     withAnimation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion)) {
                         dismissedRecapWeek = LastWeekRecap.dayKey(week.start)
@@ -1066,6 +1067,8 @@ struct FeedView : View {
                 .accessibilityLabel("Dismiss Last Week")
             }
             .listRowSeparator(.hidden)
+            // Beside the title there's no room for the dates at the largest text sizes.
+            if dynamicTypeSize.isAccessibilitySize { rangeText.listRowSeparator(.hidden) }
             VStack(alignment: .leading, spacing: 12) {
                 layout {
                     weekMetric(value: "\(summary.lastWorkouts)", label: summary.lastWorkouts == 1 ? "Workout" : "Workouts",

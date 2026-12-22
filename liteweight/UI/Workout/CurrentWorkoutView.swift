@@ -2149,6 +2149,8 @@ struct CurrentWorkoutView: View {
                         .font(.liteweightMetric(.subheadline, weight: .semibold))
                         .foregroundStyle(LiteweightTheme.metricTime)
                         .contentTransition(.identity)
+                        // An hour or more ("1:11:06") shrinks further rather than losing its seconds.
+                        .minimumScaleFactor(0.6)
                     let vitals = collapsedVitals(heartRate: heartRate, energy: energy, morphs: false)
                     ViewThatFits(in: .horizontal) {
                         VStack(alignment: .leading, spacing: 2) {

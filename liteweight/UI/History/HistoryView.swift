@@ -152,11 +152,21 @@ struct HistoryView: View {
                         workoutHistoryLink(session)
                     }
                 } header: {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(LiteweightFormat.weekTitle(start: week.id))
-                        Spacer(minLength: 8)
-                        Text("\(week.workouts.count) workout\(week.workouts.count == 1 ? "" : "s")")
-                            .font(.liteweightMetric(.caption, weight: .semibold))
+                    let title = Text(LiteweightFormat.weekTitle(start: week.id))
+                    let count = Text("\(week.workouts.count) workout\(week.workouts.count == 1 ? "" : "s")")
+                        .font(.liteweightMetric(.caption, weight: .semibold))
+                    // The count moves under the week at the largest text sizes.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            title
+                            Spacer(minLength: 8)
+                            count
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            title
+                            count
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .foregroundStyle(LiteweightTheme.secondaryText)
                     .lineLimit(1)
