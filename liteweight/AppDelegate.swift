@@ -21,6 +21,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // TODO: remove in future when every user should've been migrated
         ExerciseStore.migrateCustomExercisesToAppGroupIfNecessary()
         WorkoutDataStorage.migrateToAppGroupIfNecessary()
+        guard DatabaseRecovery.openDatabase() else { return true }
         SettingsStore.migrateToAppGroupIfNecessary()
         SettingsStore.resetHealthTestModeForRealUseIfNeeded()
         ExerciseStore.migrateHiddenExercisesToAppGroupIfNecessary()
@@ -168,6 +169,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
     
     private func handle(_ startWorkoutIntent: INStartWorkoutIntent, sceneDelegate: SceneDelegate?) -> INStartWorkoutIntentResponse {
+        guard WorkoutDataStorage.shared.isLoaded else { return .init(code: .failure, userActivity: nil) }
         let context = WorkoutDataStorage.shared.persistentContainer.viewContext
         do {
             let count = try context.count(for: Workout.currentWorkoutFetchRequest)
@@ -199,6 +201,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
     
     private func handle(_ cancelWorkoutIntent: INCancelWorkoutIntent) -> INCancelWorkoutIntentResponse {
+        guard WorkoutDataStorage.shared.isLoaded else { return .init(code: .failure, userActivity: nil) }
         let context = WorkoutDataStorage.shared.persistentContainer.viewContext
         do {
             guard let workout = try context.fetch(Workout.currentWorkoutFetchRequest).first else {
@@ -214,6 +217,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
     
     private func handle(_ endWorkoutIntent: INEndWorkoutIntent) -> INEndWorkoutIntentResponse {
+        guard WorkoutDataStorage.shared.isLoaded else { return .init(code: .failure, userActivity: nil) }
         let context = WorkoutDataStorage.shared.persistentContainer.viewContext
         do {
             guard let workout = try context.fetch(Workout.currentWorkoutFetchRequest).first else {

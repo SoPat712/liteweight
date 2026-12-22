@@ -29,6 +29,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Use a UIHostingController as window root view controller
         if let windowScene = scene as? UIWindowScene {
             let window = UIWindow(windowScene: windowScene)
+            guard WorkoutDataStorage.shared.isLoaded else {
+                window.rootViewController = UIHostingController(rootView: DatabaseRecoveryView())
+                self.window = window
+                window.makeKeyAndVisible()
+                return
+            }
             let rootView = ContentView()
                 .environmentObject(sceneState)
                 .environmentObject(sceneState.workoutSummary)
@@ -50,6 +56,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
     
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        guard WorkoutDataStorage.shared.isLoaded else { return }
         handleURLContexts(urlContexts: URLContexts)
     }
 
@@ -184,6 +191,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        guard WorkoutDataStorage.shared.isLoaded else { return }
         HealthManager.shared.retryPendingWorkouts()
         // Called when the scene has moved from an inactive state to an active state.
         // Use this method to restart any tasks that were paused (or not yet started) when the scene was inactive.
@@ -207,6 +215,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillEnterForeground(_ scene: UIScene) {
         OSLog.default.trace()
+        guard WorkoutDataStorage.shared.isLoaded else { return }
         // Called as the scene transitions from the background to the foreground.
         // Use this method to undo the changes made on entering the background.
         
@@ -234,6 +243,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
+        guard WorkoutDataStorage.shared.isLoaded else { return }
         // Called as the scene transitions from the foreground to the background.
         // Use this method to save data, release shared resources, and store enough scene-specific state information
         // to restore the scene back to its current state.

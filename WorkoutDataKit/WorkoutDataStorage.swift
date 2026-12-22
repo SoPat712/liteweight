@@ -21,6 +21,14 @@ public class WorkoutDataStorage {
     }()
     
     public let persistentContainer: NSPersistentContainer
+
+    /// Asked when the database can't be opened. Returning true leaves the storage without a store, for an app
+    /// that then explains the problem instead of using it; see `isLoaded`. Without an answer the process ends,
+    /// which is right for extensions and for launches nobody is looking at.
+    public static var onLoadFailure: ((Error) -> Bool)?
+
+    /// False only after a failed load. Nothing may use the contexts then.
+    public var isLoaded: Bool { !persistentContainer.persistentStoreCoordinator.persistentStores.isEmpty }
     
     private var workoutDataObserverCancellable: Cancellable?
     
@@ -69,6 +77,7 @@ public class WorkoutDataStorage {
                  */
                 os_log("Could not load persistent store", log: .workoutDataStorage, type: .fault, error)
                 guard tryToRecoverFromFailedMigration && error.code == NSMigrationError else {
+                    if Self.onLoadFailure?(error) == true { return }
                     fatalError("Could not load persistent store \(storeDescription): \(error.localizedDescription)")
                 }
                 os_log("Trying to recover from migration error", log: .workoutDataStorage, type: .default)

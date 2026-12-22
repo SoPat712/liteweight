@@ -751,6 +751,25 @@ final class WorkoutLiveActivityReconciliationTests: XCTestCase {
         XCTAssertEqual(sets[1].repetitionsValue, 5)
     }
 
+    func testADatabaseThatWontOpenIsReportedAndLeftAlone() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite")
+        let content = Data(repeating: 1, count: 4_096)
+        try content.write(to: url)
+        let previous = WorkoutDataStorage.onLoadFailure
+        defer {
+            WorkoutDataStorage.onLoadFailure = previous
+            try? FileManager.default.removeItem(at: url)
+        }
+        var reported: Error?
+        WorkoutDataStorage.onLoadFailure = { reported = $0; return true }
+
+        let storage = WorkoutDataStorage(storeDescription: .init(url: url))
+
+        XCTAssertFalse(storage.isLoaded)
+        XCTAssertNotNil(reported)
+        XCTAssertEqual(try Data(contentsOf: url), content)
+    }
+
     /// A set started without a rep target stores a placeholder of 5, which neither the logger nor the
     /// activity shows. Logging from the activity must not turn it into a result.
     @MainActor

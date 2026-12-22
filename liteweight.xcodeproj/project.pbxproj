@@ -464,6 +464,7 @@
 		B1CE75E0000000000000000A /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000009 /* LICENSE */; };
 		B1CE75E0000000000000000C /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E0000000000000000B /* THIRD_PARTY_NOTICES.md */; };
 		B1CE75E0000000000000000E /* Charts-Apache-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E0000000000000000D /* Charts-Apache-2.0.txt */; };
+		B1CE75E00000000000000052 /* DatabaseRecoveryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000051 /* DatabaseRecoveryView.swift */; };
 		B1CE75E00000000000000042 /* ShowcaseData.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000041 /* ShowcaseData.swift */; };
 /* End PBXBuildFile section */
 
@@ -907,6 +908,7 @@
 		B1CE75E00000000000000009 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
 		B1CE75E0000000000000000B /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
 		B1CE75E0000000000000000D /* Charts-Apache-2.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Charts-Apache-2.0.txt"; path = "Licenses/Charts-Apache-2.0.txt"; sourceTree = "<group>"; };
+		B1CE75E00000000000000051 /* DatabaseRecoveryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseRecoveryView.swift; sourceTree = "<group>"; };
 		B1CE75E00000000000000041 /* ShowcaseData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowcaseData.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -1657,6 +1659,7 @@
 			children = (
 				C0D3A1012FE2000000000003 /* Components */,
 				8AC8063A22BABCAA00086032 /* ContentView.swift */,
+				B1CE75E00000000000000051 /* DatabaseRecoveryView.swift */,
 				8AC8064222BADBD300086032 /* Feed */,
 				8AE7306922BE690B0005CF9F /* History */,
 				8A1D989422C7C6690071225D /* Workout */,
@@ -2299,6 +2302,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B1CE75E00000000000000042 /* ShowcaseData.swift in Sources */,
+				B1CE75E00000000000000052 /* DatabaseRecoveryView.swift in Sources */,
 				C0D3A1012FE2000000000028 /* LiteweightToast.swift in Sources */,
 				A61CCA002026111200000002 /* LiteweightConfettiView.swift in Sources */,
 				D1E1C0DE0000000000000003 /* LiteweightTips.swift in Sources */,

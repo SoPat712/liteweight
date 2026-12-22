@@ -23,7 +23,15 @@ extension WorkoutDataStorage {
     private static var endChangedSubject = PassthroughSubject<(Date?, UUID), Never>()
     
     static let shared: WorkoutDataStorage = {
-        let workoutDataStorage = WorkoutDataStorage(storeDescription: .init(url: groupStoreURL))
+        var storeURL = groupStoreURL
+        #if DEBUG
+        // Looks at the screen for a database that won't open, without touching the real one.
+        if ProcessInfo.processInfo.arguments.contains("-liteweightInspectDatabaseRecovery") {
+            storeURL = FileManager.default.temporaryDirectory.appendingPathComponent("Unreadable.sqlite")
+            try? Data(repeating: 1, count: 4_096).write(to: storeURL)
+        }
+        #endif
+        let workoutDataStorage = WorkoutDataStorage(storeDescription: .init(url: storeURL))
         workoutDataStorage.persistentContainer.viewContext.publisher
             .drop { _ in LiteweightBackup.restoringBackupData } // better to ignore the spam while we are restoring
             .sink { changes in
