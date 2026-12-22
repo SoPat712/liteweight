@@ -94,6 +94,7 @@ struct WorkoutExerciseDetailView: View {
             previousSessionsSection
         }
         .listStyle(.insetGrouped)
+        .liteweightSelectsNumberOnFocus()
         .modifier(ListHeaderScrollTitleModifier(
             headerHeight: headerHeight,
             isNavigationTitleVisible: $isNavigationTitleVisible
@@ -413,9 +414,17 @@ struct WorkoutExerciseDetailView: View {
         }
     }
 
+    /// What the exercise is normally logged with, whatever this session's sets hold.
+    private var preferredTrackingType: SetTrackingType {
+        SetTrackingPreferences.override(for: workoutExercise.exerciseUuid)
+            ?? SetTrackingType.defaultType(name: exercise?.title ?? "", equipment: exercise?.equipment ?? [],
+                                           category: exercise?.muscleGroup ?? "")
+    }
+
     @ViewBuilder
     private var setRows: some View {
-        let trackingType = workoutSets.first?.trackingType ?? workoutExercise.setTrackingType
+        let trackingType = workoutSets.first.map { SetTrackingType.editing(preferredTrackingType, from: $0.trackingData) }
+            ?? workoutExercise.setTrackingType
 
         if isCurrentWorkout {
             Button {
@@ -445,7 +454,8 @@ struct WorkoutExerciseDetailView: View {
             HistoryWorkoutSetRow(
                 set: set,
                 index: index,
-                trackingType: set.isCompleted ? set.trackingType : workoutExercise.setTrackingType,
+                recordedType: set.isCompleted ? SetTrackingType.editing(preferredTrackingType, from: set.trackingData)
+                    : workoutExercise.setTrackingType,
                 onOpenPlateCalculator: { plateCalculatorSet = set },
                 // A finished workout holds only completed sets, so there is nothing to uncheck.
                 onToggleCompleted: isCurrentWorkout ? { toggleCompleted(set) } : nil,
@@ -649,11 +659,11 @@ struct WorkoutExerciseDetailView: View {
     private func formatDistance(_ meters: Double) -> String {
         switch settingsStore.weightUnit {
         case .metric:
-            if meters >= 1_000 { return String(format: "%.2f km", meters / 1_000) }
+            if meters >= 1_000 { return LiteweightFormat.decimal(meters / 1_000, places: 2) + " km" }
             return String(format: "%.0f m", meters)
         case .imperial:
             let miles = Measurement(value: meters, unit: UnitLength.meters).converted(to: .miles).value
-            if miles >= 0.1 { return String(format: "%.2f mi", miles) }
+            if miles >= 0.1 { return LiteweightFormat.decimal(miles, places: 2) + " mi" }
             let feet = Measurement(value: meters, unit: UnitLength.meters).converted(to: .feet).value
             return String(format: "%.0f ft", feet)
         }
@@ -679,8 +689,9 @@ struct WorkoutExerciseDetailView: View {
                       let priorSet = priorSession.workoutSets?.firstObject as? WorkoutSet {
                 copyTrackingValues(from: priorSet, to: set)
             } else {
-                set.repetitionsValue = 5
-                if exercise?.type == .barbell {
+                let type = workoutExercise.setTrackingType
+                if type.usesReps { set.repetitionsValue = 5 }
+                if type.usesWeight, exercise?.type == .barbell {
                     set.weightValue = WeightUnit.convert(
                         weight: settingsStore.weightUnit.barbellWeight,
                         from: settingsStore.weightUnit,
@@ -900,7 +911,7 @@ private struct HistoryWorkoutSetRow: View {
     @ObservedObject var set: WorkoutSet
 
     let index: Int
-    let trackingType: SetTrackingType
+    let recordedType: SetTrackingType
     let onOpenPlateCalculator: () -> Void
     let onToggleCompleted: (() -> Void)?
     let onDelete: () -> Bool
@@ -912,6 +923,9 @@ private struct HistoryWorkoutSetRow: View {
     @State private var inlineTimerStart: Date?
     @State private var weightText = ""
     @State private var repetitionsText = ""
+    @State private var distanceText = ""
+    /// The type the row opened with. Clearing the weight to type a new one mustn't remove the field.
+    @State private var openedType: SetTrackingType?
     @State private var measuredRowWidth: CGFloat = 0
     @State private var swipeOffset: CGFloat = 0
     @State private var swipeStartOffset: CGFloat = 0
@@ -950,6 +964,12 @@ private struct HistoryWorkoutSetRow: View {
     private enum EntryField: Hashable {
         case weight
         case repetitions
+        case distance
+    }
+
+    private var trackingType: SetTrackingType {
+        guard recordedType == .bodyweightReps, let openedType, openedType.usesWeight, openedType.usesReps else { return recordedType }
+        return openedType
     }
 
     private var valueColor: Color {
@@ -1109,6 +1129,27 @@ private struct HistoryWorkoutSetRow: View {
         )
     }
 
+    private var formattedDistance: String {
+        guard let meters = set.distanceValue else { return "" }
+        return weightFormatter.string(from: NSNumber(value: WorkoutSet.distanceDisplayValue(meters, weightUnit: settingsStore.weightUnit))) ?? ""
+    }
+
+    private var distanceTextBinding: Binding<String> {
+        Binding(
+            get: { distanceText },
+            set: { proposedValue in
+                let sanitizedValue = sanitizedDecimalInput(proposedValue)
+                guard proposedValue.isEmpty || !sanitizedValue.isEmpty else { return }
+                guard sanitizedValue != distanceText else { return }
+                distanceText = sanitizedValue
+                set.distanceValue = weightFormatter.number(from: sanitizedValue).map {
+                    WorkoutSet.distanceMeters($0.doubleValue, weightUnit: settingsStore.weightUnit)
+                }
+                _ = onChanged()
+            }
+        )
+    }
+
     private var repetitionsTextBinding: Binding<String> {
         Binding(
             get: { repetitionsText },
@@ -1146,6 +1187,7 @@ private struct HistoryWorkoutSetRow: View {
         .sensoryFeedback(.selection, trigger: selectionFeedback) { _, _ in settingsStore.workoutHaptics }
         .sensoryFeedback(.success, trigger: completionFeedback) { _, _ in settingsStore.workoutHaptics }
         .onAppear {
+            if openedType == nil { openedType = recordedType }
             synchronizeEntryText()
             checkReveal = set.isCompleted ? 1 : 0
         }
@@ -1167,10 +1209,15 @@ private struct HistoryWorkoutSetRow: View {
         .onChange(of: set.repetitionsValue) { _, _ in
             if focusedField != .repetitions { repetitionsText = formattedRepetitions }
         }
+        .onChange(of: set.distanceValue) { _, _ in
+            if focusedField != .distance { distanceText = formattedDistance }
+        }
         .onChange(of: settingsStore.weightUnit) { _, _ in
             if focusedField != .weight { weightText = formattedWeight }
+            if focusedField != .distance { distanceText = formattedDistance }
         }
         .onChange(of: focusedField) { _, newValue in
+            if newValue != .distance { distanceText = formattedDistance }
             weightText = formattedWeight
             if newValue != .repetitions { repetitionsText = formattedRepetitions }
         }
@@ -1293,10 +1340,11 @@ private struct HistoryWorkoutSetRow: View {
             }
         case .duration: setField { durationControl }
         case .distance:
-            setField {
-                Text(set.distanceValue.map { WorkoutSet.distanceDisplayValue($0, weightUnit: settingsStore.weightUnit).formatted(.number.precision(.fractionLength(2))) } ?? "—")
+            setField(isFocused: focusedField == .distance) {
+                TextField("—", text: distanceTextBinding)
+                    .keyboardType(.decimalPad).focused($focusedField, equals: .distance)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .accessibilityLabel("Distance in \(WorkoutSet.distanceUnit(settingsStore.weightUnit))")
-                    .accessibilityValue(set.distanceValue.map { WorkoutSet.distanceTitle($0, weightUnit: settingsStore.weightUnit) } ?? "Not entered")
             }
         }
     }
@@ -1514,6 +1562,7 @@ private struct HistoryWorkoutSetRow: View {
     private func synchronizeEntryText() {
         weightText = formattedWeight
         repetitionsText = formattedRepetitions
+        distanceText = formattedDistance
     }
 
     private func sanitizedDecimalInput(_ proposedValue: String) -> String {

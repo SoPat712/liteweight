@@ -170,7 +170,7 @@ struct WorkoutRoutineView: View {
         hasDraftChanges = true
         managedObjectContext.processPendingChanges()
         if autosavesChanges {
-            managedObjectContext.saveOrCrash()
+            managedObjectContext.saveOrKeepChanges()
             trackingDraft.commit()
         }
     }
@@ -403,7 +403,7 @@ struct WorkoutRoutineView: View {
         if let onCommit {
             onCommit()
         } else {
-            managedObjectContext.saveOrCrash()
+            managedObjectContext.saveOrKeepChanges()
             trackingDraft.retainMetadata(for: workoutRoutine)
             trackingDraft.commit()
             dismiss()

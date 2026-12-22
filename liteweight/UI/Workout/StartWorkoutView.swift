@@ -1792,7 +1792,7 @@ private struct WorkoutPlanDetailView: View {
         case .repetitions:
             return String(format: "%.0f", value)
         case .duration:
-            if value >= 60 { return String(format: "%.1fh", value / 60) }
+            if value >= 60 { return LiteweightFormat.decimal(value / 60) + "h" }
             return String(format: "%.0fm", value)
         }
     }

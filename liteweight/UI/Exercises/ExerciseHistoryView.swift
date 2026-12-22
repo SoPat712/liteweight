@@ -206,7 +206,7 @@ struct ExerciseHistorySetRow: View {
 
     private func rpeText(_ value: Double?) -> String {
         guard let value else { return "—" }
-        return value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value)
+        return value.rounded() == value ? String(Int(value)) : LiteweightFormat.decimal(value)
     }
 }
 

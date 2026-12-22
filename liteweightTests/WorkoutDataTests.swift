@@ -1201,6 +1201,36 @@ final class WatchEventPersistenceTests: XCTestCase {
         XCTAssertEqual(workout.title, "Keep this pending title")
     }
 
+    func testLateDiscardKeepsAWorkoutThatWentOnOnThePhone() throws {
+        let discarded = Date(timeIntervalSinceReferenceDate: 2_000)
+        func apply() throws {
+            let discard = WatchWorkoutEvent(workoutID: workout.uuid!, sequence: 1, kind: .workoutDiscarded, createdAt: discarded)
+            try WatchConnectionManager.persistWatchEventMutation(in: context, save: { try self.context.save() }, mutation: {
+                try WatchConnectionManager.shared.applyWatchEventModelMutation(discard, to: self.workout, in: self.context)
+            })
+        }
+        sets[0].isCompleted = true
+        sets[0].completedAt = discarded.addingTimeInterval(60)
+        try apply()
+        XCTAssertEqual(try context.count(for: Workout.fetchRequest()), 1)
+        XCTAssertTrue(workout.isCurrentWorkout)
+
+        sets[0].completedAt = discarded.addingTimeInterval(-60)
+        try apply()
+        XCTAssertEqual(try context.count(for: Workout.fetchRequest()), 0)
+    }
+
+    func testFinishWithHealthOffIgnoresTheWatchRecordingsFailure() throws {
+        workout.isCurrentWorkout = false
+        workout.end = Date(timeIntervalSinceReferenceDate: 2_000)
+        workout.healthExportState = "watch-off"
+        let failure = WatchWorkoutEvent(workoutID: workout.uuid!, sequence: 1, kind: .workoutFailed, endDate: workout.end)
+        try WatchConnectionManager.persistWatchEventMutation(in: context, save: { try self.context.save() }, mutation: {
+            try WatchConnectionManager.shared.applyWatchEventModelMutation(failure, to: self.workout, in: self.context)
+        })
+        XCTAssertEqual(workout.healthExportState, "watch-off")
+    }
+
     func testFailedWorkoutDiscardRestoresCascadingRelationships() {
         let originalID = workout.uuid
         let discard = event(kind: .workoutDiscarded)
@@ -3879,6 +3909,12 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         XCTAssertEqual(exercise.trackingType(catalogExercise: nil, defaults: defaults), .weightReps)
         set.isCompleted = true
         XCTAssertEqual(exercise.trackingType(catalogExercise: nil, defaults: defaults), .bodyweightReps)
+
+        // The rest of a workout in progress keeps its weight column after one set without a weight.
+        let workout = Workout.create(context: context)
+        workout.isCurrentWorkout = true
+        exercise.workout = workout
+        XCTAssertEqual(exercise.trackingType(catalogExercise: nil, defaults: defaults), .weightReps)
     }
 }
 
@@ -4044,6 +4080,19 @@ final class WorkoutSetPersonalRecordTests: XCTestCase {
             XCTAssertEqual(set(baseline, in: later).isPersonalRecord, false, type.rawValue)
             try assertHistoryAgrees()
         }
+    }
+
+    func testWarmUpsAreNeverRecords() throws {
+        let id = UUID()
+        set(.init(weight: 100, reps: 5), in: exercise(id, at: 0))
+        try context.save()
+        let current = exercise(id, at: 3_600, current: true)
+        let warmUp = set(.init(weight: 60, reps: 12), in: current)
+        warmUp.tagValue = .warmUp
+        XCTAssertEqual(warmUp.isPersonalRecord, false)
+        XCTAssertEqual(set(.init(weight: 105, reps: 5), in: current).isPersonalRecord, true)
+        current.workout?.isCurrentWorkout = false
+        try assertHistoryAgrees()
     }
 
     func testAssistanceReversesLoadAndAllowsZeroAssistance() throws {

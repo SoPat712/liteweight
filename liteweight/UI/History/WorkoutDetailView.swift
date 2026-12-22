@@ -227,6 +227,8 @@ struct WorkoutDetailView: View {
         } message: {
             Text(workout.healthExportEligibility != .eligible
                 ? "This removes the workout and every logged set from liteweight."
+                : workout.healthExportState == "watch"
+                ? "This removes the workout and every logged set. If the recording from your Apple Watch stays in the Health app, delete it there."
                 : "This removes the workout, every logged set, and liteweight's matching Apple Health workout.")
         }
         .sheet(isPresented: $showingRepeatBlocked) {

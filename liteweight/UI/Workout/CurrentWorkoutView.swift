@@ -3034,6 +3034,10 @@ struct CurrentWorkoutView: View {
             .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: value)
     }
 
+    private var finishOpenSetCount: Int {
+        workoutExercises.reduce(0) { $0 + workoutSets(for: $1).filter { !$0.isCompleted }.count }
+    }
+
     private var finishSessionSection: some View {
         Section {
             if finishRecap.setCount == 0 {
@@ -3047,6 +3051,14 @@ struct CurrentWorkoutView: View {
                     volumeUnit: settingsStore.weightUnit.unit.symbol
                 )
                     .padding(.vertical, 6)
+            }
+            if finishOpenSetCount > 0 {
+                Label(finishOpenSetCount == 1 ? "1 set isn’t checked off, so it won’t be saved."
+                        : "\(finishOpenSetCount) sets aren’t checked off, so they won’t be saved.",
+                      systemImage: "exclamationmark.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(LiteweightTheme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         } header: {
             Text("Session")
@@ -3217,7 +3229,8 @@ struct CurrentWorkoutView: View {
         } footer: {
             Text(workout.workoutRoutine == nil
                  ? "This session was not started from a saved workout."
-                 : "Completed weights and reps are written back to \(workout.workoutRoutine?.displayTitle ?? "the linked workout").")
+                 : (updateLinkedRoutine ? "Completed weights and reps are written back to " : "Update Linked Workout writes completed weights and reps back to ")
+                    + "\(workout.workoutRoutine?.displayTitle ?? "the linked workout").")
         }
     }
 
@@ -3398,10 +3411,24 @@ struct CurrentWorkoutView: View {
     private func applyExerciseSelection(_ selection: [Exercise]) -> Bool {
         let saved: Bool
         if let target = exercisePendingReplacement, let replacement = selection.first {
+            // Sets not logged yet start over: the old exercise's numbers don't fit the new one.
+            let openSets = workoutSets(for: target).filter { !$0.isCompleted }
             saved = persistMutation {
                 target.exerciseUuid = replacement.uuid
+                for set in openSets {
+                    set.weight = nil
+                    set.repetitions = nil
+                    set.durationValue = nil
+                    set.distanceValue = nil
+                }
             }
             if saved {
+                for set in openSets {
+                    let plannedReps = workout.workoutRoutine == nil ? nil
+                        : (set.maxTargetRepetitionsValue ?? set.minTargetRepetitionsValue).map(Int.init)
+                    SetTrackingPreferences.setLoggerFields([], for: set.uuid, targets: .init(repetitions: plannedReps))
+                }
+                refreshLoggerHistory()
                 exercisePendingReplacement = nil
                 WorkoutLiveActivityManager.shared.startOrUpdate(for: workout)
             }
@@ -4054,19 +4081,22 @@ struct CurrentWorkoutView: View {
     private func updateLinkedRoutineFromCompletedSets() -> [(UUID, Double?)] {
         guard let routine = workout.workoutRoutine else { return [] }
         var distanceChanges: [(UUID, Double?)] = []
-        let routineExercises = routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
+        var routineExercises = routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
 
         for workoutExercise in workoutExercises {
+            // An exercise can be in the plan twice, so each entry is used once, in order.
             guard let exerciseUUID = workoutExercise.exerciseUuid,
-                  let routineExercise = routineExercises.first(where: { $0.exerciseUuid == exerciseUUID }) else {
+                  let match = routineExercises.firstIndex(where: { $0.exerciseUuid == exerciseUUID }) else {
                 continue
             }
+            let routineExercise = routineExercises.remove(at: match)
 
-            let completedSets = workoutSets(for: workoutExercise).filter { $0.isCompleted }
-            guard !completedSets.isEmpty else { continue }
+            let loggedSets = workoutSets(for: workoutExercise)
+            guard loggedSets.contains(where: \.isCompleted) else { continue }
 
             var routineSets = routineExercise.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
-            for (index, completedSet) in completedSets.enumerated() {
+            // By position in the whole exercise: a skipped set keeps its own plan values.
+            for (index, completedSet) in loggedSets.enumerated() where completedSet.isCompleted {
                 let routineSet: WorkoutRoutineSet
                 if routineSets.indices.contains(index) {
                     routineSet = routineSets[index]
@@ -4221,7 +4251,7 @@ private struct LoggerExerciseSnapshot {
             let ordinal = ordinals[isWarmup, default: 0]
             ordinals[isWarmup] = ordinal + 1
             let previous = matching.indices.contains(ordinal) ? matching[ordinal] : matching.last
-            let rowType = current.isCompleted ? SetTrackingType.resolved(type, from: .init(
+            let rowType = current.isCompleted ? SetTrackingType.editing(type, from: .init(
                 weight: current.values.weight ?? 0, reps: current.values.repetitions ?? 0,
                 duration: current.values.duration, distance: current.values.distance
             )) : type
@@ -5625,6 +5655,13 @@ private struct WorkoutSessionProgressBar: View {
     }
 }
 
+/// When each running set stopwatch started. Folding an exercise or minimizing the logger removes its row, and the
+/// time has to keep running.
+@MainActor
+enum SetStopwatches {
+    static var starts: [NSManagedObjectID: Date] = [:]
+}
+
 enum InlineWorkoutSetLayout {
     // On a 393 pt phone, the 353 pt card interior leaves 63.5 pt per value
     // with RPE on: 196 pt fixed columns + five 6 pt gaps. Previous stays visible.
@@ -6141,6 +6178,10 @@ struct InlineWorkoutSetRow: View, Equatable {
             synchronizeEntryText()
             isRaisedCurrent = isCurrent && !showsCompleted
             checkReveal = showsCompleted ? 1 : 0
+            inlineTimerStart = set.isCompleted ? nil : SetStopwatches.starts[set.objectID]
+        }
+        .onChange(of: inlineTimerStart) { _, start in
+            SetStopwatches.starts[set.objectID] = start
         }
         .onChange(of: isCurrent) { _, current in
             let animation = onCompletionFlow != nil ? focusedLayoutAnimation : LiteweightMotion.preferred(

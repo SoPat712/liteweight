@@ -524,7 +524,7 @@ private enum TrainingRecordIndex {
                     for set in exercise.workoutSets?.array as? [WorkoutSet] ?? [] {
                         guard let metric = measurement(for: set, preferred: preferred) else { continue }
                         let key = uuid.uuidString + ":" + metric.key
-                        if set.isCompleted, trained.contains(key),
+                        if set.isCompleted, set.tagValue != .warmUp, trained.contains(key),
                            !(previous[key]?.dominates(metric.value) ?? false),
                            !(earlier[key]?.dominates(metric.value) ?? false) {
                             records.insert(set.objectID)

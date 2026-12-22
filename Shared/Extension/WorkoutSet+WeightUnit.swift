@@ -131,7 +131,11 @@ extension WorkoutExercise {
         // A live lifting editor starts with reps and zero load. Infer reps-only
         // from recorded results, never from those unfinished placeholder rows.
         if let measured = sets.first(where: { $0.isCompleted && SetTrackingType.infer(from: $0.trackingData) != nil }) {
-            return SetTrackingType.resolved(fallback, from: measured.trackingData)
+            let recorded = SetTrackingType.resolved(fallback, from: measured.trackingData)
+            // One set without a weight, on a sled or a machine with no number, doesn't make the rest of a
+            // workout in progress reps only.
+            let keepsWeight = recorded == .bodyweightReps && fallback.usesWeight && fallback.usesReps
+            return keepsWeight && workout?.isCurrentWorkout == true ? fallback : recorded
         }
         return fallback
     }

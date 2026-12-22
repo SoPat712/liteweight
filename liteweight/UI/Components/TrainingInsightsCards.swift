@@ -381,7 +381,7 @@ fileprivate enum HistoryTrendMetric: String, CaseIterable, Identifiable {
         case .duration:
             let minutes = max(Int((value / 60).rounded()), 0)
             if minutes < 60 { return "\(minutes)m" }
-            return minutes % 60 == 0 ? "\(minutes / 60)h" : String(format: "%.1fh", Double(minutes) / 60)
+            return minutes % 60 == 0 ? "\(minutes / 60)h" : LiteweightFormat.decimal(Double(minutes) / 60) + "h"
         case .volume:
             return "\(compact(value)) \(weightUnit.unit.symbol)"
         case .repetitions:
@@ -392,7 +392,7 @@ fileprivate enum HistoryTrendMetric: String, CaseIterable, Identifiable {
     private func compact(_ value: Double) -> String {
         // "30k", not "30.0k".
         func short(_ scaled: Double, _ suffix: String) -> String {
-            String(format: "%.1f", scaled).replacingOccurrences(of: ".0", with: "") + suffix
+            scaled.formatted(.number.precision(.fractionLength(0...1))) + suffix
         }
         if value >= 1_000_000 { return short(value / 1_000_000, "M") }
         if value >= 1_000 { return short(value / 1_000, "k") }

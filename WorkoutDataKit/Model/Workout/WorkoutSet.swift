@@ -98,6 +98,8 @@ public class WorkoutSet: NSManagedObject, Codable {
     }
 
     public var isPersonalRecord: Bool? {
+        // A light warm-up with many reps isn't a best anyone trained for.
+        if tagValue == .warmUp { return false }
         let preferred = SetTrackingPreferences.override(for: workoutExercise?.exerciseUuid) ?? .weightReps
         let data = SetTrackingType.SetData(weight: weightValue, reps: Int(repetitionsValue),
                                           duration: durationValue, distance: distanceValue)

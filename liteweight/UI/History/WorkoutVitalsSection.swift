@@ -14,6 +14,7 @@ struct WorkoutVitalsSection: View {
     private enum LoadState: Equatable {
         case loading
         case empty
+        case needsPermission
         case loaded(HealthManager.WorkoutVitals)
     }
 
@@ -32,6 +33,8 @@ struct WorkoutVitalsSection: View {
             case .loading, .empty:
                 // A real (zero-height) view, so `.task` still runs.
                 Color.clear.frame(height: 0)
+            case .needsPermission:
+                section { permissionRequest }
             case .loaded(let vitals):
                 section { content(vitals) }
             }
@@ -48,6 +51,26 @@ struct WorkoutVitalsSection: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(LiteweightTheme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .padding(.top, 12)
+    }
+
+    /// Health's own sheet lists categories without saying why, so it only opens from here.
+    private var permissionRequest: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                Task { await load(requestingPermission: true) }
+            } label: {
+                Label("Show Heart Rate", systemImage: "heart.fill")
+                    .font(.headline)
+                    .foregroundStyle(LiteweightTheme.metricHeartRate)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Text("liteweight can read your heart rate and calories during this workout from Apple Health.")
+                .font(.footnote)
+                .foregroundStyle(LiteweightTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: Content
@@ -268,11 +291,11 @@ struct WorkoutVitalsSection: View {
 
     // MARK: Loading
 
-    /// If Apple Health setup never asked for heart rate and energy, asks once here, where they're
-    /// used. A denied or failed request reads as no data, so the section stays hidden.
+    /// If Apple Health setup never asked for heart rate and energy, a button here does, once.
+    /// A denied or failed request reads as no data, so the section stays hidden.
     @MainActor
-    private func load() async {
-        state = .loading
+    private func load(requestingPermission: Bool = false) async {
+        if !requestingPermission { state = .loading }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-liteweightDemoVitals") {
             state = .loaded(Self.demoVitals(start: start, end: end))
@@ -284,6 +307,10 @@ struct WorkoutVitalsSection: View {
         }
         guard !Task.isCancelled else { return }
         if needsRequest {
+            guard requestingPermission else {
+                state = .needsPermission
+                return
+            }
             let result = await withCheckedContinuation { continuation in
                 HealthManager.shared.requestVitalsReadPermission { continuation.resume(returning: $0) }
             }

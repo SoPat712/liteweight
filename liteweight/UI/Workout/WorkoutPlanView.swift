@@ -40,13 +40,13 @@ struct WorkoutPlanView: View {
         let title = input.trimmingCharacters(in: .whitespacesAndNewlines)
         workoutPlanTitleInput = title
         workoutPlan.title = title.isEmpty ? nil : title
-        managedObjectContext.saveOrCrash()
+        managedObjectContext.saveOrKeepChanges()
     }
 
     private func createWorkoutRoutine() {
         let workoutRoutine = WorkoutRoutine.create(context: managedObjectContext)
         workoutRoutine.workoutPlan = workoutPlan
-        managedObjectContext.saveOrCrash()
+        managedObjectContext.saveOrKeepChanges()
     }
 
     private func moveRoutine(from source: Int, to destination: Int) {
@@ -58,7 +58,7 @@ struct WorkoutPlanView: View {
         let routine = reordered.remove(at: source)
         reordered.insert(routine, at: destination)
         workoutPlan.workoutRoutines = NSOrderedSet(array: reordered)
-        managedObjectContext.saveOrCrash()
+        managedObjectContext.saveOrKeepChanges()
     }
 
     /// Returns true when deleting a routine also removes the user's saved plan
@@ -77,7 +77,7 @@ struct WorkoutPlanView: View {
 
     private func delete(_ routine: WorkoutRoutine) {
         managedObjectContext.delete(routine)
-        managedObjectContext.saveOrCrash()
+        managedObjectContext.saveOrKeepChanges()
     }
 
     var body: some View {

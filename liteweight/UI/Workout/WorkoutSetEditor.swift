@@ -267,7 +267,7 @@ struct WorkoutSetEditor : View {
             exercise.insertIntoWorkoutSets(set, at: insertionIndex)
             insertionIndex += 1
         }
-        context.saveOrCrash()
+        context.saveOrKeepChanges()
         activeSheet = nil
     }
 
@@ -1132,7 +1132,7 @@ private struct MoreView: View {
         guard let newValue = workoutSetCommentInput?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
         workoutSetCommentInput = newValue
         workoutSet.comment = newValue.isEmpty ? nil : newValue
-        workoutSet.managedObjectContext?.saveOrCrash()
+        workoutSet.managedObjectContext?.saveOrKeepChanges()
     }
 
     private func tagButton(tag: WorkoutSetTag) -> some View {
@@ -1169,7 +1169,7 @@ private struct MoreView: View {
             }
         }) {
             HStack {
-                Text(String(format: "%.1f", rpe))
+                Text(LiteweightFormat.decimal(rpe))
                     .font(.liteweightMetric(.body, weight: .semibold))
                 Text(RPE.title(rpe) ?? "")
                     .lineLimit(nil)

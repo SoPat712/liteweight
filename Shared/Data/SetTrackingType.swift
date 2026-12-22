@@ -183,6 +183,13 @@ enum SetTrackingType: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// The fields to show while a recorded set is being edited. An empty or zero weight makes a result reps only, but
+    /// its weight field has to stay, or clearing 100 to type 105 would take the field away.
+    static func editing(_ preferred: Self, from data: SetData) -> Self {
+        let type = resolved(preferred, from: data)
+        return type == .bodyweightReps && preferred.usesWeight && preferred.usesReps ? preferred : type
+    }
+
     private static func normalized(_ value: String) -> String {
         // A display suffix must not hide a final movement token such as "Hold:"
         // or "Plank:". Preserve the existing handling of source-name parentheses.
