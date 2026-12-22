@@ -642,6 +642,7 @@ extension WatchConnectionManager {
               phoneFinalizationDate(id, defaults: defaults) == nil else { return }
         var values: [String: [String: String]] = [:]
         for exercise in workout.workoutExercises?.array as? [WorkoutExercise] ?? [] {
+            if let exerciseID = exercise.uuid { values[exerciseID.uuidString] = finalizationValues(for: exercise) }
             for set in exercise.workoutSets?.array as? [WorkoutSet] ?? [] where set.isCompleted {
                 if let setID = set.uuid { values[setID.uuidString] = finalizationValues(for: set) }
             }
@@ -699,6 +700,27 @@ extension WatchConnectionManager {
                 "duration": token(set.durationValue), "distance": token(set.distanceValue),
                 "comment": token(set.comment), "minTargetReps": token(set.minTargetRepetitionsValue),
                 "maxTargetReps": token(set.maxTargetRepetitionsValue)]
+    }
+
+    private static func finalizationValues(for exercise: WorkoutExercise) -> [String: String] {
+        ["exerciseUuid": exercise.exerciseUuid?.uuidString ?? ""]
+    }
+
+    private static func finalizationBaselines(_ workoutID: UUID, defaults: UserDefaults) -> [String: [String: String]]? {
+        terminalDefaultsLock.lock()
+        defer { terminalDefaultsLock.unlock() }
+        return (defaults.dictionary(forKey: finalizationValuesDefaultsKey)
+            as? [String: [String: [String: String]]])?[workoutID.uuidString]
+    }
+
+    private static func setFinalizationBaseline(_ values: [String: String], for id: UUID, workoutID: UUID,
+                                                defaults: UserDefaults) {
+        terminalDefaultsLock.lock()
+        defer { terminalDefaultsLock.unlock() }
+        var baselines = defaults.dictionary(forKey: finalizationValuesDefaultsKey)
+            as? [String: [String: [String: String]]] ?? [:]
+        baselines[workoutID.uuidString, default: [:]][id.uuidString] = values
+        defaults.set(baselines, forKey: finalizationValuesDefaultsKey)
     }
 
     static func phoneFinalizationDate(_ id: UUID, defaults: UserDefaults = .appGroup) -> Date? {
@@ -1301,6 +1323,10 @@ extension WatchConnectionManager {
                 // Offline value corrections may precede the phone's finish.
                 // Apply only masked values to retained completed sets; never
                 // recreate removed rows or reopen a completed workout.
+                let isLate = isLateWatchEvent(event, for: workout, defaults: finalizationDefaults)
+                if isLate, let removed = event.removedSetIDs {
+                    removeRestoredSets(removed, from: workout, in: context, defaults: finalizationDefaults)
+                }
                 if let changes = event.fieldChanges {
                     let valueFields: Set<String> = ["weight", "reps", "rpe", "tag", "duration", "distance",
                                                     "comment", "minTargetReps", "maxTargetReps"]
@@ -1318,11 +1344,18 @@ extension WatchConnectionManager {
                     }
                     let values = delayedWatchValueEffects(workoutID: event.workoutID, updates: updates,
                         defaults: finalizationDefaults)
-                    guard isLateWatchEvent(event, for: workout, defaults: finalizationDefaults),
-                          let added = changes.addedSetIDs, !added.isEmpty else { return values }
+                    guard isLate else { return values }
+                    let replaced = applyLateReplacements(snapshot, changes: changes, to: workout,
+                                                         defaults: finalizationDefaults)
                     return DeferredWatchEventEffects {
                         values.perform()
-                        Self.recordDroppedSets(added, workoutID: event.workoutID, defaults: finalizationDefaults)
+                        Self.recordDroppedSets(changes.addedSetIDs ?? [], workoutID: event.workoutID,
+                                               defaults: finalizationDefaults)
+                        for exercise in replaced {
+                            guard let id = exercise.uuid else { continue }
+                            Self.setFinalizationBaseline(Self.finalizationValues(for: exercise), for: id,
+                                                         workoutID: event.workoutID, defaults: finalizationDefaults)
+                        }
                     }
                 }
                 return .none
@@ -1381,25 +1414,14 @@ extension WatchConnectionManager {
                                    defaults: UserDefaults) -> DeferredWatchEventEffects? {
         guard isLateWatchEvent(event, for: workout, defaults: defaults) else { return nil }
         let workoutID = event.workoutID
-        // Taken back or deleted again, all before the phone finished.
-        func removeRestored(_ sets: [WorkoutSet]) -> DeferredWatchEventEffects? {
-            let dropped = Self.droppedSetIDs(workoutID, defaults: defaults)
-            let restored = sets.filter { $0.uuid.map(dropped.contains) == true }
-            guard !restored.isEmpty else { return nil }
-            let exercises = Set(restored.compactMap(\.workoutExercise))
-            restored.forEach(context.delete)
-            context.processPendingChanges()
-            exercises.filter { ($0.workoutSets?.count ?? 0) == 0 }.forEach(context.delete)
-            return DeferredWatchEventEffects.none
-        }
-        if event.kind == .exerciseDeleted {
-            let sets = workoutExercise(with: event.exerciseID, in: workout)?.workoutSets?.array as? [WorkoutSet]
-            return removeRestored(sets ?? [])
+        if event.kind == .workoutDiscarded {
+            // The phone kept and finished the workout. Its own sets stay, the ones only the Watch had go again.
+            removeRestoredSets(Array(Self.droppedSetIDs(workoutID, defaults: defaults)), from: workout, in: context,
+                               defaults: defaults)
+            return nil
         }
         guard let setID = event.setID else { return nil }
         switch event.kind {
-        case .setDeleted:
-            return removeRestored([workoutSet(with: setID, in: workout)].compactMap { $0 })
         case .setAdded, .exerciseAdded:
             return DeferredWatchEventEffects {
                 Self.recordDroppedSets([setID], workoutID: workoutID, defaults: defaults)
@@ -1408,13 +1430,33 @@ extension WatchConnectionManager {
             guard let completed = event.completed,
                   Self.droppedSetIDs(workoutID, defaults: defaults).contains(setID) else { return nil }
             let current = workoutSet(with: setID, in: workout)
-            guard completed else { return removeRestored([current].compactMap { $0 }) ?? DeferredWatchEventEffects.none }
+            guard completed else {
+                removeRestoredSets([setID], from: workout, in: context, defaults: defaults)
+                return DeferredWatchEventEffects.none
+            }
             guard current == nil, let snapshot = event.snapshot,
                   let watchExercise = snapshot.exercises.first(where: { $0.sets.contains { $0.id == setID } }),
                   let watchSet = watchExercise.sets.first(where: { $0.id == setID }) else { return nil }
-            let exercise = workoutExercise(with: watchExercise.id, in: workout)
-                ?? restoreExercise(watchExercise, order: snapshot.exercises, to: workout, in: context)
-            var sets = (exercise.workoutSets?.array as? [WorkoutSet] ?? []).filter { !$0.isDeleted }
+            let row = workoutExercise(with: watchExercise.id, in: workout)
+            // The row can hold another exercise by now, when the phone changed it after finishing.
+            // Then, or when finishing removed the row, one the Watch doesn't know can take the set.
+            let watchRows = Set(snapshot.exercises.map(\.id))
+            let exercise = row?.exerciseUuid == watchExercise.exerciseUuid ? row
+                : orderedExercises(in: workout).first {
+                    !$0.isDeleted && $0.exerciseUuid == watchExercise.exerciseUuid && $0.uuid.map(watchRows.contains) != true
+                }
+            if let exercise, let known = setAddedByHand(like: watchSet, unit: snapshot.weightUnit, in: exercise,
+                                                        watchExercise: watchExercise, workoutID: workoutID,
+                                                        defaults: defaults), let id = known.uuid {
+                // It stands for one late set only: with its values noted, the next one doesn't match it again.
+                return DeferredWatchEventEffects {
+                    Self.setFinalizationBaseline(Self.finalizationValues(for: known), for: id, workoutID: workoutID,
+                                                 defaults: defaults)
+                }
+            }
+            let target = exercise ?? restoreExercise(watchExercise, id: row == nil ? watchExercise.id : UUID(),
+                                                     order: snapshot.exercises, to: workout, in: context)
+            var sets = (target.workoutSets?.array as? [WorkoutSet] ?? []).filter { !$0.isDeleted }
             let set = WorkoutSet.create(context: context)
             set.uuid = setID
             apply(watchSet, unit: snapshot.weightUnit, updatedAt: event.createdAt, to: set)
@@ -1422,26 +1464,71 @@ extension WatchConnectionManager {
             set.completedAt = event.createdAt
             sets.insert(set, at: Self.insertionIndex(
                 of: setID, order: watchExercise.sets.sorted { $0.order < $1.order }.map(\.id), among: sets.map(\.uuid)))
-            exercise.workoutSets = NSOrderedSet(array: sets)
+            target.workoutSets = NSOrderedSet(array: sets)
             // Later corrections from the same queue compare with these values.
             return DeferredWatchEventEffects {
-                Self.terminalDefaultsLock.lock()
-                defer { Self.terminalDefaultsLock.unlock() }
-                var baselines = defaults.dictionary(forKey: Self.finalizationValuesDefaultsKey)
-                    as? [String: [String: [String: String]]] ?? [:]
-                baselines[workoutID.uuidString, default: [:]][setID.uuidString] = Self.finalizationValues(for: set)
-                defaults.set(baselines, forKey: Self.finalizationValuesDefaultsKey)
+                Self.setFinalizationBaseline(Self.finalizationValues(for: set), for: setID, workoutID: workoutID,
+                                             defaults: defaults)
+                if exercise == nil, let id = target.uuid {
+                    Self.setFinalizationBaseline(Self.finalizationValues(for: target), for: id, workoutID: workoutID,
+                                                 defaults: defaults)
+                }
             }
         default:
             return nil
         }
     }
 
-    private func restoreExercise(_ watchExercise: WatchWorkoutExercise, order: [WatchWorkoutExercise],
+    /// Taken back or deleted again on the Watch, all before the phone finished. Sets the phone kept itself stay.
+    private func removeRestoredSets(_ ids: [UUID], from workout: Workout, in context: NSManagedObjectContext,
+                                    defaults: UserDefaults) {
+        guard let workoutID = workout.uuid else { return }
+        let restored = Self.droppedSetIDs(workoutID, defaults: defaults).intersection(ids)
+            .compactMap { workoutSet(with: $0, in: workout) }
+        guard !restored.isEmpty else { return }
+        let exercises = Set(restored.compactMap(\.workoutExercise))
+        restored.forEach(context.delete)
+        context.processPendingChanges()
+        exercises.filter { ($0.workoutSets?.count ?? 0) == 0 }.forEach(context.delete)
+        context.processPendingChanges()
+    }
+
+    /// An exercise swapped on the Watch before the phone finished keeps its row, so the row's sets move with it.
+    /// Not when the phone changed the exercise after finishing.
+    private func applyLateReplacements(_ snapshot: WatchWorkoutSnapshot, changes: WatchWorkoutFieldChanges,
+                                       to workout: Workout, defaults: UserDefaults) -> [WorkoutExercise] {
+        guard let workoutID = workout.uuid,
+              let baselines = Self.finalizationBaselines(workoutID, defaults: defaults) else { return [] }
+        return snapshot.exercises.compactMap { source in
+            guard changes.exercises[source.id.uuidString]?.contains("exerciseUuid") == true,
+                  let catalogID = source.exerciseUuid,
+                  let exercise = workoutExercise(with: source.id, in: workout),
+                  baselines[source.id.uuidString] == Self.finalizationValues(for: exercise) else { return nil }
+            exercise.exerciseUuid = catalogID
+            return exercise
+        }
+    }
+
+    /// Someone who missed the set in History and added it there shouldn't get it twice. Such a set is one that
+    /// neither the Watch nor the finished workout knew, with the same weight and repetitions.
+    private func setAddedByHand(like watchSet: WatchWorkoutSet, unit: WatchWorkoutWeightUnit?, in exercise: WorkoutExercise,
+                                watchExercise: WatchWorkoutExercise, workoutID: UUID, defaults: UserDefaults) -> WorkoutSet? {
+        guard let baselines = Self.finalizationBaselines(workoutID, defaults: defaults) else { return nil }
+        let onWatch = Set(watchExercise.sets.map(\.id))
+        let weight = watchSet.weight ?? 0
+        let kilograms = unit == .pound ? WeightUnit.convert(weight: weight, from: .imperial, to: .metric) : weight
+        return (exercise.workoutSets?.array as? [WorkoutSet] ?? []).first { set in
+            guard !set.isDeleted, set.isCompleted, let id = set.uuid, !onWatch.contains(id),
+                  baselines[id.uuidString] == nil else { return false }
+            return abs(set.weightValue - kilograms) < 0.05 && Int(set.repetitionsValue) == (watchSet.reps ?? 0)
+        }
+    }
+
+    private func restoreExercise(_ watchExercise: WatchWorkoutExercise, id: UUID, order: [WatchWorkoutExercise],
                                  to workout: Workout, in context: NSManagedObjectContext) -> WorkoutExercise {
         var exercises = orderedExercises(in: workout).filter { !$0.isDeleted }
         let exercise = WorkoutExercise.create(context: context)
-        exercise.uuid = watchExercise.id
+        exercise.uuid = id
         exercise.exerciseUuid = watchExercise.exerciseUuid
         exercise.restTimerDurationValue = watchExercise.restTimerDuration
         exercise.supersetUuid = watchExercise.supersetID
