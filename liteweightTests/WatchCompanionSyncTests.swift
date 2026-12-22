@@ -484,6 +484,17 @@ final class WatchCompanionSyncTests: XCTestCase {
         try log(row.sets[0].id, in: row.id, completed: false, at: inTime)
         XCTAssertEqual(rows(), [[bench.sets[1].id, bench.sets[2].id], [curlSet]])
 
+        // Logged again and then deleted on the Watch, with the exercise it was in.
+        try log(row.sets[0].id, in: row.id, at: inTime)
+        XCTAssertEqual(rows().count, 3)
+        sequence += 1
+        try manager.applyWatchEventModelMutation(
+            WatchWorkoutEvent(workoutID: workoutID, sequence: sequence, kind: .exerciseDeleted, exerciseID: row.id,
+                              snapshot: onWatch, createdAt: inTime),
+            to: workout, in: context, finalizationDefaults: defaults).perform()
+        try context.save()
+        XCTAssertEqual(rows(), [[bench.sets[1].id, bench.sets[2].id], [curlSet]])
+
         // Logged after the workout was finished, and a set the phone had deleted: neither comes back.
         try log(bench.sets[0].id, in: bench.id, at: end.addingTimeInterval(5))
         onWatch.exercises[0].sets.append(WatchWorkoutSet(id: deletedOnPhone, order: 4, weight: 60, reps: 8))

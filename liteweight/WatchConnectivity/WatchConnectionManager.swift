@@ -1379,9 +1379,27 @@ extension WatchConnectionManager {
     /// Nil leaves the event to its usual handling.
     private func applyLateWatchLog(_ event: WatchWorkoutEvent, to workout: Workout, in context: NSManagedObjectContext,
                                    defaults: UserDefaults) -> DeferredWatchEventEffects? {
-        guard let setID = event.setID, isLateWatchEvent(event, for: workout, defaults: defaults) else { return nil }
+        guard isLateWatchEvent(event, for: workout, defaults: defaults) else { return nil }
         let workoutID = event.workoutID
+        // Taken back or deleted again, all before the phone finished.
+        func removeRestored(_ sets: [WorkoutSet]) -> DeferredWatchEventEffects? {
+            let dropped = Self.droppedSetIDs(workoutID, defaults: defaults)
+            let restored = sets.filter { $0.uuid.map(dropped.contains) == true }
+            guard !restored.isEmpty else { return nil }
+            let exercises = Set(restored.compactMap(\.workoutExercise))
+            restored.forEach(context.delete)
+            context.processPendingChanges()
+            exercises.filter { ($0.workoutSets?.count ?? 0) == 0 }.forEach(context.delete)
+            return DeferredWatchEventEffects.none
+        }
+        if event.kind == .exerciseDeleted {
+            let sets = workoutExercise(with: event.exerciseID, in: workout)?.workoutSets?.array as? [WorkoutSet]
+            return removeRestored(sets ?? [])
+        }
+        guard let setID = event.setID else { return nil }
         switch event.kind {
+        case .setDeleted:
+            return removeRestored([workoutSet(with: setID, in: workout)].compactMap { $0 })
         case .setAdded, .exerciseAdded:
             return DeferredWatchEventEffects {
                 Self.recordDroppedSets([setID], workoutID: workoutID, defaults: defaults)
@@ -1390,16 +1408,7 @@ extension WatchConnectionManager {
             guard let completed = event.completed,
                   Self.droppedSetIDs(workoutID, defaults: defaults).contains(setID) else { return nil }
             let current = workoutSet(with: setID, in: workout)
-            guard completed else {
-                // Logged by mistake and taken back, all before the phone finished.
-                if let current {
-                    let exercise = current.workoutExercise
-                    context.delete(current)
-                    context.processPendingChanges()
-                    if let exercise, (exercise.workoutSets?.count ?? 0) == 0 { context.delete(exercise) }
-                }
-                return DeferredWatchEventEffects.none
-            }
+            guard completed else { return removeRestored([current].compactMap { $0 }) ?? DeferredWatchEventEffects.none }
             guard current == nil, let snapshot = event.snapshot,
                   let watchExercise = snapshot.exercises.first(where: { $0.sets.contains { $0.id == setID } }),
                   let watchSet = watchExercise.sets.first(where: { $0.id == setID }) else { return nil }
