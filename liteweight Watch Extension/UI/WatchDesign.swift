@@ -954,12 +954,31 @@ enum WatchNumber {
     }
 }
 
+/// The same plain names as on the phone (`Exercise.commonMuscleName`, in a framework the Watch app doesn't include).
+/// The catalog mixes gym words with anatomy: "quads", "ischiocrural muscles".
+enum WatchMuscleName {
+    private static let common = [
+        "abs": "Abdominals", "delts": "Shoulders", "deltoid": "Shoulders", "deltoids": "Shoulders",
+        "pectorals": "Chest", "pectoralis major": "Chest", "lats": "Latissimus", "latissimus dorsi": "Latissimus",
+        "biceps brachii": "Biceps", "triceps brachii": "Triceps", "quads": "Quadriceps",
+        "ischiocrural muscles": "Hamstrings", "gastrocnemius": "Calves", "soleus": "Calves",
+        "glutaeus maximus": "Glutes", "spine": "Lower Back", "erector spinae": "Lower Back",
+        "traps": "Trapezius", "levator scapulae": "Trapezius", "serratus anterior": "Serratus",
+        "cardiovascular system": "Cardio",
+    ]
+
+    static func title(_ muscle: String?) -> String? {
+        guard let name = muscle?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return common[name.lowercased()] ?? name.localizedCapitalized
+    }
+}
+
 enum WatchWorkoutSummary {
     static func muscles(_ exercises: [WatchWorkoutExercise]) -> String {
         var counts: [String: Int] = [:]
         for exercise in exercises {
-            guard let muscle = exercise.muscleGroup?.trimmingCharacters(in: .whitespacesAndNewlines), !muscle.isEmpty else { continue }
-            counts[muscle.localizedCapitalized, default: 0] += max(1, exercise.sets.count)
+            guard let muscle = WatchMuscleName.title(exercise.muscleGroup) else { continue }
+            counts[muscle, default: 0] += max(1, exercise.sets.count)
         }
         return counts.keys.sorted {
             counts[$0] == counts[$1] ? $0.localizedCaseInsensitiveCompare($1) == .orderedAscending : counts[$0, default: 0] > counts[$1, default: 0]
@@ -971,7 +990,7 @@ enum WatchWorkoutSummary {
         return parts.count == 2 ? parts[1].trimmingCharacters(in: .whitespacesAndNewlines) : nil
     }
     static func meta(name: String, muscle: String?) -> String {
-        [equipment(name), muscle?.localizedCapitalized].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        [equipment(name), WatchMuscleName.title(muscle)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
     static func shortName(_ name: String) -> String { String(name.split(separator: ":", maxSplits: 1).first ?? Substring(name)) }
 

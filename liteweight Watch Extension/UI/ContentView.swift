@@ -974,6 +974,7 @@ struct WatchCatalogPicker: View {
         return text.isEmpty ? values : values.filter { pick in
             pick.name.localizedCaseInsensitiveContains(text)
                 || (pick.muscle?.localizedCaseInsensitiveContains(text) ?? false)
+                || (WatchMuscleName.title(pick.muscle)?.localizedCaseInsensitiveContains(text) ?? false)
                 || (pick.aliases?.contains { $0.localizedCaseInsensitiveContains(text) } ?? false)
         }
     }
