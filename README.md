@@ -1,108 +1,82 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="112" alt="">
+
 # liteweight
 
-Private strength training for iPhone and Apple Watch, built with SwiftUI, Core Data,
-HealthKit, WatchConnectivity, ActivityKit, and WidgetKit.
+**A private strength-training log for iPhone and Apple Watch.**
 
-liteweight is an independent continuation of **[Iron](https://github.com/karimknaebel/Iron)**,
-created by **Karim Abou Zeid**. Iron provided the foundation; this fork adds a new visual
-system, inline workout logging, expanded import tools, and deeper training insights.
-Original copyright notices and the [GPL v3 license](LICENSE) are retained.
+[Features](#features) · [Building](#building) · [Support](SUPPORT.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
 
-## Workout logging
+[![CI](https://github.com/SoPat712/liteweight/actions/workflows/ci.yml/badge.svg)](https://github.com/SoPat712/liteweight/actions/workflows/ci.yml)
+![iOS 17+](https://img.shields.io/badge/iOS-17%2B-000000?logo=apple)
+![watchOS 10+](https://img.shields.io/badge/watchOS-10%2B-000000?logo=apple)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
 
-- One focused editor guides the next set across the entire workout: large weight/reps fields,
-  steppers, previous results, plate calculations, and RPE.
-- Completed rows fill with color. Warm-up, drop, and failure sets have distinct treatments;
-  value fields remain visible over every row color.
-- Supersets alternate by round, with optional decelerating scrolling. A visual Superset sheet
-  previews the order before saving.
-- Hold an exercise header, or choose Reorder, for Arrange Exercises. Native drag handles stage
-  the order until Done; Cancel keeps the original arrangement.
-- Rest timers beside their sets, with pause, skip, −15/+15 controls, an inline duration ruler,
-  and per-exercise defaults.
-- A segmented session bar and a manually chosen expanded or floating glass summary.
-- A completion recap with metrics, records, effort, set/rest history, and a saved-workout option.
+</div>
 
-## Plan and review
+<p align="center">
+  <img src="docs/images/home.png" width="23%" alt="Home: a body map showing which muscles are rested, above this week's training">
+  <img src="docs/images/logger.png" width="23%" alt="Logging a workout: finished exercises folded up, and the next set with big weight and reps fields">
+  <img src="docs/images/history.png" width="23%" alt="History: workouts grouped by week">
+  <img src="docs/images/exercise.png" width="23%" alt="An exercise's progress chart and records">
+</p>
 
-- Saved workouts, one-tap Repeat from Recent Workouts, and saving a recent session as a workout.
-- Recency-first exercise discovery, equipment/muscle filters, custom exercises, instructions,
-  diagrams, and cached demonstration thumbnails where available.
-- Exercise charts for estimated 1RM, weight, and volume; session history; muscle targeting
-  with hold-and-drag inspection.
-- Home's weekly training overview, day bars, streaks, recent progress, and calendar daily recaps.
-- History grouped by week, with totals, record/RPE badges, and session strips.
-- Private body measurements and training summaries.
+liteweight keeps your workouts on your own devices. There's no account, no feed, no ads and no tracking. It works
+offline, on the iPhone and on the Watch.
 
-## Apple Watch and live surfaces
+> **Status:** in active development, and not on the App Store yet. You can build it from source today.
 
-**Watch status:** the current implementation is a saved work in progress and needs another
-design and on-device validation pass. Watch development is paused; the features
-below describe the code currently preserved, not a finished or accepted Watch experience.
+## Features
 
-- An exercise-first Watch workout flow: open the workout's exercise list, an exercise's sets,
-  then an individual set to edit it. Heart rate and active calories stay pinned above scrolling
-  content, including Always On. Crown weight editors and steppers use 0.5-unit increments.
-  Start an empty workout, log any set, add/remove/reorder/replace exercises, link supersets,
-  and edit RPE, notes and effort directly on the Watch.
-- Create, edit, delete and start saved workouts; browse synced history and repeat a session.
-  The bundled exercise text catalog and cached workouts work without a connected phone.
-- An active workout automatically starts or recovers its Watch HealthKit recording for heart
-  rate and estimated active energy. Durable edits queue
-  separately and sync in order when iPhone reconnects; competing current workouts are preserved.
-- Live Watch heart rate and estimated active calories appear in the phone workout header.
-  Readings come from the Watch's HealthKit workout; missing or stale data is shown clearly.
-- Live Activities identify the exercise with cached artwork and a blue set-progress tile.
-  Compact views keep workout progress in focus; expanded views expose rest controls and
-  supported quick actions. Apple Watch Smart Stack activities use a black surface, exercise
-  name/next-set position, and a secondary rest countdown.
-- A Last Workout widget for recent training.
-- Adaptive colors, SF Pro typography, metric roles, haptics, original workout sounds,
-  Dynamic Type, VoiceOver actions, and Reduce Motion support.
+**Logging**
+- Sets are logged right in the list, with big weight and reps fields and values filled in from last time
+- A rest timer you set by dragging a ruler, on the Lock Screen and in the Dynamic Island too
+- A plate calculator that shows the closest weight your plates can make, and a warm-up calculator
+- Warm-up, drop and failure sets, RPE, supersets, notes, and sets by time or distance
+- Finished exercises fold up to one line, so the next set stays in view
 
-## Import, export, and Health
+**Reviewing**
+- Home shows a body map of which muscles are rested and which are still recovering
+- History by week, with records and what each workout trained
+- Charts for estimated one-rep max, weight and volume, and body measurements with progress photos
 
-- Background Hevy workout/measurement CSV import with progress feedback. Name aliases reconnect
-  imported history to catalogue exercises without rewriting historical names or relationships.
-- Re-import deduplication, imported-workout counts/date ranges, removal, and replacement from a
-  fresh export. Replacement rolls back on failure; workouts logged in liteweight are kept.
-- Hevy-compatible CSV export, complete backups, restoration of backups from the original project, and the
-  available local/iCloud backup tools.
-- Only eligible workouts completed in liteweight are exported to Apple Health. **Imported workouts
-  are never exported.** Durable export state/retries avoid accidental duplicates; Watch-owned
-  Health workouts retain their own recording path.
-- No public profile or social feed. Hevy compatibility does not imply affiliation.
+**Apple Watch**
+- Log a whole workout without your iPhone: it syncs when the phone is back
+- Live heart rate and calories, and the scroll wheel for weights and reps
+
+**Your data**
+- Import your history from Hevy, and export everything as CSV
+- Full backups to a file, or to your own iCloud Drive
+- Finished workouts are saved to Apple Health if you allow it. Imported ones never are
+
+There are also widgets, Siri, starter plans for three to six days a week, and more than 5,000 exercises with instructions.
+Every screen supports Dynamic Type, VoiceOver and Reduce Motion.
 
 ## Building
 
-The current working tree is verified with **Xcode 27 beta 6**. The iPhone app/widget targets
-require iOS 17 or later; the Watch app targets watchOS 10 or later. Some features require newer
-systems.
-
-1. Open `liteweight.xcodeproj` and select the `liteweight` scheme.
-2. Copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` and set
-   `DEVELOPMENT_TEAM` to your Apple development team. The file is git-ignored.
-3. For your own distribution, configure consistent bundle/companion IDs, entitlements, app
-   groups, and containers before building.
-4. Build on a simulator or connected device.
+You need Xcode 27. Open `liteweight.xcodeproj` and run the `liteweight` scheme on a simulator. That needs no signing setup.
+To run it on your own iPhone, see [CONTRIBUTING.md](CONTRIBUTING.md#setting-up).
 
 ```sh
 xcodebuild -project liteweight.xcodeproj -scheme liteweight \
-  -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath /tmp/liteweight-dd build CODE_SIGNING_ALLOWED=NO
+  -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
 ```
 
-The app name is **liteweight**, with app ID `me.joshpatra.liteweight` in Debug and Release.
-The new app ID starts with a separate data container; move your data using Share Full Backup
-in the old app, then Restore Backup in liteweight.
-New backups use `.liteweightbackup`; backups from before the rename still restore.
+## Documentation
 
-## Credits
+| | |
+| --- | --- |
+| [Help and support](SUPPORT.md) | Common questions, and how to get in touch |
+| [Contributing](CONTRIBUTING.md) | Setup, tests, debug launch arguments, pull requests |
+| [Architecture](docs/ARCHITECTURE.md) | How the code fits together |
+| [Releasing](docs/RELEASING.md) | Versions, archives and the release checklist |
+| [Security](SECURITY.md) | Reporting a vulnerability |
 
-- [Iron by Karim Abou Zeid](https://github.com/karimknaebel/Iron): original app and foundation.
-- [Third-party notices](THIRD_PARTY_NOTICES.md): exercise text/media provenance, MuscleMap,
-  and their individual license requirements. Catalogue text and artwork do not all share the
-  app's license; retain the accompanying notices.
+## Credits and license
 
-Older repository screenshots and the upstream App Store listing describe the original Iron project,
-not a published liteweight release. This fork does not currently claim an App Store listing.
+liteweight continues [Iron](https://github.com/karimknaebel/Iron), created by **Karim Abou Zeid**, and builds on its
+foundation. Like Iron, it's licensed under the [GPL v3](LICENSE).
+
+Exercise text, pictures, the body map and the charts come from other projects with their own licenses, listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Hevy is a trademark of its owner, and liteweight isn't affiliated with it.
