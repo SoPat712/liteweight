@@ -14,8 +14,18 @@ import WatchKit
 /// on iPhone. Use one cue per event, never a rapid sequence of haptics.
 enum WatchFeedback {
     static var hapticsEnabled: Bool {
-        (UserDefaults.standard.object(forKey: "workoutHaptics") as? Bool ?? true) && !LiteweightSoundPlayer.isSimulatorMuted
+        (UserDefaults.standard.object(forKey: "workoutHaptics") as? Bool ?? true) && !isSimulatorMuted
     }
+
+    /// The simulator plays taps as tones out of the Mac's speakers. It stays silent unless it's launched
+    /// with `-liteweightPlaySounds`, like the iPhone app's `LiteweightSoundPlayer`.
+    private static let isSimulatorMuted: Bool = {
+        #if targetEnvironment(simulator)
+        return !ProcessInfo.processInfo.arguments.contains("-liteweightPlaySounds")
+        #else
+        return false
+        #endif
+    }()
 
     private static var pendingWorkoutSave: UUID?
 
