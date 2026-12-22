@@ -2986,6 +2986,15 @@ struct CurrentWorkoutView: View {
         Section {
             finishMetricsGrid
                 .padding(.vertical, 6)
+            // Under the totals, so it's seen before Save without scrolling.
+            if finishOpenSetCount > 0 {
+                Label(finishOpenSetCount == 1 ? "1 set isn’t checked off, so it won’t be saved."
+                        : "\(finishOpenSetCount) sets aren’t checked off, so they won’t be saved.",
+                      systemImage: "exclamationmark.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(LiteweightTheme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         } header: {
             Text("Session Summary")
         } footer: {
@@ -3063,14 +3072,6 @@ struct CurrentWorkoutView: View {
                     volumeUnit: settingsStore.weightUnit.unit.symbol
                 )
                     .padding(.vertical, 6)
-            }
-            if finishOpenSetCount > 0 {
-                Label(finishOpenSetCount == 1 ? "1 set isn’t checked off, so it won’t be saved."
-                        : "\(finishOpenSetCount) sets aren’t checked off, so they won’t be saved.",
-                      systemImage: "exclamationmark.circle")
-                    .font(.subheadline)
-                    .foregroundStyle(LiteweightTheme.warning)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         } header: {
             Text("Session")

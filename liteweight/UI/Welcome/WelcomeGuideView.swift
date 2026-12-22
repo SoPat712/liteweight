@@ -37,6 +37,20 @@ struct WelcomeGuideView: View {
                 }
         }
         .interactiveDismissDisabled()
+        #if DEBUG
+        .onAppear {
+            // Opens one page directly, for a look at it without tapping through.
+            guard let page = UserDefaults.standard.string(forKey: "liteweightWelcomePage") else { return }
+            switch page {
+            case "unit": path = [.unit]
+            case "start": path = [.start]
+            case "plans": path = [.plans]
+            case "health": path = [.health]
+            case "watch": path = [.watch]
+            default: break
+            }
+        }
+        #endif
     }
 
     @ViewBuilder
