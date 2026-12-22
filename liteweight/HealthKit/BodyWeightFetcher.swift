@@ -110,17 +110,29 @@ struct BodyMeasurementEntry: Codable, Identifiable, Equatable {
     /// A compact JPEG kept with the private entry so liteweight backups preserve the
     /// progress photo without introducing a separate sync or file lifecycle.
     var progressPhotoData: Data?
+    /// Kinds whose value came from Apple Health. Health has those already, with the date they were measured.
+    var healthKinds: [String]?
 
     init(
         id: UUID = UUID(),
         date: Date = Date(),
         values: [String: Double],
-        progressPhotoData: Data? = nil
+        progressPhotoData: Data? = nil,
+        healthKinds: [String]? = nil
     ) {
         self.id = id
         self.date = date
         self.values = values
         self.progressPhotoData = progressPhotoData
+        self.healthKinds = healthKinds
+    }
+
+    /// What liteweight adds to Apple Health for this entry.
+    var forHealth: BodyMeasurementEntry {
+        let known = Set(healthKinds ?? [])
+        var entry = self
+        entry.values = values.filter { !known.contains($0.key) }
+        return entry
     }
 
     subscript(kind: BodyMeasurementKind) -> Double? {
@@ -205,7 +217,7 @@ final class BodyMetricsStore: ObservableObject {
         updated.sort { $0.date > $1.date }
         guard persist(updated) else { return false }
         if exportToHealth {
-            HealthManager.shared.saveBodyMeasurements(entry)
+            HealthManager.shared.saveBodyMeasurements(entry.forHealth)
         }
         return true
     }

@@ -66,6 +66,11 @@ enum LiteweightFormat {
     private static var dateFormatters: [FormatterKey: DateFormatter] = [:]
     private static var intervalFormatters: [FormatterKey: DateIntervalFormatter] = [:]
 
+    /// With the region's decimal separator, which `String(format:)` doesn't know.
+    static func decimal(_ value: Double, places: Int = 1) -> String {
+        value.formatted(.number.precision(.fractionLength(places)).grouping(.never))
+    }
+
     static func duration(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0m" }
         guard seconds >= 60 else { return "<1m" }
@@ -684,24 +689,29 @@ struct LiteweightConfirmationSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 14) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .padding(.top, 8)
+                // Large text needs more than the sheet's height. The buttons below stay in reach.
+                ScrollView {
+                    VStack(spacing: 14) {
+                        Image(systemName: systemImage)
+                            .font(.system(size: 34, weight: .semibold))
+                            .foregroundStyle(tint)
+                            .padding(.top, 8)
 
-                Text(title)
-                    .font(.title3.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                        Text(title)
+                            .font(.title3.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 340)
-
-                Spacer(minLength: 0)
+                        Text(message)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 340)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
 
                 Button(confirmTitle, role: .destructive, action: onConfirm)
                     .buttonStyle(.borderedProminent)

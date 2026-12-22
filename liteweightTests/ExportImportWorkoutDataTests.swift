@@ -253,6 +253,18 @@ class ExportImportWorkoutDataTests: XCTestCase {
         XCTAssertEqual(BodyMeasurementKind.bodyWeight.validatedCanonicalValue(from: "82,5", weightUnit: .metric), 82.5)
     }
 
+    func testValuesFromHealthDontGoBackToHealth() throws {
+        let entry = BodyMeasurementEntry(
+            values: [BodyMeasurementKind.bodyWeight.rawValue: 80, BodyMeasurementKind.waist.rawValue: 0.8],
+            healthKinds: [BodyMeasurementKind.bodyWeight.rawValue]
+        )
+        XCTAssertEqual(entry.forHealth.values, [BodyMeasurementKind.waist.rawValue: 0.8])
+        XCTAssertEqual(entry.forHealth.id, entry.id)
+        let decoded = try JSONDecoder().decode(BodyMeasurementEntry.self, from: JSONEncoder().encode(entry))
+        XCTAssertEqual(decoded.healthKinds, entry.healthKinds)
+        XCTAssertEqual(BodyMeasurementEntry(values: entry.values).forHealth.values, entry.values)
+    }
+
     func testInvalidMeasurementDoesNotReplacePersistedEntry() throws {
         let suiteName = "InvalidMeasurementSave.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -1767,5 +1779,15 @@ extension ExportImportWorkoutDataTests {
         let workout = try XCTUnwrap(persistenContainer.viewContext.fetch(Workout.fetchRequest()).first)
         let workoutExercise = try XCTUnwrap(workout.workoutExercises?.firstObject as? WorkoutExercise)
         XCTAssertEqual(workoutExercise.exerciseUuid, customUUID)
+    }
+
+    func testStarterPlanIsAddedOnce() throws {
+        let context = persistenContainer.viewContext
+        let plan = try XCTUnwrap(StarterPlan.all.first)
+        try plan.install(into: context, exerciseStore: .shared)
+        let count = try context.count(for: WorkoutRoutine.fetchRequest())
+        XCTAssertEqual(count, plan.days.count)
+        try plan.install(into: context, exerciseStore: .shared)
+        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), count)
     }
 }

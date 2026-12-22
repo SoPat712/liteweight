@@ -27,7 +27,7 @@ enum LiteweightAppearance: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .system: return "Match your iPhone appearance"
+        case .system: return "Match the system setting"
         case .light: return "Always use Light appearance"
         case .dark: return "Always use Dark appearance"
         }

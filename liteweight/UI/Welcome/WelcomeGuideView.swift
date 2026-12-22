@@ -4,7 +4,7 @@
 //
 //  The first-launch welcome: what liteweight does, the weight unit, how to start,
 //  starter plans, Apple Health and Apple Watch. One page at a time; every page
-//  after the first has Back and Skip.
+//  after the first has Back, and most have Skip.
 //
 
 import SwiftUI
@@ -26,7 +26,8 @@ struct WelcomeGuideView: View {
                 .navigationDestination(for: Page.self) { page in
                     destination(page)
                         .toolbar {
-                            if page != .watch {
+                            // The Health page leads straight to the system's sheet, which has its own way to say no.
+                            if page != .watch, page != .health {
                                 ToolbarItem(placement: .topBarTrailing) {
                                     Button("Skip", action: onFinish)
                                         .accessibilityHint("Closes the welcome. You can replay it in Settings.")
@@ -181,18 +182,6 @@ private struct WelcomePrimaryButton: View {
     }
 }
 
-private struct WelcomeSecondaryButton: View {
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(title, action: action)
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: LiteweightTheme.controlHeight)
-            .contentShape(Rectangle())
-    }
-}
-
 // MARK: - G1 Welcome
 
 private struct WelcomeIntroPage: View {
@@ -220,8 +209,10 @@ private struct WelcomeIntroPage: View {
                         "Weight and reps come from last time. Change them if you need to, then log.")
                 feature("timer", "Rest starts on its own",
                         "The timer runs under the set you logged, and on your Lock Screen.")
-                feature("applewatch", "Train from your wrist",
-                        "Log on Apple Watch. Your iPhone keeps up.")
+                if WatchSettingsView.isSupported {
+                    feature("applewatch", "Train from your wrist",
+                            "Log on Apple Watch. Your iPhone keeps up.")
+                }
                 feature("chart.bar.fill", "See every muscle's week",
                         "Home shows what you trained and what's rested.")
             }
@@ -558,18 +549,17 @@ private struct WelcomeHealthPage: View {
                             fill: LiteweightTheme.diagramCanvas)
                 .padding(.top, 16)
             WelcomeTitle(
-                title: "Save workouts to Apple Health",
+                title: "Work with Apple Health",
                 subtitle: accessState == .ready
                     ? "Apple Health is connected. Each workout you finish in liteweight is saved there. Workouts you import stay out of Health."
-                    : "Each workout you finish in liteweight is saved to Health, so it counts toward your rings. Workouts you import stay out of Health."
+                    : "Each workout you finish in liteweight can be saved to Health, so it counts toward your rings. liteweight can also show your heart rate and keep body measurements in both places.\n\nYou choose what to share next."
             )
         } actions: {
             if accessState == .ready {
                 WelcomePrimaryButton(title: "Continue", action: onContinue)
             } else {
-                WelcomePrimaryButton(title: isConnecting ? "Connecting…" : "Connect Apple Health",
+                WelcomePrimaryButton(title: isConnecting ? "Connecting…" : "Continue",
                                      isWorking: isConnecting, action: connect)
-                WelcomeSecondaryButton(title: "Not Now", action: onContinue)
             }
         }
     }

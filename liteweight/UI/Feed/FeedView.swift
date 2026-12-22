@@ -511,7 +511,7 @@ struct FeedView : View {
                 Text("Last logged \(LiteweightFormat.daysAgo(latest.date).lowercased()).")
                     .accessibilityHidden(true)
             } else {
-                Text("Weight, body fat, and tape measurements stay on this device.")
+                Text("Weight, body fat, tape measurements and progress photos.")
                     .accessibilityHidden(true)
             }
         }
@@ -556,7 +556,7 @@ struct FeedView : View {
     }
 
     private func measurementChangeLabel(_ change: Double) -> some View {
-        let value = String(format: "%.1f", abs(change))
+        let value = LiteweightFormat.decimal(abs(change))
         return (Text(Image(systemName: change > 0 ? "arrow.up" : "arrow.down")) + Text(" " + value))
             .font(.liteweightMetric(.caption, weight: .semibold))
             .foregroundStyle(LiteweightTheme.secondaryText)
@@ -568,7 +568,7 @@ struct FeedView : View {
         if let value = bodyMetricsStore.latestValue(for: kind) {
             let display = kind.displayValue(from: value, weightUnit: settingsStore.weightUnit)
             LiteweightMetricValue(
-                value: String(format: "%.1f", display),
+                value: LiteweightFormat.decimal(display),
                 unit: kind.unitLabel(weightUnit: settingsStore.weightUnit),
                 style: .body, weight: .semibold, unitStyle: .caption,
                 tint: LiteweightTheme.metricBody
@@ -835,14 +835,14 @@ struct FeedView : View {
             if let latest = entries.first, let weight = latest[.bodyWeight] {
                 VStack(alignment: .leading, spacing: 8) {
                     LiteweightMetricValue(
-                        value: String(format: "%.1f", BodyMeasurementKind.bodyWeight.displayValue(from: weight, weightUnit: settingsStore.weightUnit)),
+                        value: LiteweightFormat.decimal(BodyMeasurementKind.bodyWeight.displayValue(from: weight, weightUnit: settingsStore.weightUnit)),
                         unit: settingsStore.weightUnit.unit.symbol,
                         style: .title2, weight: .semibold, unitStyle: .footnote,
                         tint: LiteweightTheme.metricBody
                     )
                     if let change = bodyWeightChange(entries, now: now) {
                         Label {
-                            Text("\(change > 0 ? "+" : change < 0 ? "−" : "")\(String(format: "%.1f", abs(change))) \(settingsStore.weightUnit.unit.symbol) in 30 days")
+                            Text("\(change > 0 ? "+" : change < 0 ? "−" : "")\(LiteweightFormat.decimal(abs(change))) \(settingsStore.weightUnit.unit.symbol) in 30 days")
                         } icon: {
                             Image(systemName: change > 0 ? "arrow.up" : change < 0 ? "arrow.down" : "arrow.right")
                         }
@@ -1659,7 +1659,7 @@ struct BodyMeasurementsDashboardView: View {
                     measurementTitle: selectedKind.title,
                     domainStart: selectedTimeFrame.domainStart(earliestDate: trendSamples.first?.date),
                     domainEnd: Date(),
-                    valueLabel: { value in String(format: value >= 100 ? "%.0f" : "%.1f", value) },
+                    valueLabel: { value in LiteweightFormat.decimal(value, places: value >= 100 ? 0 : 1) },
                     unit: selectedKind.unitLabel(weightUnit: settingsStore.weightUnit)
                 )
                 .frame(height: dynamicTypeSize.isAccessibilitySize ? 380 : 236)
@@ -1908,7 +1908,7 @@ private struct HomeBodyWeightTrend: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Body weight trend, \(samples.count) entries over the last 90 days")
         .accessibilityValue(samples.first.flatMap { first in
-            samples.last.map { String(format: "%.1f to %.1f %@", first.value, $0.value, unit) }
+            samples.last.map { "\(LiteweightFormat.decimal(first.value)) to \(LiteweightFormat.decimal($0.value)) \(unit)" }
         } ?? "")
     }
 }
@@ -2002,6 +2002,8 @@ struct BodyMeasurementsView: View {
     @State private var inputs: [String: String] = [:]
     @State private var originalValues: [String: Double] = [:]
     @State private var editedKinds: Set<String> = []
+    /// Read from Apple Health and not changed since, with the exact value.
+    @State private var healthValues: [String: Double] = [:]
     @State private var loadedInitialValues = false
     @State private var syncingHealth = false
     @State private var editingEntryID: UUID?
@@ -2054,7 +2056,9 @@ struct BodyMeasurementsView: View {
         Binding(
             get: { inputs[kind.rawValue] ?? "" },
             set: {
-                inputs[kind.rawValue] = sanitizedMeasurementInput($0)
+                let text = sanitizedMeasurementInput($0)
+                if text != inputs[kind.rawValue] { healthValues[kind.rawValue] = nil }
+                inputs[kind.rawValue] = text
                 editedKinds.insert(kind.rawValue)
             }
         )
@@ -2130,6 +2134,7 @@ struct BodyMeasurementsView: View {
         inputs.removeAll()
         originalValues.removeAll()
         editedKinds.removeAll()
+        healthValues.removeAll()
         isEditingFields = true
     }
 
@@ -2153,6 +2158,7 @@ struct BodyMeasurementsView: View {
         inputs.removeAll()
         originalValues = entry.values
         editedKinds.removeAll()
+        healthValues = entry.values.filter { entry.healthKinds?.contains($0.key) == true }
         isEditingFields = false
         for kind in BodyMeasurementKind.allCases {
             guard let value = entry[kind] else { continue }
@@ -2170,6 +2176,7 @@ struct BodyMeasurementsView: View {
         inputs.removeAll()
         originalValues.removeAll()
         editedKinds.removeAll()
+        healthValues.removeAll()
         isEditingFields = true
     }
 
@@ -2177,7 +2184,7 @@ struct BodyMeasurementsView: View {
         guard editingEntryID == nil,
               let canonical = store.latestValue(for: kind) else { return "—" }
         let display = kind.displayValue(from: canonical, weightUnit: settingsStore.weightUnit)
-        return String(format: display >= 100 ? "%.0f" : "%.1f", display)
+        return LiteweightFormat.decimal(display, places: display >= 100 ? 0 : 1)
     }
 
     private var parsedValues: [String: Double] {
@@ -2187,6 +2194,11 @@ struct BodyMeasurementsView: View {
                !editedKinds.contains(kind.rawValue),
                let originalValue = originalValues[kind.rawValue] {
                 values[kind.rawValue] = originalValue
+                continue
+            }
+
+            if let healthValue = healthValues[kind.rawValue] {
+                values[kind.rawValue] = healthValue
                 continue
             }
 
@@ -2210,7 +2222,8 @@ struct BodyMeasurementsView: View {
                 id: editingEntryID ?? UUID(),
                 date: date,
                 values: values,
-                progressPhotoData: progressPhotoData
+                progressPhotoData: progressPhotoData,
+                healthKinds: healthValues.isEmpty ? nil : healthValues.keys.sorted()
             ),
             exportToHealth: !values.isEmpty
         )
@@ -2278,6 +2291,7 @@ struct BodyMeasurementsView: View {
                     let display = kind.displayValue(from: value, weightUnit: settingsStore.weightUnit)
                     inputs[kind.rawValue] = editableMeasurementText(display)
                     editedKinds.insert(kind.rawValue)
+                    healthValues[kind.rawValue] = value
                 }
                 if let healthDate = read.date { date = healthDate }
                 healthImportNotice = HealthImportNotice(

@@ -219,7 +219,8 @@ struct StarterPlan: Identifiable, Hashable {
         }
     }
 
-    /// Adds one saved workout per day to the first saved-workout folder, in one save.
+    /// Adds one saved workout per day to the first saved-workout folder, in one save. Days that are already there,
+    /// after going back in the guide or replaying it, aren't added again.
     func install(into context: NSManagedObjectContext, exerciseStore: ExerciseStore) throws {
         let catalog = Self.catalogByTitle(exerciseStore)
         try context.persistMutation(save: { try context.save() }) {
@@ -227,11 +228,18 @@ struct StarterPlan: Identifiable, Hashable {
             request.sortDescriptors = [NSSortDescriptor(keyPath: \WorkoutPlan.title, ascending: true)]
             request.fetchLimit = 1
             let container = try context.fetch(request).first ?? WorkoutPlan.create(context: context)
+            let existing = try context.fetch(WorkoutRoutine.fetchRequest() as NSFetchRequest<WorkoutRoutine>)
             for day in days {
+                let catalogExercises = day.exercises.compactMap { catalog[$0] }
+                let isThere = existing.contains { routine in
+                    routine.title == day.title && (routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? [])
+                        .map(\.exerciseUuid) == catalogExercises.map(\.uuid)
+                }
+                if isThere { continue }
                 let routine = WorkoutRoutine.create(context: context)
                 routine.workoutPlan = container
                 routine.title = day.title
-                let exercises = day.exercises.compactMap { catalog[$0] }.map { exercise -> WorkoutRoutineExercise in
+                let exercises = catalogExercises.map { exercise -> WorkoutRoutineExercise in
                     let item = WorkoutRoutineExercise.create(context: context)
                     item.exerciseUuid = exercise.uuid
                     let type = SetTrackingType.defaultType(name: exercise.title, equipment: exercise.equipment,

@@ -55,7 +55,9 @@ struct BackupAndExportView: View {
         if case .unavailable(let message) = backupStore.loadState {
             return message
         }
-        return "When liteweight closes, it saves that day's backup to iCloud Drive."
+        return settingsStore.autoBackup
+            ? "When you leave liteweight, it saves that day's backup to iCloud Drive."
+            : "Backups go to your own iCloud Drive. Automatic ones are saved when you leave liteweight, one for each day."
     }
 
     var body: some View {
@@ -308,7 +310,7 @@ struct BackupAndExportView: View {
 
         case .loaded:
             LabeledContent {
-                SettingsStatusBadge(text: "On", isGood: true)
+                SettingsStatusBadge(text: "Available", isGood: true)
             } label: {
                 SettingsRowLabel("iCloud Drive", systemImage: "icloud.fill", tint: LiteweightTheme.metricTime)
             }

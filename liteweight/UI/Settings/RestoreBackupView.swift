@@ -6,6 +6,7 @@
 //  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
 //
 
+import os.log
 import SwiftUI
 import UniformTypeIdentifiers
 import WorkoutDataKit
@@ -377,19 +378,9 @@ enum RestoreActionSheet {
             )
         case .failure(let error):
             let errorMessage: String
-            if let decodingError = error as? DecodingError {
-                switch decodingError {
-                case let .dataCorrupted(context):
-                    errorMessage = "Data corrupted. \(context.debugDescription)"
-                case let .keyNotFound(_, context):
-                    errorMessage = "Key not found. \(context.debugDescription)"
-                case let .typeMismatch(_, context):
-                    errorMessage = "Type mismatch. \(context.debugDescription)"
-                case let .valueNotFound(_, context):
-                    errorMessage = "Value not found. \(context.debugDescription)"
-                @unknown default:
-                    errorMessage = "Decoding error. \(error.localizedDescription)"
-                }
+            if error is DecodingError {
+                os_log("Backup can't be decoded: %@", log: .backup, type: .error, String(describing: error))
+                errorMessage = "This file is damaged, or it isn’t a liteweight backup. Nothing was changed."
             } else {
                 errorMessage = error.localizedDescription
             }

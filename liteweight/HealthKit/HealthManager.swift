@@ -736,13 +736,11 @@ extension HealthManager {
 
     private func performDeleteWorkout(uuid: UUID, completion: @escaping () -> Void) {
         let uuidPredicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [uuid.uuidString])
-        let sourcePredicate = HKQuery.predicateForObjects(from: .default())
-        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [uuidPredicate, sourcePredicate])
-        
+
         os_log("Deleting HealthKit workout with uuid=%@", log: .health, uuid as NSUUID)
         let query = HKSampleQuery(
             sampleType: .workoutType(),
-            predicate: predicate,
+            predicate: uuidPredicate,
             limit: HKObjectQueryNoLimit,
             sortDescriptors: nil) { (query, samples, error) in
                 if let error = error {
@@ -750,7 +748,21 @@ extension HealthManager {
                     completion()
                     return
                 }
-                let workoutSamples = (samples as? [HKWorkout]) ?? []
+                // The Watch app saves its recordings under its own source, whose ID starts with this app's. Health may
+                // refuse to delete those from here, so they go separately and can't keep this app's own copy alive.
+                let appID = Bundle.main.bundleIdentifier ?? ""
+                let matching = (samples as? [HKWorkout]) ?? []
+                let watchSamples = matching.filter {
+                    let source = $0.sourceRevision.source
+                    return source != .default() && !appID.isEmpty && source.bundleIdentifier.hasPrefix(appID)
+                }
+                if !watchSamples.isEmpty {
+                    self.healthStore.delete(watchSamples) { success, error in
+                        os_log("Deleting the Watch's HealthKit workout uuid=%@ success=%d %@", log: .health, type: .info,
+                               uuid as NSUUID, success, error?.localizedDescription ?? "")
+                    }
+                }
+                let workoutSamples = matching.filter { $0.sourceRevision.source == .default() }
                 guard !workoutSamples.isEmpty else {
                     os_log("No HealthKit workout with uuid=%@", log: .health, type: .fault, uuid as NSUUID)
                     completion()
@@ -809,6 +821,12 @@ extension HealthManager {
         shouldSaveCurrentValues: Bool,
         completion: @escaping () -> Void
     ) {
+        // Someone who didn't connect Health keeps measurements in liteweight only. Connecting is a choice made in
+        // the welcome guide, in Settings or with Import Latest, not a sheet that opens after Save.
+        guard bodyMeasurementTypes.contains(where: { healthStore.authorizationStatus(for: $0) == .sharingAuthorized }) else {
+            completion()
+            return
+        }
         requestBodyMeasurementPermission { authorization in
             guard case .success = authorization else {
                 if case .failure(let error) = authorization {

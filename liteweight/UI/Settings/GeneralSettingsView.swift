@@ -13,6 +13,9 @@ struct GeneralSettingsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject var settingsStore: SettingsStore
     @State private var expandedRest: RestPreference?
+    @State private var notificationsAreOff = false
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     private enum RestPreference {
         case standard, dumbbell, barbell
@@ -59,8 +62,21 @@ struct GeneralSettingsView: View {
             ))
         } header: {
             Text("Rest Timer")
+            if notificationsAreOff {
+                Button {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                } label: {
+                    SettingsActionLabel("Turn On Notifications", systemImage: "bell.slash.fill", tint: LiteweightTheme.warning,
+                                        trailingSymbol: "arrow.up.forward.app")
+                }
+            }
         } footer: {
-            Text("Count Past Zero shows overtime in red.")
+            Text("Count Past Zero shows overtime in red."
+                + (notificationsAreOff ? " With notifications off, liteweight can’t tell you that a rest is over while you use another app." : ""))
+        }
+        .task(id: scenePhase) {
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            notificationsAreOff = status == .denied
         }
     }
 
