@@ -74,9 +74,9 @@
 	<key>LiteweightAppGroupIdentifier</key>
 	<string>$(LITEWEIGHT_APP_GROUP)</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>liteweight reads your body weight, height, body fat, waist, heart rate, active calories, and workout data to keep your training history and measurements in sync.</string>
+	<string>liteweight reads your body weight, height, body fat, waist, heart rate, active calories, workouts, and workout effort to show them with your training and keep your measurements in sync.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>liteweight saves completed strength workouts and supported body measurements to Apple Health.</string>
+	<string>liteweight saves the strength workouts you finish, their effort, and the body measurements you enter to Apple Health.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSUbiquitousContainers</key>

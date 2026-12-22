@@ -633,22 +633,18 @@ extension WorkoutSessionManager {
         }
     }
     
-    /// Everything the Watch needs to record a strength workout on its own: the workout and
-    /// the samples its live builder saves (heart rate, active and resting energy), the
-    /// effort score, and body measurements and history for calories and context.
+    /// Everything the Watch needs to record a strength workout on its own: the workout, the samples its live
+    /// builder saves (heart rate, active and resting energy) and the effort score. watchOS works out calories
+    /// from the wearer's weight and height itself, so liteweight doesn't ask for those.
     private static func requestWorkoutPermissions(completion: @escaping (Result<Void, Error>) -> Void) {
         var shareIdentifiers: [HKQuantityTypeIdentifier] = [.heartRate, .activeEnergyBurned, .basalEnergyBurned]
-        var readIdentifiers: [HKQuantityTypeIdentifier] = shareIdentifiers + [.restingHeartRate, .bodyMass, .height]
         if #available(watchOS 11.0, *) {
             shareIdentifiers.append(.workoutEffortScore)
-            readIdentifiers += [.workoutEffortScore, .estimatedWorkoutEffortScore]
         }
         let share: Set<HKSampleType> = Set(shareIdentifiers.compactMap { HKQuantityType.quantityType(forIdentifier: $0) })
             .union([HKObjectType.workoutType()])
-        let read: Set<HKObjectType> = Set(readIdentifiers.compactMap { HKQuantityType.quantityType(forIdentifier: $0) as HKObjectType? })
-            .union([HKObjectType.workoutType()])
 
-        Self.requestPermissions(toShare: share, read: read, completion: completion)
+        Self.requestPermissions(toShare: share, read: share, completion: completion)
     }
     
     static func requestWorkoutPermissions() -> Result<Void, Error> {

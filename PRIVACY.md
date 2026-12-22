@@ -7,17 +7,19 @@ tracking. There is no liteweight server: your training data is never sent to the
 
 ## What stays on your devices
 
-Your workouts, exercises, notes, saved workouts, body measurements, progress photos and settings are stored on your
-iPhone. If you use the Apple Watch app, workouts and settings sync directly between your iPhone and your Watch.
+Your workouts, exercises, notes, saved workouts, body measurements, progress photos, settings, and photos and videos you
+attach to a workout are stored on your iPhone. If you use the Apple Watch app, workouts and settings sync directly between
+your iPhone and your Watch.
 
 ## Apple Health
 
 liteweight only uses Apple Health if you allow it, and you choose what it can read and write.
 
-- **Reads:** body weight, height, body fat, waist, heart rate, active calories and workouts, to show them next to your
-  training.
-- **Writes:** strength workouts you finish in liteweight, with their heart rate and calories when they come from the
-  Watch, and body measurements you enter. Workouts you import from another app are never written to Apple Health.
+- **Reads:** body weight, height, body fat, waist, heart rate, active and resting calories, workouts and workout effort, to
+  show them next to your training and during a workout on the Watch.
+- **Writes:** strength workouts you finish in liteweight, with your effort rating, and with heart rate and calories when
+  they come from the Watch. Also the body measurements you enter. Workouts you import from another app are never written to
+  Apple Health.
 
 Health data is never used for advertising, never sold and never shared with anyone. You can change or remove access at
 any time in the Health app under Sharing, or in the Settings app.
@@ -30,7 +32,8 @@ progress photos and settings. You can delete them in liteweight or in the Files 
 
 ## Exercise pictures
 
-Exercise pictures and animations are downloaded from ExerciseDB (`static.exercisedb.dev`) and then kept on your device.
+Exercise pictures and animations are downloaded from ExerciseDB (`static.exercisedb.dev`) and then kept on your device:
+the ones you look at right away, and the rest of the catalog in the background over Wi-Fi. The Watch downloads its own.
 Like any website, that service can see your IP address and which picture was requested. No workout, health or personal
 data is sent with the request. The exercise names and instructions are built into the app and need no connection.
 
