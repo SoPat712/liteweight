@@ -8,6 +8,20 @@
 
 import SwiftUI
 
+enum LiteweightLinks {
+    static let source = URL(string: "https://github.com/SoPat712/liteweight")!
+    static let privacyPolicy = URL(string: "https://github.com/SoPat712/liteweight/blob/main/PRIVACY.md")!
+    static let support = URL(string: "https://github.com/SoPat712/liteweight/blob/main/SUPPORT.md")!
+
+    /// Apple assigns the number when the app's App Store record is made. Settings shows Rate liteweight
+    /// once it's filled in.
+    static let appStoreID: String? = nil
+
+    static var writeReview: URL? {
+        appStoreID.flatMap { URL(string: "https://apps.apple.com/app/id\($0)?action=write-review") }
+    }
+}
+
 struct AboutView: View {
     var body: some View {
         List {
@@ -24,7 +38,7 @@ struct AboutView: View {
 
             // One group of links; a "Source Code" heading over a Source Code row read like a mistake.
             Section {
-                Link(destination: URL(string: "https://github.com/SoPat712/liteweight")!) {
+                Link(destination: LiteweightLinks.source) {
                     SettingsActionLabel("Source Code", systemImage: "chevron.left.forwardslash.chevron.right",
                                         tint: LiteweightTheme.accent, trailingSymbol: "arrow.up.forward")
                 }
@@ -46,6 +60,11 @@ struct AboutView: View {
                     .font(.subheadline)
                     .foregroundStyle(LiteweightTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
+                Link(destination: LiteweightLinks.privacyPolicy) {
+                    SettingsActionLabel("Privacy Policy", systemImage: "hand.raised.fill",
+                                        tint: LiteweightTheme.accent, trailingSymbol: "arrow.up.forward")
+                }
+                .accessibilityHint("Opens in your browser")
             }
         }
         .labeledContentStyle(SettingsValueStyle())

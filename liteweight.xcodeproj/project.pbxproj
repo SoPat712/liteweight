@@ -454,6 +454,16 @@
 		F221C0375F2490C0E24A30CB /* WatchExerciseCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 06023808AD3EFE83BE8954DA /* WatchExerciseCatalog.json */; };
 		A8CE9CF8715C58CDADBCDAF2 /* WatchCompanionSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EF9663B4976A6A2945481DC /* WatchCompanionSyncTests.swift */; };
 		F50100000000000000000005 /* LiteweightMetricFont.swift in Sources */ = {isa = PBXBuildFile; fileRef = F50100000000000000000000 /* LiteweightMetricFont.swift */; };
+		B1CE75E00000000000000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000001 /* PrivacyInfo.xcprivacy */; };
+		B1CE75E00000000000000003 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000001 /* PrivacyInfo.xcprivacy */; };
+		B1CE75E00000000000000004 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000001 /* PrivacyInfo.xcprivacy */; };
+		B1CE75E00000000000000005 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000001 /* PrivacyInfo.xcprivacy */; };
+		B1CE75E00000000000000006 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000001 /* PrivacyInfo.xcprivacy */; };
+		B1CE75E00000000000000007 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000001 /* PrivacyInfo.xcprivacy */; };
+		B1CE75E00000000000000008 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000001 /* PrivacyInfo.xcprivacy */; };
+		B1CE75E0000000000000000A /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E00000000000000009 /* LICENSE */; };
+		B1CE75E0000000000000000C /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E0000000000000000B /* THIRD_PARTY_NOTICES.md */; };
+		B1CE75E0000000000000000E /* Charts-Apache-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = B1CE75E0000000000000000D /* Charts-Apache-2.0.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -892,6 +902,10 @@
 		FA6DDBBA1A9B78AECE577BC0 /* WatchDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "liteweight Watch Extension/UI/WatchDesign.swift"; sourceTree = SOURCE_ROOT; };
 		06023808AD3EFE83BE8954DA /* WatchExerciseCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "liteweight Watch Extension/WatchExerciseCatalog.json"; sourceTree = SOURCE_ROOT; };
 		1EF9663B4976A6A2945481DC /* WatchCompanionSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "liteweightTests/WatchCompanionSyncTests.swift"; sourceTree = SOURCE_ROOT; };
+		B1CE75E00000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B1CE75E00000000000000009 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
+		B1CE75E0000000000000000B /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
+		B1CE75E0000000000000000D /* Charts-Apache-2.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Charts-Apache-2.0.txt"; path = "Licenses/Charts-Apache-2.0.txt"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1366,6 +1380,9 @@
 		8A7D6E8B200BF92E00AA0FA7 = {
 			isa = PBXGroup;
 			children = (
+				B1CE75E0000000000000000D /* Charts-Apache-2.0.txt */,
+				B1CE75E0000000000000000B /* THIRD_PARTY_NOTICES.md */,
+				B1CE75E00000000000000009 /* LICENSE */,
 				5161C0F1A00000000000C0F1 /* Signing.xcconfig */,
 				1BF6706D25BB203D4411E45C /* WatchLibraryCatalog.swift */,
 				FA6DDBBA1A9B78AECE577BC0 /* WatchDesign.swift */,
@@ -1667,6 +1684,7 @@
 		8AD39685239C075E0000E3C4 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				B1CE75E00000000000000001 /* PrivacyInfo.xcprivacy */,
 				F70000000000000000000001 /* LiteweightSoundPlayer.swift */,
 				F50000000000000000000000 /* LiteweightStyle.swift */,
 				F50100000000000000000000 /* LiteweightMetricFont.swift */,
@@ -1993,6 +2011,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1CE75E00000000000000006 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2000,6 +2019,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1CE75E00000000000000007 /* PrivacyInfo.xcprivacy in Resources */,
 				8A604393239C4DBB00CFB7C0 /* MainInterface.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2008,6 +2028,10 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1CE75E0000000000000000E /* Charts-Apache-2.0.txt in Resources */,
+				B1CE75E0000000000000000C /* THIRD_PARTY_NOTICES.md in Resources */,
+				B1CE75E0000000000000000A /* LICENSE in Resources */,
+				B1CE75E00000000000000002 /* PrivacyInfo.xcprivacy in Resources */,
 				F70000000000000000000021 /* set_complete.caf in Resources */,
 				F70000000000000000000022 /* set_record.caf in Resources */,
 				F70000000000000000000023 /* tick.caf in Resources */,
@@ -2036,6 +2060,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1CE75E00000000000000003 /* PrivacyInfo.xcprivacy in Resources */,
 				F221C0375F2490C0E24A30CB /* WatchExerciseCatalog.json in Resources */,
 				8A861937236DAB7100C1E96C /* Preview Assets.xcassets in Resources */,
 				8A861934236DAB7100C1E96C /* Assets.xcassets in Resources */,
@@ -2047,6 +2072,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1CE75E00000000000000004 /* PrivacyInfo.xcprivacy in Resources */,
 				8A861937236DAB7100C1E96C /* Preview Assets.xcassets in Resources */,
 				8A861934236DAB7100C1E96C /* Assets.xcassets in Resources */,
 			);
@@ -2056,6 +2082,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1CE75E00000000000000005 /* PrivacyInfo.xcprivacy in Resources */,
 				8AAFE34B2534AB3900CF03E5 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2064,6 +2091,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1CE75E00000000000000008 /* PrivacyInfo.xcprivacy in Resources */,
 				8AB5212A2399329D008064B2 /* everkinetic-data in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

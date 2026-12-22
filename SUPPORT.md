@@ -1,0 +1,43 @@
+# Help and support
+
+**Email:** [liteweight@joshpatra.me](mailto:liteweight@joshpatra.me), or use **Settings → Send Feedback** in the app.
+
+**Bugs and ideas:** [open an issue](https://github.com/SoPat712/liteweight/issues/new/choose). Issues are public, so
+please leave out anything personal.
+
+It helps to include your iPhone and iOS version, the liteweight version (at the bottom of Settings), what you did, and a
+screenshot.
+
+## Common questions
+
+### How do I bring my history from Hevy?
+
+In Hevy, export your workouts as a CSV file. Then in liteweight open **Settings → Import & Export** and choose the file.
+Body measurements import the same way. Importing a newer export again skips the workouts you already have.
+
+### How do I move to a new iPhone?
+
+On the old one, **Settings → Import & Export → Share Full Backup** makes one file with everything in it. Open that file on
+the new one. Restoring replaces the workouts already there.
+
+### Why don't my imported workouts show up in Apple Health?
+
+On purpose. The app you imported them from may already have saved them there, and liteweight doesn't want to count them
+twice. Workouts you finish in liteweight are saved if you allow it.
+
+### The Watch app isn't showing up
+
+Open the Watch app on your iPhone, scroll to liteweight and tap Install. The Watch needs watchOS 10 or later.
+
+### Exercise pictures are missing
+
+They're downloaded the first time and then kept on your phone, so the first look needs a connection.
+
+### Does liteweight work offline?
+
+Yes. Everything except downloading new exercise pictures and iCloud backups works without a connection.
+
+## Privacy and security
+
+What the app stores and where is in the [privacy policy](PRIVACY.md). Please report security problems as described in
+[SECURITY.md](SECURITY.md), not in an issue.

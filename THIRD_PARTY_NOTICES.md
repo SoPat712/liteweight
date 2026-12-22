@@ -59,6 +59,11 @@ thumbnails, preserving the original animation for demonstrations. This does not 
 source resolution. OpenGym's separately licensed stills and clips are not copied into liteweight;
 its media notice limits the non-commercial exception to forks of OpenGym.
 
+## Charts
+
+Some charts are drawn with [Charts](https://github.com/danielgindi/Charts) (DGCharts), copyright 2015 Daniel Cohen Gindi and
+Philipp Jahoda, under the Apache License 2.0. The full license is in `Licenses/Charts-Apache-2.0.txt`.
+
 ## Muscle maps
 
 liteweight vendors `MuscleMap` 1.6.4 in `Packages/MuscleMap`, retaining its license and adding a public

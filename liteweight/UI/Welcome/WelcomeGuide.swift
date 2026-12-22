@@ -39,6 +39,7 @@ final class WelcomeGuideController: ObservableObject {
 
     /// Screenshot runs, inspection screens, demos and the unit-test host.
     static var isSuppressed: Bool {
+        #if DEBUG
         let process = ProcessInfo.processInfo
         if process.environment["LITEWEIGHT_STANDALONE_TESTS"] != nil { return true }
         return process.arguments.contains { argument in
@@ -48,6 +49,9 @@ final class WelcomeGuideController: ObservableObject {
                 || argument.hasPrefix("-liteweightSeed")
                 || argument.hasPrefix("-liteweightDemo")
         }
+        #else
+        return false
+        #endif
     }
 
     /// Once per launch, from the root view.

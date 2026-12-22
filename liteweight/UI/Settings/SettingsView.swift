@@ -124,8 +124,15 @@ struct SettingsView: View {
                     settingsRow("Send Feedback", icon: "paperplane.fill", tile: .blue)
                 }
 
-                Button(action: openReview) {
-                    settingsRow("Rate liteweight", icon: "star.fill", tile: .yellow)
+                Link(destination: LiteweightLinks.support) {
+                    settingsRow("Help & Support", icon: "lifepreserver.fill", tile: .green)
+                }
+                .accessibilityHint("Opens in your browser")
+
+                if let writeReview = LiteweightLinks.writeReview {
+                    Button { openReview(writeReview) } label: {
+                        settingsRow("Rate liteweight", icon: "star.fill", tile: .yellow)
+                    }
                 }
             } header: {
                 Text("Support")
@@ -216,8 +223,7 @@ struct SettingsView: View {
         .contentShape(Rectangle())
     }
 
-    private func openReview() {
-        guard let url = URL(string: "https://itunes.apple.com/app/id1479893244?action=write-review") else { return }
+    private func openReview(_ url: URL) {
         UIApplication.shared.open(url, options: [:]) { opened in
             guard !opened else { return }
             DispatchQueue.main.async {
@@ -581,8 +587,24 @@ struct LicensesAttributionsView: View {
                 )
             } header: {
                 Text("Muscle Maps")
-            } footer: {
-                Text("Full third-party license text ships with liteweight’s source distribution in THIRD_PARTY_NOTICES.md.")
+            }
+
+            Section {
+                attributionSectionContent(
+                    message: "Some charts are drawn with Charts by Daniel Cohen Gindi and Philipp Jahoda.",
+                    license: "Apache 2.0",
+                    links: [
+                        AttributionLink(title: "Charts Source", url: URL(string: "https://github.com/danielgindi/Charts")!)
+                    ]
+                )
+            } header: {
+                Text("Charts")
+            }
+
+            Section("License Texts") {
+                ForEach(LicenseDocument.allCases) { document in
+                    NavigationLink(document.title) { LicenseTextView(document: document) }
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -610,6 +632,101 @@ struct LicensesAttributionsView: View {
                     .foregroundStyle(LiteweightTheme.accent)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+}
+
+/// The license files built into the app, so the full texts are there without a connection.
+enum LicenseDocument: String, CaseIterable, Identifiable {
+    case liteweight, notices, charts, openGym
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .liteweight: return "liteweight and Iron (GPL v3)"
+        case .notices: return "Third-Party Notices"
+        case .charts: return "Charts (Apache 2.0)"
+        case .openGym: return "OpenGym Catalog (AGPL v3)"
+        }
+    }
+
+    var url: URL? {
+        switch self {
+        case .liteweight: return Bundle.main.url(forResource: "LICENSE", withExtension: nil)
+        case .notices: return Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md")
+        case .charts: return Bundle.main.url(forResource: "Charts-Apache-2.0", withExtension: "txt")
+        case .openGym:
+            return Bundle(for: ExerciseStore.self).url(
+                forResource: "OpenGym-AGPL-3.0", withExtension: "txt", subdirectory: "everkinetic-data/Licenses")
+        }
+    }
+
+    struct Block: Equatable {
+        let text: String
+        var isHeading = false
+    }
+
+    /// The files are wrapped at about 75 characters, which breaks badly on a phone: each paragraph is
+    /// joined back into one line, and Markdown's heading and quote marks are dropped.
+    static func blocks(of text: String) -> [Block] {
+        text.replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n")
+            .map { line -> String in
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard trimmed.hasPrefix(">") else { return trimmed }
+                return trimmed.dropFirst().trimmingCharacters(in: .whitespaces)
+            }
+            .split(separator: "", omittingEmptySubsequences: true)
+            .flatMap { lines -> [Block] in
+                var blocks: [Block] = []
+                var paragraph: [String] = []
+                func endParagraph() {
+                    if !paragraph.isEmpty { blocks.append(Block(text: paragraph.joined(separator: " "))) }
+                    paragraph = []
+                }
+                for line in lines {
+                    if line.hasPrefix("#") {
+                        endParagraph()
+                        let title = line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
+                        blocks.append(Block(text: title, isHeading: true))
+                    } else {
+                        paragraph.append(line)
+                    }
+                }
+                endParagraph()
+                return blocks
+            }
+    }
+}
+
+private struct LicenseTextView: View {
+    let document: LicenseDocument
+    @State private var blocks: [LicenseDocument.Block] = []
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    Text(block.text)
+                        .font(block.isHeading ? .headline : .footnote)
+                        .foregroundStyle(block.isHeading ? LiteweightTheme.primaryText : LiteweightTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(block.isHeading ? .isHeader : [])
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+        }
+        .contentMargins(.bottom, LiteweightTheme.floatingWorkoutBottomClearance, for: .scrollContent)
+        .navigationTitle(document.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .liteweightScreen()
+        .task {
+            guard blocks.isEmpty, let url = document.url, let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+            blocks = LicenseDocument.blocks(of: text)
         }
     }
 }
