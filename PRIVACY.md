@@ -27,15 +27,16 @@ any time in the Health app under Sharing, or in the Settings app.
 ## iCloud backups
 
 Backups to iCloud Drive are off until you turn them on. They go to your own iCloud account, where the developer can't
-see them, and they contain what's listed above: workouts, saved workouts, custom exercises, notes, body measurements,
-progress photos and settings. You can delete them in liteweight or in the Files app.
+see them, and they contain your workouts, saved workouts, custom exercises, notes and settings. Body measurements and
+progress photos are left out. You can delete these backups in liteweight or in the Files app.
 
 ## Exercise pictures
 
 Exercise pictures and animations are downloaded from ExerciseDB (`static.exercisedb.dev`) and then kept on your device:
-the ones you look at right away, and the rest of the catalog in the background over Wi-Fi. The Watch downloads its own.
-Like any website, that service can see your IP address and which picture was requested. No workout, health or personal
-data is sent with the request. The exercise names and instructions are built into the app and need no connection.
+the ones you look at right away, and those of the exercises in your workouts and saved workouts in the background over
+Wi-Fi. The Watch downloads its own. Like any website, that service can see your IP address and which picture was
+requested. No workout, health or personal data is sent with the request. The exercise names and instructions are built
+into the app and need no connection.
 
 ## Files you import or export
 

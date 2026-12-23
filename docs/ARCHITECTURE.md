@@ -38,8 +38,9 @@ isn't in this repository.
 **Settings** are in `UserDefaults`, through `SettingsStore`. Notes and set types are small JSON values next to
 them. Body measurements and progress photos are a file in the app group, `BodyMeasurements.json`.
 
-**Backups** (`Shared/Data/Model/LiteweightBackup.swift`) are one JSON file with all of it. The version history is at the
-top of the type. Backups from Iron still restore.
+**Backups** (`Shared/Data/Model/LiteweightBackup.swift`) are one JSON file with all of it. The ones for iCloud Drive leave
+out body measurements and progress photos, since Apple doesn't allow personal health information there. The version
+history is at the top of the type. Backups from Iron still restore.
 
 ## Logging a workout
 
@@ -73,8 +74,9 @@ When the Watch recorded the workout, the Watch saves it.
 
 ## Pictures
 
-`ExerciseMediaStore` downloads exercise pictures from ExerciseDB and keeps them on the iPhone. The Watch app loads the few
-it shows by itself. Those are the only uses of the network, apart from iCloud Drive for backups.
+`ExerciseMediaStore` downloads exercise pictures from ExerciseDB and keeps them on the iPhone: those of the exercises in
+workouts and saved workouts ahead of time, the others when they're first shown. The Watch app loads the few it shows by
+itself. Those are the only uses of the network, apart from iCloud Drive for backups.
 
 ## Look and feel
 

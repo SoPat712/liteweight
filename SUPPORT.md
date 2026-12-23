@@ -19,7 +19,8 @@ Body measurements import the same way. Importing a newer export again skips the 
 
 On the old one, **Settings → Import & Export → Share Full Backup** makes one file with your workouts, saved workouts,
 custom exercises, measurements, progress photos and settings. Open that file on the new one. Restoring replaces the
-workouts already there. Photos and videos attached to a workout aren't in the backup.
+workouts already there. Photos and videos attached to a workout aren't in the backup. Backups in iCloud Drive also leave
+out body measurements and progress photos, so use Share Full Backup to move those.
 
 ### Why don't my imported workouts show up in Apple Health?
 
@@ -32,8 +33,8 @@ Open the Watch app on your iPhone, scroll to liteweight and tap Install. The Wat
 
 ### Exercise pictures are missing
 
-About a quarter of the exercises have one; the others only have instructions. Pictures are downloaded in the background
-over Wi-Fi, or the first time you look at them, and then kept on your phone.
+About a quarter of the exercises have one; the others only have instructions. A picture is downloaded the first time you
+look at it, and then kept on your phone. Those of the exercises in your workouts also download by themselves over Wi-Fi.
 
 ### Does liteweight work offline?
 
