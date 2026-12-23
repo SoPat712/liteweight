@@ -13,7 +13,7 @@ The first release under the name liteweight.
 - Log sets right in the list: big weight and reps fields, steppers, your previous numbers, and values filled in from
   your last set or last workout.
 - Rest timer with a ruler to set its length, per exercise if you like, on the Lock Screen and in the Dynamic Island.
-  Once a rest is over it can count up in red.
+  Once a rest is over it can count up in red. Its alert can get through a Focus.
 - Plate calculator that shows the closest weight your plates can make, and a warm-up calculator.
 - Warm-up, drop and failure sets, RPE, supersets, notes, and sets measured by time or distance.
 - Finished exercises fold up to one line of colored pills, and tapping one opens it again.

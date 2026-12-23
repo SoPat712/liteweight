@@ -115,8 +115,10 @@ class NotificationManager: NSObject {
             content.categoryIdentifier = Self.restIdentifier
             content.userInfo = ["workoutID": rest.workoutID.uuidString, "restEnd": rest.end.timeIntervalSince1970]
             // A standard Watch notification supplies the wrist-down haptic;
-            // watchOS controls its tone, Silent Mode, Focus and wrist detection.
+            // watchOS controls its tone, Silent Mode and wrist detection.
             content.sound = .default
+            // Like on iPhone, a rest's alert gets through a Focus that allows Time Sensitive notifications.
+            content.interruptionLevel = .timeSensitive
             let request = UNNotificationRequest(identifier: Self.restIdentifier, content: content,
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(0.1, rest.end.timeIntervalSinceNow), repeats: false))
             self.notificationCenter.add(request) { error in

@@ -184,9 +184,9 @@ class NotificationManager: NSObject {
                     content.sound = UNNotificationSound(named: UNNotificationSoundName("rest_complete.caf"))
                 }
                 content.categoryIdentifier = NotificationCategoryIdentifier.restTimerUp.rawValue
-                if #available(iOS 15.0, *) {
-                    content.interruptionLevel = .timeSensitive
-                }
+                // A rest only matters while it's happening, so its alert gets through a Focus that allows
+                // Time Sensitive notifications. It's the only alert that does.
+                content.interruptionLevel = .timeSensitive
 
                 let trigger = UNTimeIntervalNotificationTrigger(
                     timeInterval: remainingTime,
@@ -220,9 +220,6 @@ class NotificationManager: NSObject {
             let content = UNMutableNotificationContent()
             content.title = "Your workout was started"
             content.body = "Open liteweight to launch the Apple Watch companion."
-            if #available(iOS 15.0, *) {
-                content.interruptionLevel = .timeSensitive
-            }
             
             let request = UNNotificationRequest(identifier: NotificationIdentifier.startedWorkout.rawValue, content: content, trigger: nil)
             

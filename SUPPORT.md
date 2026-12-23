@@ -27,6 +27,12 @@ out body measurements and progress photos, so use Share Full Backup to move thos
 On purpose. The app you imported them from may already have saved them there, and liteweight doesn't want to count them
 twice. Workouts you finish in liteweight are saved if you allow it.
 
+### Rest alerts don't come through in a Focus
+
+They're sent as Time Sensitive notifications, and each Focus decides whether to let those in. In the iPhone's Settings
+app, open **Focus**, choose the Focus, then **Apps**, and turn on **Time Sensitive Notifications**. The same switch for
+liteweight itself is under **Notifications → liteweight**.
+
 ### The Watch app isn't showing up
 
 Open the Watch app on your iPhone, scroll to liteweight and tap Install. The Watch needs watchOS 10 or later.
