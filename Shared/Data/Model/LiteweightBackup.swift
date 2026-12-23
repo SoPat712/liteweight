@@ -23,7 +23,7 @@ enum LiteweightBackup {
             .contains(pathExtension.lowercased())
     }
 
-    private static let currentVersion = 7
+    private static let currentVersion = 8
 
     /// Where body measurements and their progress photos live. They are one file in the app group: iOS
     /// doesn't accept more than 4 MB in UserDefaults, which about ten photos reach. Other suites, as in
@@ -122,8 +122,9 @@ enum LiteweightBackup {
          Version 5: set tracking types and saved-workout distance targets
          Version 6: exercise notes and saved-workout note links
          Version 7: app settings
+         Version 8: may leave out body measurements, as iCloud backups do
          */
-        var version: Int = 7 // var not let so it can be overwritten by decodable
+        var version: Int = 8 // var not let so it can be overwritten by decodable
         let date: Date
         let customExercises: [Exercise]
         let workoutPlans: [WorkoutPlan]
@@ -131,6 +132,9 @@ enum LiteweightBackup {
         /// Opaque JSON from the app-group measurement store. Keeping this as
         /// data lets the shared backup model remain independent of HealthKit.
         let bodyMeasurementsData: Data?
+        /// Set when measurements were left out on purpose, so a restore keeps the ones on the device. Without it,
+        /// a missing value means there were none.
+        let leavesOutBodyMeasurements: Bool?
         let trackingPreferences: SetTrackingPreferences?
         let exerciseNotes: ExerciseNotes?
         let routineNoteLinks: WorkoutRoutineNoteLinks?
@@ -146,6 +150,7 @@ enum LiteweightBackup {
             case workoutPlans
             case workouts
             case bodyMeasurementsData
+            case leavesOutBodyMeasurements
             case trackingPreferences
             case exerciseNotes
             case routineNoteLinks
@@ -158,6 +163,7 @@ enum LiteweightBackup {
             workoutPlans: [WorkoutPlan],
             workouts: [Workout],
             bodyMeasurementsData: Data?,
+            leavesOutBodyMeasurements: Bool?,
             trackingPreferences: SetTrackingPreferences?,
             exerciseNotes: ExerciseNotes?,
             routineNoteLinks: WorkoutRoutineNoteLinks?,
@@ -168,6 +174,7 @@ enum LiteweightBackup {
             self.workoutPlans = workoutPlans
             self.workouts = workouts
             self.bodyMeasurementsData = bodyMeasurementsData
+            self.leavesOutBodyMeasurements = leavesOutBodyMeasurements
             self.trackingPreferences = trackingPreferences
             self.exerciseNotes = exerciseNotes
             self.routineNoteLinks = routineNoteLinks
@@ -183,11 +190,15 @@ enum LiteweightBackup {
             // workout plans must be decoded before workouts
             workouts = try container.decode([Workout].self, forKey: .workouts)
             bodyMeasurementsData = try container.decodeIfPresent(Data.self, forKey: .bodyMeasurementsData)
+            leavesOutBodyMeasurements = try container.decodeIfPresent(Bool.self, forKey: .leavesOutBodyMeasurements)
             trackingPreferences = try container.decodeIfPresent(SetTrackingPreferences.self, forKey: .trackingPreferences)
             exerciseNotes = try container.decodeIfPresent(ExerciseNotes.self, forKey: .exerciseNotes)
             routineNoteLinks = try container.decodeIfPresent(WorkoutRoutineNoteLinks.self, forKey: .routineNoteLinks)
             appSettingsData = try? container.decodeIfPresent(Data.self, forKey: .appSettingsData)
         }
+
+        /// Backups older than version 4 don't know body measurements, and iCloud ones leave them out.
+        var replacesBodyMeasurements: Bool { version >= 4 && leavesOutBodyMeasurements != true }
         
 //        public func encode(to encoder: Encoder) throws {
 //            let container = encoder.container(keyedBy: CodingKeys.self)
@@ -199,9 +210,12 @@ enum LiteweightBackup {
 //        }
     }
     
+    /// Leave out the body measurements and progress photos for anything that goes to iCloud: apps may not keep
+    /// personal health information there (App Review guideline 5.1.3).
     static func createBackupData(
         managedObjectContext: NSManagedObjectContext,
         exerciseStore: ExerciseStore,
+        includesBodyMeasurements: Bool = true,
         userDefaults: UserDefaults = .appGroup,
         trackingDefaults: UserDefaults = .standard,
         notesDefaults: UserDefaults = .standard,
@@ -222,8 +236,9 @@ enum LiteweightBackup {
             customExercises: exerciseStore.customExercises,
             workoutPlans: workoutPlans,
             workouts: workouts,
-            bodyMeasurementsData: try BodyMeasurementStorage.load(
-                defaults: userDefaults, fileURL: BodyMeasurementStorage.fileURL(for: userDefaults)),
+            bodyMeasurementsData: includesBodyMeasurements ? try BodyMeasurementStorage.load(
+                defaults: userDefaults, fileURL: BodyMeasurementStorage.fileURL(for: userDefaults)) : nil,
+            leavesOutBodyMeasurements: includesBodyMeasurements ? nil : true,
             trackingPreferences: SetTrackingPreferences.load(defaults: trackingDefaults),
             exerciseNotes: ExerciseNotes.load(defaults: notesDefaults),
             routineNoteLinks: WorkoutRoutineNoteLinks.load(defaults: notesDefaults),
@@ -325,9 +340,9 @@ enum LiteweightBackup {
         try exerciseStore.replaceCustomExercises(with: customExercisesToRestore)
         changedCustomExercises = true
 
-        // Older backups intentionally preserve the user's current body data. Version 4+ backups replace it, but
-        // only once the workouts are saved: stopping halfway must not leave new measurements with old workouts.
-        if workoutDataBackup.version >= 4 {
+        // Backups without body data preserve the user's current one. The others replace it, but only once the
+        // workouts are saved: stopping halfway must not leave new measurements with old workouts.
+        if workoutDataBackup.replacesBodyMeasurements {
             stagedMeasurements = try BodyMeasurementStorage.stage(workoutDataBackup.bodyMeasurementsData,
                                                                   fileURL: measurementsURL)
         }
@@ -347,7 +362,7 @@ enum LiteweightBackup {
             )
         }
 
-        if workoutDataBackup.version >= 4 {
+        if workoutDataBackup.replacesBodyMeasurements {
             do {
                 try BodyMeasurementStorage.install(workoutDataBackup.bodyMeasurementsData, staged: stagedMeasurements,
                                                    defaults: userDefaults, fileURL: measurementsURL)

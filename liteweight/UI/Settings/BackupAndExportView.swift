@@ -55,9 +55,10 @@ struct BackupAndExportView: View {
         if case .unavailable(let message) = backupStore.loadState {
             return message
         }
-        return settingsStore.autoBackup
+        return (settingsStore.autoBackup
             ? "When you leave liteweight, it saves that day's backup to iCloud Drive."
-            : "Backups go to your own iCloud Drive. Automatic ones are saved when you leave liteweight, one for each day."
+            : "Backups go to your own iCloud Drive. Automatic ones are saved when you leave liteweight, one for each day.")
+            + " iCloud backups leave out body measurements and progress photos; Share Full Backup has them."
     }
 
     var body: some View {
@@ -460,7 +461,8 @@ struct BackupAndExportView: View {
         Task { @MainActor in
             do {
                 let data = try await reader.perform {
-                    try LiteweightBackup.createBackupData(managedObjectContext: reader, exerciseStore: store)
+                    try LiteweightBackup.createBackupData(managedObjectContext: reader, exerciseStore: store,
+                                                          includesBodyMeasurements: false)
                 }
                 // The store writes the prepared bytes on its existing iCloud queue.
                 backupStore.create(data: { data }, onSuccess: { _ in

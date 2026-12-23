@@ -257,7 +257,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             AutomaticBackupCoordinator.shared.start {
                 try LiteweightBackup.createBackupData(
                     managedObjectContext: WorkoutDataStorage.shared.persistentContainer.viewContext,
-                    exerciseStore: ExerciseStore.shared
+                    exerciseStore: ExerciseStore.shared,
+                    includesBodyMeasurements: false
                 )
             }
         }

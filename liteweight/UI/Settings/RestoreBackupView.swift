@@ -100,7 +100,7 @@ struct RestoreBackupView: View {
                 if case .unavailable(let message) = backupStore.loadState {
                     Text(message)
                 } else {
-                    Text("Restoring replaces saved data and settings while keeping any workout in progress.")
+                    Text("Restoring replaces saved data and settings while keeping any workout in progress. iCloud backups leave out body measurements and progress photos, so yours stay as they are.")
                 }
             }
         }
@@ -206,7 +206,7 @@ struct RestoreBackupView: View {
                     .controlSize(.large)
                 Text("Restoring Your Data")
                     .font(.headline)
-                Text("Keep liteweight open while workouts and measurements are replaced.")
+                Text("Keep liteweight open while your data is replaced.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -346,7 +346,7 @@ enum RestoreActionSheet {
     typealias RestoreResult = Result<Void, Error>
 
     static let confirmationTitle = "Restore this backup?"
-    static let confirmationMessage = "Completed workouts, saved workouts, custom exercises, saved body measurements, and the settings saved with the backup will be replaced. Any workout in progress stays unchanged. This cannot be undone."
+    static let confirmationMessage = "Completed workouts, saved workouts, custom exercises, body measurements if the backup has them, and the settings saved with the backup will be replaced. Any workout in progress stays unchanged. This cannot be undone."
 
     static func restore(
         context: NSManagedObjectContext,

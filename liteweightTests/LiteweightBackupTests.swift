@@ -414,7 +414,7 @@ class LiteweightBackupTests: XCTestCase {
             exerciseStore: exerciseStore, userDefaults: userDefaults,
             trackingDefaults: userDefaults, notesDefaults: userDefaults)
         let archive = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(archive["version"] as? Int, 7)
+        XCTAssertEqual(archive["version"] as? Int, 8)
         XCTAssertNotNil(archive["exerciseNotes"])
         XCTAssertNotNil(archive["routineNoteLinks"])
 
@@ -521,6 +521,28 @@ class LiteweightBackupTests: XCTestCase {
         )
 
         XCTAssertNil(userDefaults.data(forKey: LiteweightBackup.bodyMeasurementsStorageKey))
+    }
+
+    func testCloudBackupLeavesOutMeasurementsAndKeepsTheCurrentOnes() throws {
+        userDefaults.set(Data("current".utf8), forKey: LiteweightBackup.bodyMeasurementsStorageKey)
+        let data = try LiteweightBackup.createBackupData(
+            managedObjectContext: persistenContainer.viewContext,
+            exerciseStore: exerciseStore,
+            includesBodyMeasurements: false,
+            userDefaults: userDefaults
+        )
+        let archive = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertNil(archive["bodyMeasurementsData"])
+        XCTAssertEqual(archive["leavesOutBodyMeasurements"] as? Bool, true)
+
+        try LiteweightBackup.restoreBackupData(
+            data: data,
+            managedObjectContext: persistenContainer.viewContext,
+            exerciseStore: exerciseStore,
+            userDefaults: userDefaults
+        )
+
+        XCTAssertEqual(userDefaults.data(forKey: LiteweightBackup.bodyMeasurementsStorageKey), Data("current".utf8))
     }
 
     func testLegacyBackupWithoutMeasurementsPreservesCurrentMeasurements() throws {
@@ -891,7 +913,7 @@ class LiteweightBackupTests: XCTestCase {
         loadout.save(exerciseKey: exercise, defaults: settingsDefaults)
         let data = try settingsBackupData()
         let archive = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(archive["version"] as? Int, 7)
+        XCTAssertEqual(archive["version"] as? Int, 8)
         let blob = try XCTUnwrap((archive["appSettingsData"] as? String).flatMap { Data(base64Encoded: $0) })
         XCTAssertTrue(blob.starts(with: Data("bplist00".utf8)))
         let settings = try XCTUnwrap(PropertyListSerialization.propertyList(from: blob, format: nil) as? [String: [String: Any]])
