@@ -310,6 +310,7 @@ struct WorkoutRoutineView: View {
                             exercise: routineExercise.exercise(in: exerciseStore.exercises),
                             index: index,
                             exerciseCount: workoutRoutineExercises.count,
+                            onEdit: { hasDraftChanges = true },
                             onSave: recordDraftChange,
                             onSaveNote: { saveRoutineExerciseNote($0, for: routineExercise) },
                             onMoveUp: { moveExercise(from: index, to: index - 1) },
@@ -428,6 +429,7 @@ private struct WorkoutRoutineExerciseSection: View {
     let exercise: Exercise?
     let index: Int
     let exerciseCount: Int
+    let onEdit: () -> Void
     let onSave: () -> Void
     let onSaveNote: (String) -> Bool
     let onMoveUp: () -> Void
@@ -670,6 +672,7 @@ private struct WorkoutRoutineExerciseSection: View {
                     setCount: sets.count,
                     trackingType: trackingType,
                     previousSet: latestHistorySet(at: setIndex),
+                    onEdit: onEdit,
                     onSave: onSave,
                     onMoveUp: { onMoveSet(setIndex, setIndex - 1) },
                     onMoveDown: { onMoveSet(setIndex, setIndex + 1) },
@@ -746,6 +749,7 @@ private struct WorkoutRoutineSetRow: View {
     @AppStorage(SetTrackingPreferences.storageKey) private var trackingPreferencesData: Data?
     @State private var weightInput: String?
     @State private var repetitionsInput: String?
+    @State private var hasTypedChange = false
     @State private var showingDurationPicker = false
     @State private var showingPlateCalculator = false
     @State private var selectionFeedback = 0
@@ -754,6 +758,7 @@ private struct WorkoutRoutineSetRow: View {
     let setCount: Int
     let trackingType: SetTrackingType
     let previousSet: WorkoutSet?
+    let onEdit: () -> Void
     let onSave: () -> Void
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
@@ -781,6 +786,7 @@ private struct WorkoutRoutineSetRow: View {
             set: { input in
                 let sanitized = sanitizedDecimalInput(input)
                 guard input.isEmpty || !sanitized.isEmpty else { return }
+                noteEdit(sanitized != weightText.wrappedValue)
                 weightInput = sanitized
                 updateWeight(from: sanitized)
             }
@@ -793,10 +799,25 @@ private struct WorkoutRoutineSetRow: View {
             set: { input in
                 let sanitized = sanitizedRepetitionsInput(input)
                 guard input.isEmpty || !sanitized.isEmpty else { return }
+                noteEdit(sanitized != repetitionsText.wrappedValue)
                 repetitionsInput = sanitized
                 updateRepetitions(from: sanitized)
             }
         )
+    }
+
+    /// The editor has to know about a change while it is still being typed: closing it then asks before losing it.
+    private func noteEdit(_ changed: Bool) {
+        guard changed else { return }
+        hasTypedChange = true
+        onEdit()
+    }
+
+    /// Leaving a field that wasn't changed leaves the workout unchanged too.
+    private func saveTypedChange() {
+        guard hasTypedChange else { return }
+        hasTypedChange = false
+        onSave()
     }
 
     private var plateCalculatorTarget: Double {
@@ -998,7 +1019,7 @@ private struct WorkoutRoutineSetRow: View {
                     weightInput = displayedWeightTitle
                 } else {
                     weightInput = nil
-                    onSave()
+                    saveTypedChange()
                 }
             })
             .keyboardType(.decimalPad)
@@ -1015,7 +1036,7 @@ private struct WorkoutRoutineSetRow: View {
                     repetitionsInput = repetitionsTitle
                 } else {
                     repetitionsInput = nil
-                    onSave()
+                    saveTypedChange()
                 }
             })
             .keyboardType(.numbersAndPunctuation)
