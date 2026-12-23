@@ -18,7 +18,7 @@ let restTimerDurationFormatter: DateComponentsFormatter = {
     return formatter
 }()
 
-/// "+0:12" once a rest is over.
+/// "+00:12" once a rest is over, padded like the countdown.
 func restTimerOvertimeText(_ overtime: TimeInterval) -> String {
     "+" + (restTimerDurationFormatter.string(from: overtime.rounded(.down)) ?? "0:00")
 }

@@ -457,7 +457,7 @@ final class RestTimerStoreTests: XCTestCase {
 
         currentTime.addTimeInterval(13.6)
         XCTAssertEqual(store.restTimerOvertime ?? -1, 12.6, accuracy: 0.001)
-        XCTAssertEqual(store.restTimerOvertime.map(restTimerOvertimeText), "+0:12")
+        XCTAssertEqual(store.restTimerOvertime.map(restTimerOvertimeText), "+00:12")
         countsPastZero = false
         XCTAssertNil(store.restTimerOvertime)
         countsPastZero = true
