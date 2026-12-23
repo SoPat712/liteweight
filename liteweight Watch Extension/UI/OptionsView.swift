@@ -77,7 +77,7 @@ struct OptionsView: View {
     @ViewBuilder private func healthMetricTiles(_ snapshot: WatchWorkoutSnapshot) -> some View {
         #if DEBUG
         if store.isHealthTestWorkout {
-            tile("Avg Heart Rate", shortTitle: "Avg HR", value: "—", unit: "bpm", color: LiteweightTheme.secondaryText)
+            WatchAverageHeartRateTile(value: nil)
             tile("Active Calories", shortTitle: "Calories", value: "--", unit: "kcal", color: LiteweightTheme.metricEnergy)
         } else {
             recordedHealthMetricTiles(snapshot)
@@ -87,11 +87,11 @@ struct OptionsView: View {
         #endif
     }
     @ViewBuilder private func recordedHealthMetricTiles(_ snapshot: WatchWorkoutSnapshot) -> some View {
-        // Current BPM is not an average; keep this unknown until supplied.
-        tile("Avg Heart Rate", shortTitle: "Avg HR", value: "—", unit: "bpm", color: LiteweightTheme.secondaryText)
         if let manager = store.workoutSessionManager, manager.uuid == snapshot.workoutID {
+            WatchLiveAverageHeartRateTile(manager: manager)
             WatchLiveEnergyTile(manager: manager)
         } else {
+            WatchAverageHeartRateTile(value: WatchVitalsRow.demoHeartRate.flatMap(Double.init))
             tile("Active Calories", shortTitle: "Calories", value: WatchNumber.whole(snapshot.activeEnergyKilocalories), unit: "kcal", color: LiteweightTheme.metricEnergy)
         }
     }
@@ -139,6 +139,19 @@ private struct WatchFinishMetricTile: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
+}
+
+private struct WatchAverageHeartRateTile: View {
+    let value: Double?
+    var body: some View {
+        WatchFinishMetricTile(title: "Avg Heart Rate", shortTitle: "Avg HR", value: WatchNumber.whole(value), unit: "bpm",
+                              color: value == nil ? LiteweightTheme.secondaryText : LiteweightTheme.metricHeartRate)
+    }
+}
+
+private struct WatchLiveAverageHeartRateTile: View {
+    @ObservedObject var manager: WorkoutSessionManager
+    var body: some View { WatchAverageHeartRateTile(value: manager.averageHeartRate) }
 }
 
 private struct WatchLiveEnergyTile: View {

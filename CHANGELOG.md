@@ -25,7 +25,7 @@ The first release under the name liteweight.
 
 ### Everywhere else
 
-- An Apple Watch app that logs whole workouts by itself, with live heart rate and calories.
+- An Apple Watch app that logs whole workouts by itself, with live and average heart rate and calories.
 - Home Screen and Lock Screen widgets, Live Activities, and Siri.
 - Import from Hevy, export to CSV, full backups to a file or iCloud Drive, and saving to Apple Health.
 - Starter plans for three, four or six days a week, and more than 5,000 exercises with instructions.

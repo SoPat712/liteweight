@@ -61,6 +61,13 @@ class WorkoutSessionManager: NSObject, ObservableObject {
             }
         }
     }
+    private var _averageHeartRate: Double? {
+        willSet {
+            DispatchQueue.main.async {
+                self.objectWillChange.send()
+            }
+        }
+    }
     
     private var _startDate: Date? {
         willSet {
@@ -176,6 +183,7 @@ class WorkoutSessionManager: NSObject, ObservableObject {
         _burnedCalories = nil
         _mostRecentHeartRate = nil
         _mostRecentHeartRateDate = nil
+        _averageHeartRate = nil
         if let pendingEnd {
             self.pendingEnd = nil
             isFinalizingCollection = false
@@ -456,6 +464,7 @@ class WorkoutSessionManager: NSObject, ObservableObject {
                 self.burnedCalories = self.getBurnedCalories(workoutBuilder: workoutBuilder)
                 self.mostRecentHeartRate = self.getMostRecentHeartRate(workoutBuilder: workoutBuilder)
                 self.mostRecentHeartRateDate = self.getMostRecentHeartRateDate(workoutBuilder: workoutBuilder)
+                self.averageHeartRate = self.getAverageHeartRate(workoutBuilder: workoutBuilder)
                 self.isSavingWorkout = true
                 workoutBuilder.finishWorkout { workout, error in
                     Self.perform {
@@ -498,6 +507,7 @@ extension WorkoutSessionManager: HKLiveWorkoutBuilderDelegate {
                collectedTypes.contains(heartRate) {
                 self.mostRecentHeartRate = self.getMostRecentHeartRate(workoutBuilder: workoutBuilder)
                 self.mostRecentHeartRateDate = self.getMostRecentHeartRateDate(workoutBuilder: workoutBuilder)
+                self.averageHeartRate = self.getAverageHeartRate(workoutBuilder: workoutBuilder)
             }
             if let activeEnergyBurned = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned),
                collectedTypes.contains(activeEnergyBurned) {
@@ -534,6 +544,12 @@ extension WorkoutSessionManager {
     private func getMostRecentHeartRateDate(workoutBuilder: HKWorkoutBuilder) -> Date? {
         guard let heartRate = HKQuantityType.quantityType(forIdentifier: .heartRate) else { return nil }
         return workoutBuilder.statistics(for: heartRate)?.mostRecentQuantityDateInterval()?.end
+    }
+
+    /// The average over everything recorded so far, as HealthKit works it out for the saved workout.
+    private func getAverageHeartRate(workoutBuilder: HKWorkoutBuilder) -> Double? {
+        guard let heartRate = HKQuantityType.quantityType(forIdentifier: .heartRate) else { return nil }
+        return workoutBuilder.statistics(for: heartRate)?.averageQuantity()?.doubleValue(for: HKUnit(from: "count/min"))
     }
     
     var burnedCalories: Double? {
@@ -578,6 +594,21 @@ extension WorkoutSessionManager {
         }
         set {
             _mostRecentHeartRateDate = newValue
+        }
+    }
+
+    var averageHeartRate: Double? {
+        get {
+            if healthTestMode { return nil }
+            if let averageHeartRate = _averageHeartRate {
+                return averageHeartRate
+            }
+            guard let workoutBuilder, let averageHeartRate = getAverageHeartRate(workoutBuilder: workoutBuilder) else { return nil }
+            _averageHeartRate = averageHeartRate
+            return averageHeartRate
+        }
+        set {
+            _averageHeartRate = newValue
         }
     }
 }
