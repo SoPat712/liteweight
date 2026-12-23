@@ -21,11 +21,20 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The image's device names change with every Xcode, so take any iPhone on its newest iOS.
+      - name: Pick an iPhone simulator
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries | map(select(.key | contains("iOS")))
+            | sort_by(.key | [scan("[0-9]+") | tonumber]) | .[].value[]
+            | select(.name | startswith("iPhone")) | .udid' | tail -1)
+          test -n "$id"
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
       - name: Build and test on a simulator
         run: >
           set -o pipefail;
           xcodebuild test -project liteweight.xcodeproj -scheme liteweight
-          -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+          -destination "platform=iOS Simulator,id=$SIMULATOR"
           -resultBundlePath "$RUNNER_TEMP/tests.xcresult"
           CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
           | grep -E "error:|warning: unre|Test Case .*failed|Executed|\*\* "
