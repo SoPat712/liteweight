@@ -1762,14 +1762,14 @@ struct CurrentWorkoutView: View {
         .frame(height: workoutTopBarHeight)
     }
 
-    /// Timer control beside Finish: a compact timer glyph at rest, and the
-    /// live countdown once a rest is running.
+    /// Timer control beside Finish: a compact timer glyph, the live countdown once a rest is running, and
+    /// red overtime after it with "Count Past Zero".
     private var restTimerTopBarButton: some View {
         Button {
             actionFeedback += 1
             activeSheet = .restTimer
         } label: {
-            if restTimerIsCounting {
+            if restTimerIsCounting || restOvertime != nil {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     restTimerTopBarLabel
                 }
@@ -1779,18 +1779,26 @@ struct CurrentWorkoutView: View {
         }
         .buttonStyle(.plain)
         .frame(minWidth: LiteweightTheme.controlHeight, minHeight: LiteweightTheme.controlHeight)
-        .background(restTimerTint.opacity(0.18), in: Capsule())
+        .background(restTimerTopBarTint.opacity(0.18), in: Capsule())
         .buttonBorderShape(.capsule)
         .controlSize(.small)
-        .tint(restTimerTint)
+        .tint(restTimerTopBarTint)
         .animation(LiteweightMotion.preferred(LiteweightMotion.fade, reduceMotion: reduceMotion), value: restTimerStore.isPaused)
         .accessibilityLabel("Rest timer")
     }
 
     @ViewBuilder
     private var restTimerTopBarLabel: some View {
-        // "Count Past Zero" keeps reporting 0 once a rest is over; that is no longer a countdown.
-        if let remaining = restTimerStore.restTimerRemainingTime, remaining > 0 {
+        if let overtime = restOvertime {
+            Text(restTimerOvertimeText(overtime))
+                .font(.liteweightMetric(.subheadline, weight: .semibold))
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(LiteweightTheme.danger)
+                .contentTransition(reduceMotion ? .opacity : .numericText())
+                .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: Int(overtime))
+                .padding(.horizontal, 10)
+                .accessibilityValue("Over by \(restTimerDurationFormatter.string(from: overtime.rounded(.down)) ?? "0:00")")
+        } else if let remaining = restTimerStore.restTimerRemainingTime, remaining > 0 {
             Text(restTimerCountdownText(remaining))
                 .font(.liteweightMetric(.subheadline, weight: .semibold))
                 .fixedSize(horizontal: true, vertical: false)
@@ -1810,6 +1818,16 @@ struct CurrentWorkoutView: View {
     private var restTimerIsCounting: Bool {
         !restTimerStore.isPaused && restTimerStore.restTimerEnd != nil
             && (restTimerStore.restTimerRemainingTime ?? 0) > 0
+    }
+
+    /// Overtime counts while a set is still to come; after the last one there is nothing to be late for.
+    private var restOvertime: TimeInterval? {
+        guard let overtime = restTimerStore.restTimerOvertime, WorkoutSetFocus.next(in: workout) != nil else { return nil }
+        return overtime
+    }
+
+    private var restTimerTopBarTint: Color {
+        restOvertime == nil ? restTimerTint : LiteweightTheme.danger
     }
 
     /// Paused rest keeps the warning tint so it reads differently from a live countdown.

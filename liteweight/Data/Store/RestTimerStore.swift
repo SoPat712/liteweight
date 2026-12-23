@@ -18,6 +18,11 @@ let restTimerDurationFormatter: DateComponentsFormatter = {
     return formatter
 }()
 
+/// "+0:12" once a rest is over.
+func restTimerOvertimeText(_ overtime: TimeInterval) -> String {
+    "+" + (restTimerDurationFormatter.string(from: overtime.rounded(.down)) ?? "0:00")
+}
+
 let restTimerCustomTimes: [TimeInterval] = {
     stride(from: 30 as TimeInterval, through: 10*60, by: 5).map { $0 }
 }()
@@ -238,6 +243,14 @@ extension RestTimerStore {
         let remainingTime = restTimerEnd.timeIntervalSince(now())
         guard remainingTime >= 0 || keepRunning() else { return nil }
         return max(remainingTime, 0)
+    }
+
+    /// How long ago the rest ended, for "Count Past Zero". Nil while resting, while paused, with the setting
+    /// off, and after an hour, when it no longer says anything about the next set.
+    var restTimerOvertime: TimeInterval? {
+        guard !isPaused, keepRunning(), let restTimerEnd else { return nil }
+        let overtime = now().timeIntervalSince(restTimerEnd)
+        return overtime >= 0 && overtime < 3600 ? overtime : nil
     }
 }
 

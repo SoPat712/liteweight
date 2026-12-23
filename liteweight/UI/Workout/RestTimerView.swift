@@ -18,7 +18,7 @@ struct RestTimerView: View {
     @State private var clampFeedback = 0
     @State private var actionFeedback = 0
 
-    private var isRunning: Bool { restTimerStore.restTimerRemainingTime != nil }
+    private var isRunning: Bool { restTimerStore.isPaused || (restTimerStore.restTimerRemainingTime ?? 0) > 0 }
     private var restTimerTint: Color {
         restTimerStore.isPaused ? LiteweightTheme.warning : LiteweightTheme.metricTime
     }
@@ -59,6 +59,16 @@ struct RestTimerView: View {
                         }
                     }
                 } else {
+                    if restTimerStore.restTimerOvertime != nil {
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            Text(restTimerOvertimeText(restTimerStore.restTimerOvertime ?? 0))
+                                .font(.liteweightMetric(.title3))
+                                .foregroundStyle(LiteweightTheme.danger)
+                                .contentTransition(reduceMotion ? .opacity : .numericText())
+                                .accessibilityLabel("Rest over by")
+                                .accessibilityValue(restTimerOvertimeText(restTimerStore.restTimerOvertime ?? 0))
+                        }
+                    }
                     RestLengthRuler(value: $selectedDuration) { _ in }
                     Button {
                         actionFeedback += 1

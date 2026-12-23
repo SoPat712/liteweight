@@ -384,6 +384,7 @@ final class RestTimerStoreTests: XCTestCase {
 
     private func makeStore(
         now: @escaping () -> Date,
+        keepRunning: @escaping () -> Bool = { false },
         configureDefaults: ((UserDefaults) -> Void)? = nil,
         isAppActive: @escaping () -> Bool = { true }
     ) -> (RestTimerStore, Effects) {
@@ -395,7 +396,7 @@ final class RestTimerStoreTests: XCTestCase {
         let store = RestTimerStore(
             userDefaults: defaults,
             now: now,
-            keepRunning: { false },
+            keepRunning: keepRunning,
             notificationUpdater: { deadline, total in
                 effects.notificationUpdates.append((deadline, total))
             },
@@ -443,6 +444,30 @@ final class RestTimerStoreTests: XCTestCase {
         XCTAssertEqual(store.restTimerRemainingTime ?? -1, 75, accuracy: 0.001)
         XCTAssertEqual(store.restTimerEnd, currentTime.addingTimeInterval(75))
         XCTAssertEqual(effects.scheduledDeadlines.last, currentTime.addingTimeInterval(75))
+    }
+
+    func testOvertimeCountsUpOnlyAfterTheRestWithCountPastZero() {
+        var currentTime = Date(timeIntervalSince1970: 1_700_000_000)
+        var countsPastZero = true
+        let (store, _) = makeStore(now: { currentTime }, keepRunning: { countsPastZero })
+        XCTAssertNil(store.restTimerOvertime)
+        store.start(duration: 60)
+        currentTime.addTimeInterval(59)
+        XCTAssertNil(store.restTimerOvertime)
+
+        currentTime.addTimeInterval(13.6)
+        XCTAssertEqual(store.restTimerOvertime ?? -1, 12.6, accuracy: 0.001)
+        XCTAssertEqual(store.restTimerOvertime.map(restTimerOvertimeText), "+0:12")
+        countsPastZero = false
+        XCTAssertNil(store.restTimerOvertime)
+        countsPastZero = true
+        currentTime.addTimeInterval(3600)
+        XCTAssertNil(store.restTimerOvertime, "A rest that ended an hour ago says nothing about the next set")
+
+        store.start(duration: 60)
+        store.pause()
+        currentTime.addTimeInterval(120)
+        XCTAssertNil(store.restTimerOvertime)
     }
 
     func testAdjustToZeroCancelsAllTimerState() {

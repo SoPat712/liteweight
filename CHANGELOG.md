@@ -13,6 +13,7 @@ The first release under the name liteweight.
 - Log sets right in the list: big weight and reps fields, steppers, your previous numbers, and values filled in from
   your last set or last workout.
 - Rest timer with a ruler to set its length, per exercise if you like, on the Lock Screen and in the Dynamic Island.
+  Once a rest is over it can count up in red.
 - Plate calculator that shows the closest weight your plates can make, and a warm-up calculator.
 - Warm-up, drop and failure sets, RPE, supersets, notes, and sets measured by time or distance.
 - Finished exercises fold up to one line of colored pills, and tapping one opens it again.
@@ -27,5 +28,5 @@ The first release under the name liteweight.
 
 - An Apple Watch app that logs whole workouts by itself, with live and average heart rate and calories.
 - Home Screen and Lock Screen widgets, Live Activities, and Siri.
-- Import from Hevy, export to CSV, full backups to a file or iCloud Drive, and saving to Apple Health.
+- Import from Hevy, export to CSV, full backups to a file, backups to iCloud Drive, and saving to Apple Health.
 - Starter plans for three, four or six days a week, and more than 5,000 exercises with instructions.
