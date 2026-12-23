@@ -505,7 +505,7 @@ class LiteweightBackupTests: XCTestCase {
         }
     }
 
-    func testVersionFourWithoutMeasurementsClearsCurrentMeasurements() throws {
+    func testFullBackupWithoutMeasurementsKeepsTheCurrentOnes() throws {
         let data = try LiteweightBackup.createBackupData(
             managedObjectContext: persistenContainer.viewContext,
             exerciseStore: exerciseStore,
@@ -520,7 +520,7 @@ class LiteweightBackupTests: XCTestCase {
             userDefaults: userDefaults
         )
 
-        XCTAssertNil(userDefaults.data(forKey: LiteweightBackup.bodyMeasurementsStorageKey))
+        XCTAssertEqual(userDefaults.data(forKey: LiteweightBackup.bodyMeasurementsStorageKey), Data("current".utf8))
     }
 
     func testCloudBackupLeavesOutMeasurementsAndKeepsTheCurrentOnes() throws {

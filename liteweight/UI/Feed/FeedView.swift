@@ -2511,7 +2511,7 @@ struct BodyMeasurementsView: View {
                 Label(progressPhotoError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
             } else {
-                Text("Stored locally and included in liteweight backups.")
+                Text("Stored on this iPhone. Share Full Backup includes it; iCloud backups don’t.")
             }
         }
     }

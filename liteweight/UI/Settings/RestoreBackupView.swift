@@ -100,7 +100,7 @@ struct RestoreBackupView: View {
                 if case .unavailable(let message) = backupStore.loadState {
                     Text(message)
                 } else {
-                    Text("Restoring replaces saved data and settings while keeping any workout in progress. iCloud backups leave out body measurements and progress photos, so yours stay as they are.")
+                    Text("Restoring replaces saved data and settings while keeping any workout in progress. New iCloud backups leave out body measurements and progress photos, and restoring one keeps yours. Older ones may still replace them.")
                 }
             }
         }
@@ -373,7 +373,7 @@ enum RestoreActionSheet {
         case .success():
             return (
                 "Restore complete",
-                "Your completed workouts, saved workouts, custom exercises, and body measurements are ready.",
+                "Your completed workouts, saved workouts, and custom exercises are ready.",
                 true
             )
         case .failure(let error):

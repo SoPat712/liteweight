@@ -566,7 +566,7 @@ struct LicensesAttributionsView: View {
 
             Section {
                 attributionSectionContent(
-                    message: "liteweight caches ExerciseDB’s Gym Visual media on this device, with still images for lists and animations for demonstrations. Later launches fill missing originals over Wi-Fi. \(Exercise.mediaAttribution). Media rights are separate from catalog text licenses; OpenGym’s separately licensed artwork is not included.",
+                    message: "liteweight caches ExerciseDB’s Gym Visual media on this device, with still images for lists and animations for demonstrations. Later launches fetch missing originals over Wi-Fi for the exercises in your workouts. \(Exercise.mediaAttribution). Media rights are separate from catalog text licenses; OpenGym’s separately licensed artwork is not included.",
                     license: "Cached media",
                     links: [
                         AttributionLink(title: "Gym Visual", url: URL(string: "https://gymvisual.com/")!),

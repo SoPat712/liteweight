@@ -197,8 +197,11 @@ enum LiteweightBackup {
             appSettingsData = try? container.decodeIfPresent(Data.self, forKey: .appSettingsData)
         }
 
-        /// Backups older than version 4 don't know body measurements, and iCloud ones leave them out.
-        var replacesBodyMeasurements: Bool { version >= 4 && leavesOutBodyMeasurements != true }
+        /// Only a backup that has measurements replaces the current ones. Backups older than version 4 don't know
+        /// them, iCloud ones leave them out, and an empty one is no reason to delete what is on this iPhone.
+        var replacesBodyMeasurements: Bool {
+            version >= 4 && leavesOutBodyMeasurements != true && bodyMeasurementsData != nil
+        }
         
 //        public func encode(to encoder: Encoder) throws {
 //            let container = encoder.container(keyedBy: CodingKeys.self)
