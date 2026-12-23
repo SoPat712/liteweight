@@ -70,19 +70,28 @@ struct RestTimerView: View {
                         }
                     }
                     RestLengthRuler(value: $selectedDuration) { _ in }
-                    Button {
-                        actionFeedback += 1
-                        restTimerStore.start(duration: selectedDuration)
-                        restTimerStore.recentRestTimes.removeAll { $0 == selectedDuration }
-                        restTimerStore.recentRestTimes.insert(selectedDuration, at: 0)
-                        WorkoutLiveActivityManager.shared.refreshCurrentWorkoutRestTimer()
-                    } label: {
-                        Label("Start Rest", systemImage: "play.fill")
-                            .frame(maxWidth: .infinity)
+                    HStack(spacing: 8) {
+                        if restTimerStore.restTimerOvertime != nil {
+                            timerActionButton("Stop", systemImage: "xmark", label: "Stop counting", destructive: true) {
+                                restTimerStore.cancel()
+                                WorkoutLiveActivityManager.shared.refreshCurrentWorkoutRestTimer()
+                            }
+                            .frame(width: 72)
+                        }
+                        Button {
+                            actionFeedback += 1
+                            restTimerStore.start(duration: selectedDuration)
+                            restTimerStore.recentRestTimes.removeAll { $0 == selectedDuration }
+                            restTimerStore.recentRestTimes.insert(selectedDuration, at: 0)
+                            WorkoutLiveActivityManager.shared.refreshCurrentWorkoutRestTimer()
+                        } label: {
+                            Label("Start Rest", systemImage: "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .liteweightProminentGlassButtonStyle()
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.large)
                     }
-                    .liteweightProminentGlassButtonStyle()
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.large)
                     .frame(height: 50)
                 }
             }

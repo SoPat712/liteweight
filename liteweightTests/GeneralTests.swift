@@ -470,6 +470,33 @@ final class RestTimerStoreTests: XCTestCase {
         XCTAssertNil(store.restTimerOvertime)
     }
 
+    func testOvertimeEndsWithTheNextSetOrAfterAnHour() {
+        var currentTime = Date(timeIntervalSince1970: 1_700_000_000)
+        let (store, effects) = makeStore(now: { currentTime }, keepRunning: { true })
+        store.start(duration: 60)
+        store.endOvertime()
+        XCTAssertNotNil(store.restTimerEnd, "A rest that is still running isn't ended by a logged set")
+
+        currentTime.addTimeInterval(61)
+        effects.scheduledHandlers[0]()
+        XCTAssertEqual(effects.scheduledDeadlines.last, Date(timeIntervalSince1970: 1_700_000_000 + 60 + 3600))
+        var changes = 0
+        let observation = store.objectWillChange.sink { changes += 1 }
+        currentTime.addTimeInterval(3600)
+        effects.scheduledHandlers[1]()
+        XCTAssertEqual(changes, 1, "The views are told once that the overtime is over")
+        XCTAssertNil(store.restTimerOvertime)
+        observation.cancel()
+
+        store.start(duration: 60)
+        currentTime.addTimeInterval(90)
+        XCTAssertNotNil(store.restTimerOvertime)
+        store.endOvertime()
+        XCTAssertNil(store.restTimerOvertime)
+        XCTAssertNil(store.restTimerEnd)
+        XCTAssertEqual(effects.watchUpdates.last, .some(nil))
+    }
+
     func testAdjustToZeroCancelsAllTimerState() {
         let currentTime = Date(timeIntervalSince1970: 1_700_000_000)
         let (store, effects) = makeStore(now: { currentTime })

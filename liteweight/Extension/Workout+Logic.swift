@@ -1200,6 +1200,8 @@ enum WorkoutLiveActivityIntentHandler {
         }
         if SettingsStore.shared.autoStartRestTimer {
             RestTimerStore.shared.start(duration: restTimerDuration(for: workoutExercise))
+        } else {
+            RestTimerStore.shared.endOvertime()
         }
         WatchConnectionManager.shared.syncCurrentWorkoutSnapshot()
         WorkoutLiveActivityManager.shared.setCompleted(

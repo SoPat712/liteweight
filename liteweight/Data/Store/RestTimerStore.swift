@@ -176,10 +176,23 @@ final class RestTimerStore: ObservableObject {
             guard let self, self.expiryGeneration == generation else { return }
             self.cancelScheduledExpiry = nil
             self.announceExpiry()
+            self.scheduleOvertimeEnd()
+        }
+    }
+
+    /// Overtime runs out without any timer change, so the views have to be told once to stop counting.
+    private func scheduleOvertimeEnd() {
+        guard restTimerOvertime != nil, let restTimerEnd else { return }
+        let generation = expiryGeneration
+        cancelScheduledExpiry = expiryScheduler(restTimerEnd.addingTimeInterval(Self.maximumOvertime)) { [weak self] in
+            guard let self, self.expiryGeneration == generation else { return }
+            self.cancelScheduledExpiry = nil
+            self.objectWillChange.send()
         }
     }
 
     private func restorePersistedExpiry() {
+        scheduleOvertimeEnd()
         guard userDefaults.restTimerPausedRemaining == nil,
               let deadline = restTimerEnd, deadline.timeIntervalSince(now()) > 0.05 else { return }
         // Reapply alert ownership after relaunch and retain this deadline so
@@ -250,8 +263,10 @@ extension RestTimerStore {
     var restTimerOvertime: TimeInterval? {
         guard !isPaused, keepRunning(), let restTimerEnd else { return nil }
         let overtime = now().timeIntervalSince(restTimerEnd)
-        return overtime >= 0 && overtime < 3600 ? overtime : nil
+        return overtime >= 0 && overtime < Self.maximumOvertime ? overtime : nil
     }
+
+    private static let maximumOvertime: TimeInterval = 3600
 }
 
 extension RestTimerStore {
@@ -261,6 +276,13 @@ extension RestTimerStore {
             return
         }
         transition(start: now(), duration: duration, pausedRemaining: nil, updateWatch: !deferringWatchUpdate)
+        hasDeferredWatchUpdate = deferringWatchUpdate
+    }
+
+    /// A set logged without starting a new rest: the time since the last one says nothing about the set to come.
+    func endOvertime(deferringWatchUpdate: Bool = false) {
+        guard restTimerOvertime != nil else { return }
+        transition(start: nil, duration: nil, pausedRemaining: nil, updateWatch: !deferringWatchUpdate)
         hasDeferredWatchUpdate = deferringWatchUpdate
     }
 

@@ -3661,6 +3661,8 @@ struct CurrentWorkoutView: View {
             deferScheduledWatchWork()
             if settingsStore.autoStartRestTimer {
                 restTimerStore.start(duration: restTimerDuration(for: workoutExercise), deferringWatchUpdate: true)
+            } else {
+                restTimerStore.endOvertime(deferringWatchUpdate: true)
             }
         } else {
             // The rest belongs to the last set logged. Unchecking an older one leaves it running.
