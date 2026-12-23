@@ -7,6 +7,7 @@
 //  after the first successful download.
 //
 
+import Combine
 import Foundation
 import ImageIO
 import os.log
@@ -29,7 +30,7 @@ final class ExerciseMediaStore {
         return URLSession(configuration: configuration)
     }()
 
-    /// Catalog prefetch waits for an inexpensive path (Wi-Fi) and never deletes files.
+    /// The background fetch waits for an inexpensive path (Wi-Fi) and never deletes files.
     private let prefetchSession: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.waitsForConnectivity = true
@@ -42,6 +43,7 @@ final class ExerciseMediaStore {
     }()
 
     private var prefetchTask: Task<Void, Never>?
+    private var usedExercisesObserver: AnyCancellable?
     private let cacheDirectoryOverride: URL?
 
     init(cacheDirectoryURL: URL? = nil) {
@@ -134,32 +136,34 @@ final class ExerciseMediaStore {
         }
     }
 
-    /// Fills any missing catalogue GIFs in the background. Safe to call on every launch.
-    func prefetchCatalogue(from exercises: [Exercise]) {
+    /// Fetches the pictures of every exercise in a workout or saved workout, so those work without a
+    /// connection. The rest of the catalog downloads when it's first looked at.
+    func prefetchUsedExercises(from store: ExerciseStore) {
+        usedExercisesObserver = store.$workoutReferencedExerciseIDs
+            .removeDuplicates()
+            .sink { [weak self, weak store] ids in
+                guard let self, let store else { return }
+                self.prefetch(Self.remoteMediaURLs(of: ids, in: store.exercisesByUUID))
+            }
+    }
+
+    static func remoteMediaURLs(of ids: Set<UUID>, in exercises: [UUID: Exercise]) -> Set<URL> {
+        Set(ids.compactMap { id in
+            guard let exercise = exercises[id],
+                  let url = exercise.imageURL ?? exercise.animationURL, !url.isFileURL else { return nil }
+            return url
+        })
+    }
+
+    private func prefetch(_ urls: Set<URL>) {
         prefetchTask?.cancel()
-        let urls = uniqueMediaURLs(in: exercises)
         prefetchTask = Task.detached(priority: .utility) { [weak self] in
-            guard let self else { return }
             for url in urls {
-                if Task.isCancelled { return }
-                if self.cachedData(for: url) != nil { continue }
+                guard let self, !Task.isCancelled else { return }
+                if self.fileManager.fileExists(atPath: self.fileURL(for: url).path) { continue }
                 _ = await self.download(url, session: self.prefetchSession)
             }
         }
-    }
-
-    private func uniqueMediaURLs(in exercises: [Exercise]) -> [URL] {
-        var seen = Set<URL>()
-        var urls: [URL] = []
-        urls.reserveCapacity(exercises.count)
-        for exercise in exercises {
-            guard let url = exercise.imageURL ?? exercise.animationURL,
-                  !url.isFileURL else { continue }
-            if seen.insert(url).inserted {
-                urls.append(url)
-            }
-        }
-        return urls
     }
 
     private func download(_ remoteURL: URL, session: URLSession) async -> Data? {

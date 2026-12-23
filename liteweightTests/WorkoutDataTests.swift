@@ -511,6 +511,19 @@ final class WorkoutLiveActivityArtworkTests: XCTestCase {
         XCTAssertLessThan(data.count, 2_048, "Leave room for ActivityKit attributes and longer exercise labels")
     }
 
+    func testOnlyUsedExercisesArePictured() throws {
+        let store = ExerciseStore.shared
+        let pictured = try XCTUnwrap(store.exercises.first { ($0.imageURL ?? $0.animationURL)?.isFileURL == false })
+        let other = try XCTUnwrap(store.exercises.first {
+            ($0.imageURL ?? $0.animationURL)?.isFileURL == false
+                && ($0.imageURL ?? $0.animationURL) != (pictured.imageURL ?? pictured.animationURL)
+        })
+        let urls = ExerciseMediaStore.remoteMediaURLs(of: [pictured.uuid, UUID()], in: store.exercisesByUUID)
+        XCTAssertEqual(urls, [try XCTUnwrap(pictured.imageURL ?? pictured.animationURL)])
+        XCTAssertFalse(urls.contains(try XCTUnwrap(other.imageURL ?? other.animationURL)))
+        XCTAssertTrue(ExerciseMediaStore.remoteMediaURLs(of: [], in: store.exercisesByUUID).isEmpty)
+    }
+
     func testArtworkRejectsUntrustedFilePaths() {
         for name in ["", "../image.png", "/tmp/image.png", "a\\image.png", "image.gif", "a\u{0}.png", "https://example.com/image.png"] {
             XCTAssertNil(WorkoutLiveActivityArtwork.fileURL(for: name), name)

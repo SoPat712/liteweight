@@ -62,7 +62,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             object: nil, queue: .main
         ) { _ in HealthManager.shared.retryPendingWorkouts() }
         Shortcuts.setShortcutSuggestions()
-        ExerciseMediaStore.shared.prefetchCatalogue(from: ExerciseStore.shared.exercises)
+        ExerciseMediaStore.shared.prefetchUsedExercises(from: ExerciseStore.shared)
 //        Shortcuts.setRelevantShortcuts() // This doesn't work, the watch shows the suggestion but gets an error when executed (tested with iOS 13.4)
         if #available(iOS 14.0, *) {
             WidgetKind.lastWorkout.reloadTimelines()
