@@ -1362,9 +1362,7 @@ private struct HomeTrainingCalendar: View {
         }
         .scrollIndicators(.hidden)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
-        .navigationDestination(item: $selectedDay) { day in TrainingDayRecapView(date: day.date) }
-        .preference(key: WorkoutsLast28DaysKey.self, value: days.compactMap { $0 }.reduce(0) { $0 + workouts(on: $1).count })
-    }
+        .navigationDestination(item: $selectedDay) { day in TrainingDayRecapView(date: day.date) }    }
 
     @ViewBuilder
     private func dayCell(_ day: Date) -> some View {

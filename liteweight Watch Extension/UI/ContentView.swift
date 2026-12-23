@@ -1415,10 +1415,6 @@ private struct WatchWeightUnitPicker: View {
     }
 }
 
-// Keep the existing entry points for callers outside this file.
-struct WatchSyncView: View { var body: some View { WatchSettingsView() } }
-struct WatchUnitsView: View { var body: some View { WatchSettingsView() } }
-
 #if DEBUG
 struct ContentView_Previews: PreviewProvider { static var previews: some View { ContentView() } }
 #endif

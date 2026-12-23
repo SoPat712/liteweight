@@ -1147,34 +1147,3 @@ struct ExerciseNoteEditorSheet: View {
         .presentationDragIndicator(.visible)
     }
 }
-
-struct PinnedExerciseNote: View {
-    let title: String
-    let systemImage: String
-    let text: String
-    let onEdit: () -> Void
-
-    var body: some View {
-        Button(action: onEdit) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: systemImage)
-                    .foregroundStyle(LiteweightTheme.secondaryText)
-                    .accessibilityHidden(true)
-                (Text("\(title): ").fontWeight(.semibold) + Text(text))
-                    .foregroundStyle(LiteweightTheme.secondaryText)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text("More")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(LiteweightTheme.accent)
-            }
-            .font(.footnote)
-            .frame(minHeight: LiteweightTheme.controlHeight, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title) note")
-        .accessibilityValue(text)
-        .accessibilityHint("Opens the full note for editing")
-    }
-}

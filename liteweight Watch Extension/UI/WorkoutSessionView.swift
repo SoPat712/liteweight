@@ -73,8 +73,6 @@ struct WorkoutSessionView: View {
     }
 }
 
-struct OfflineWorkoutView: View { var body: some View { WorkoutSessionView(workoutSessionManager: nil) } }
-
 private struct WatchNowPage: View {
     @EnvironmentObject private var store: WorkoutSessionManagerStore
     @EnvironmentObject private var navigation: WatchNavigation
@@ -879,30 +877,6 @@ private struct WatchSetResult: View {
     }
 }
 
-private enum WatchPreviousSet {
-    static func text(set: WatchWorkoutSet, exercise: WatchWorkoutExercise, snapshot: WatchWorkoutSnapshot?, history: [WatchWorkoutSnapshot], includesRPE: Bool = true) -> String? {
-        guard let snapshot else { return nil }
-        let previousWorkout = history.filter { $0.startDate < snapshot.startDate && $0.workoutID != snapshot.workoutID }
-            .sorted { $0.startDate > $1.startDate }.first { workout in
-                workout.exercises.contains { $0.exerciseUuid != nil && $0.exerciseUuid == exercise.exerciseUuid }
-            }
-        let converted = previousWorkout.map { WatchWorkoutEditing.converting($0, to: snapshot.weightUnit ?? .kilogram) }
-        let previousExercise = converted?.exercises.first { $0.exerciseUuid == exercise.exerciseUuid }
-        let previousSet = previousExercise?.sets.first { $0.order == set.order && $0.completed }
-        let weight = set.previousWeight ?? previousSet?.weight
-        let reps = set.previousReps ?? previousSet?.reps
-        guard weight != nil || reps != nil || previousSet?.duration != nil || previousSet?.distance != nil else { return nil }
-        let prior = WatchWorkoutSet(order: 1, weight: weight, reps: reps, completed: true,
-                                    duration: previousSet?.duration, distance: previousSet?.distance)
-        let type = previousSet.flatMap { previousExercise?.effectiveTrackingType(for: $0) } ?? exercise.effectiveTrackingType
-        var result = prior.displayText(weightUnit: snapshot.weightUnit ?? .kilogram, trackingType: type)
-        guard result != "—" else { return nil }
-        if includesRPE, let previousSet, let rpe = previousSet.rpe,
-           previousSet.weight == weight, previousSet.reps == reps { result += " · RPE " + WatchNumber.format(rpe) }
-        return result
-    }
-}
-
 struct WatchAddExerciseView: View {
     @EnvironmentObject private var store: WorkoutSessionManagerStore
     @EnvironmentObject private var navigation: WatchNavigation
@@ -1182,41 +1156,6 @@ struct WatchRestTimerPicker: View {
     private func set(_ value: Double) {
         withAnimation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion)) { draft = max(0, min(900, value)) }
         WatchFeedback.play(.click)
-    }
-}
-
-/// Two side-by-side fields, the first wider, both as tall as the taller one.
-struct WatchSplitRow: Layout {
-    var leadingShare: CGFloat = 0.58
-    var spacing: CGFloat = 4
-    private func widths(_ total: CGFloat) -> (CGFloat, CGFloat) {
-        let first = ((total - spacing) * leadingShare).rounded()
-        return (first, max(0, total - spacing - first))
-    }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let total = proposal.width ?? 180
-        if let height = proposal.height, height.isFinite { return CGSize(width: total, height: height) }
-        let (a, b) = widths(total)
-        let heights = zip(subviews, [a, b]).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
-        return CGSize(width: total, height: heights.max() ?? 0)
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let (a, b) = widths(bounds.width)
-        var x = bounds.minX
-        for (subview, width) in zip(subviews, [a, b]) {
-            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
-            x += width + spacing
-        }
-    }
-}
-
-struct WatchStableValue: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let text: String
-    var body: some View {
-        Text(text).font(.liteweightMetric(.largeTitle)).foregroundStyle(LiteweightTheme.primaryText)
-            .contentTransition(reduceMotion ? .identity : .numericText())
-            .lineLimit(1).minimumScaleFactor(0.85)
     }
 }
 

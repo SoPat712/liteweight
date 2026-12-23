@@ -23,10 +23,6 @@ func restTimerOvertimeText(_ overtime: TimeInterval) -> String {
     "+" + (restTimerDurationFormatter.string(from: overtime.rounded(.down)) ?? "0:00")
 }
 
-let restTimerCustomTimes: [TimeInterval] = {
-    stride(from: 30 as TimeInterval, through: 10*60, by: 5).map { $0 }
-}()
-
 final class RestTimerStore: ObservableObject {
     static let shared = RestTimerStore(userDefaults: .standard)
 

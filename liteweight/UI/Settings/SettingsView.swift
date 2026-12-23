@@ -936,37 +936,6 @@ struct WorkoutCalendarView: View {
     }
 }
 
-private struct WorkoutCalendarDayView: View {
-    let date: Date
-    let workouts: [Workout]
-
-    var body: some View {
-        List {
-            Section {
-                LabeledContent("Sessions") { Text("\(workouts.count)").font(.liteweightMetric(.body, weight: .semibold)) }
-                LabeledContent("Completed Sets") {
-                    Text("\(workouts.reduce(0) { $0 + ($1.numberOfCompletedSets ?? 0) })")
-                        .font(.liteweightMetric(.body, weight: .semibold))
-                }
-                LabeledContent("Time") {
-                    Text(Workout.durationFormatter.string(from: workouts.reduce(0) { $0 + ($1.duration ?? 0) }) ?? "0m")
-                        .font(.liteweightMetric(.body, weight: .semibold))
-                }
-            }
-
-            Section("Workouts") {
-                ForEach(workouts) { workout in
-                    NavigationLink(destination: WorkoutDetailView(workout: workout)) {
-                        CalendarWorkoutRow(workout: workout, showsDate: false)
-                    }
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(date.formatted(date: .abbreviated, time: .omitted))
-    }
-}
-
 /// A finished workout: title, date and its metric line. Calendar and Apple Health share it.
 struct CalendarWorkoutRow: View {
     @EnvironmentObject private var settingsStore: SettingsStore

@@ -139,20 +139,6 @@ struct ExerciseDiagramThumbnail: View {
     }
 }
 
-struct ExerciseLibraryTag: View {
-    let title: String
-
-    var body: some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(LiteweightTheme.secondaryText)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(LiteweightTheme.field, in: Capsule())
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
 /// Shared plain-text metadata for library and selection rows.
 @MainActor
 struct ExerciseLibraryMetadata {
@@ -263,21 +249,6 @@ struct ExerciseRecencyCaption: View {
     }
 }
 
-struct ExercisesView : View {
-    @EnvironmentObject private var exerciseStore: ExerciseStore
-    var exercises: [Exercise]
-    
-    var body: some View {
-        List(exerciseStore.orderedByRecency(exercises), id: \.id) { exercise in
-            NavigationLink(destination: ExerciseDetailView(exercise: exercise)) {
-                ExerciseLibraryRow(exercise: exercise)
-            }
-        }
-        .listStyle(.insetGrouped)
-        .contentMargins(.horizontal, 10, for: .scrollContent)
-    }
-}
-
 /// Shared content for grouped library and selection lists. Search is represented
 /// by a single untitled group; browsing keeps the existing sections after Recent.
 struct ExerciseRecencyListContent<Row: View>: View {
@@ -315,14 +286,3 @@ struct ExerciseRecencyListContent<Row: View>: View {
         }
     }
 }
-
-#if DEBUG
-struct ExercisesView_Previews : PreviewProvider {
-    static var previews: some View {
-        NavigationView {
-            ExercisesView(exercises: ExerciseStore.shared.shownExercises)
-                .mockEnvironment(weightUnit: .metric)
-        }
-    }
-}
-#endif

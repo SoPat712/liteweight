@@ -582,28 +582,6 @@ private struct LiteweightRestRingArc: UIViewRepresentable {
     }
 }
 
-struct LiteweightConfirmationButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    var tint: Color = LiteweightTheme.danger
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.semibold))
-            .foregroundColor(LiteweightTheme.onAccent.opacity(isEnabled ? 1 : 0.62))
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 50)
-            .background(
-                RoundedRectangle(cornerRadius: LiteweightTheme.cornerRadius, style: .continuous)
-                    .fill(
-                        isEnabled
-                            ? tint.opacity(configuration.isPressed ? 0.76 : 1)
-                            : tint.opacity(0.34)
-                    )
-            )
-            .opacity(configuration.isPressed && isEnabled ? 0.82 : 1)
-    }
-}
-
 /// Compact Cupertino chrome for workout utilities presented from the bottom.
 extension View {
     /// Tapping a number field selects its value, so typing replaces it without a double tap.
@@ -992,89 +970,6 @@ struct EffortRatingGraph: View {
     }
 }
 
-/// Each half step is a separate segment of one continuous slanted ramp.
-struct RPEGraph: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .caption) private var labelHeight: CGFloat = 18
-    @Binding var selection: Double?
-    @State private var selectionFeedback = 0
-    @State private var lastFeedback = Date.distantPast
-
-    private func select(_ value: Double) {
-        guard selection != value else { return }
-        selection = value
-        // A fast scrub ran per-step ticks together into a buzz; keep them crisp.
-        let now = Date()
-        guard now.timeIntervalSince(lastFeedback) >= 0.06 else { return }
-        lastFeedback = now
-        selectionFeedback += 1
-    }
-
-    var body: some View {
-        VStack(spacing: 6) {
-            GeometryReader { proxy in
-                let width = max(0, (proxy.size.width - 40) / 11)
-                HStack(alignment: .bottom, spacing: 4) {
-                    ForEach(0..<11) { index in
-                        bar(index: index, width: width, totalWidth: proxy.size.width)
-                    }
-                }
-                .contentShape(Rectangle())
-                .liteweightHorizontalScrub(includingTaps: false) { location in
-                    guard width > 0 else { return }
-                    let index = min(max(Int(floor((location.x + 2) / (width + 4))), 0), 10)
-                    select(5 + Double(index) * 0.5)
-                } onEnded: { }
-            }
-            .frame(height: 96)
-
-            GeometryReader { proxy in
-                let width = max(0, (proxy.size.width - 40) / 11)
-                ForEach(0..<6) { index in
-                    Text("\(5 + index)")
-                        .font(.liteweightMetric(.caption, weight: .semibold))
-                        .foregroundStyle(LiteweightTheme.secondaryText)
-                        .position(x: CGFloat(index * 2) * (width + 4) + width / 2, y: labelHeight / 2)
-                }
-            }
-            .frame(height: labelHeight)
-            .accessibilityHidden(true)
-        }
-        // An ease: scrubbing retargets every step, and restarting springs wobbled.
-        .animation(LiteweightMotion.fade, value: selection)
-        .sensoryFeedback(.selection, trigger: selectionFeedback) { _, _ in SettingsStore.shared.workoutHaptics }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Set RPE")
-        .accessibilityValue(selection.map { "RPE \(String(format: "%g", $0)), \(RPE.title($0) ?? "")" } ?? "Not rated")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: select(min((selection ?? 4.5) + 0.5, 10))
-            case .decrement: select(max((selection ?? 5.5) - 0.5, 5))
-            default: break
-            }
-        }
-    }
-
-    private func bar(index: Int, width: CGFloat, totalWidth: CGFloat) -> some View {
-        let x0 = CGFloat(index) * (width + 4)
-        let x1 = x0 + width
-        let value = 5 + Double(index) * 0.5
-        let divisor = max(totalWidth, 1)
-        let shape = SlantedBarShape(leftHeight: 0.28 + 0.72 * x0 / divisor,
-                                    rightHeight: 0.28 + 0.72 * x1 / divisor,
-                                    cornerRadius: min(8, width / 2.6))
-        // A tap selects a bar directly; dragging across the ramp scrubs.
-        return Button { select(value) } label: {
-            shape
-                .fill(selection.map { value <= $0 } == true ? LiteweightTheme.metricEffort : Color(uiColor: .systemFill))
-                .frame(width: width)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 /// Horizontal controls yield vertical intent to their containing scroll view.
 @available(iOS 18.0, *)
 private struct LiteweightHorizontalScrubRecognizer: UIGestureRecognizerRepresentable {
@@ -1422,28 +1317,6 @@ extension View {
     func defaultScrollAnchorCompat_trailing() -> some View {
         if #available(iOS 18.0, *) {
             defaultScrollAnchor(.trailing)
-        } else {
-            self
-        }
-    }
-}
-
-struct TextCaseNil: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 14.0, *) {
-            content.textCase(nil)
-        } else {
-            content
-        }
-    }
-}
-
-extension View {
-    @ViewBuilder
-    func textCaseCompat_nil() -> some View {
-        if #available(iOS 14.0, *) {
-            textCase(nil)
         } else {
             self
         }

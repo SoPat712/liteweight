@@ -548,14 +548,6 @@ struct WatchActionLabel: View {
     }
 }
 
-struct WatchStepGlyph: View {
-    let symbol: String
-    var body: some View {
-        Image(systemName: symbol).font(.body.weight(.semibold)).frame(maxWidth: .infinity)
-            .accessibilityHidden(true)
-    }
-}
-
 /// One option-row icon treatment, shared with Watch Settings.
 struct WatchSettingsIcon: View {
     let symbol: String
@@ -668,45 +660,6 @@ struct WatchSessionMetrics: View {
     }
     private var volume: some View {
         WatchCompletedSetTotals(exercises: snapshot.exercises).text(unit: snapshot.weightUnit ?? .kilogram)
-    }
-}
-
-struct WatchWorkoutSummaryRow: View {
-    let title: String
-    let exercises: [WatchWorkoutExercise]
-    var date: Date? = nil
-    var duration: TimeInterval? = nil
-    var unit: WatchWorkoutWeightUnit = .kilogram
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.headline).foregroundStyle(LiteweightTheme.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            if let date {
-                Text(WatchNumber.dateAndTime(date)).font(.footnote).foregroundStyle(LiteweightTheme.secondaryText)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) { summaryMetrics }
-                VStack(alignment: .leading, spacing: 2) { summaryMetrics }
-            }.font(.liteweightMetric(.footnote, weight: .semibold))
-            if date == nil {
-                Text(WatchWorkoutSummary.muscles(exercises)).font(.footnote).foregroundStyle(LiteweightTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-    @ViewBuilder private var summaryMetrics: some View {
-        if let duration {
-            Text(WatchNumber.duration(duration)).foregroundColor(LiteweightTheme.metricTime)
-            + Text(" · ").foregroundColor(LiteweightTheme.secondaryText)
-            + Text(WatchNumber.count(exercises.flatMap(\.sets).filter(\.completed).count, "set")).foregroundColor(LiteweightTheme.metricSets)
-            + Text(" · ").foregroundColor(LiteweightTheme.secondaryText)
-            + WatchCompletedSetTotals(exercises: exercises).text(unit: unit)
-        } else {
-            Text(WatchNumber.count(exercises.flatMap(\.sets).count, "set")).foregroundStyle(LiteweightTheme.metricSets)
-            Text("· " + WatchNumber.count(exercises.count, "exercise")).foregroundStyle(LiteweightTheme.secondaryText)
-        }
     }
 }
 

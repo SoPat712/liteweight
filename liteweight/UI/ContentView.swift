@@ -10,8 +10,6 @@ import SwiftUI
 import CoreData
 import WorkoutDataKit
 
-let NAVIGATION_BAR_SPACING: CGFloat = 16
-
 struct ContentView : View {
     @Environment(\.managedObjectContext) private var managedObjectContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

@@ -482,23 +482,6 @@ private struct HiddenExercisesView: View {
     }
 }
 
-private struct AllExercisesView: View {
-    @ObservedObject private var filter: ExerciseGroupFilter
-    
-    init(exerciseGroups: [ExerciseGroup]) {
-        self.filter = ExerciseGroupFilter(exerciseGroups: exerciseGroups)
-    }
-    
-    var body: some View {
-        MuscleGroupSectionedExercisesView(exerciseGroups: filter.exerciseGroups)
-            .navigationTitle("All exercises")
-        .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $filter.filter, prompt: "Search exercises")
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-    }
-}
-
 #if DEBUG
 struct ExerciseCategoryView_Previews : PreviewProvider {
     static var previews: some View {
