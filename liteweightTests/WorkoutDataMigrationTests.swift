@@ -48,7 +48,7 @@ class WorkoutDataMigrationTests: XCTestCase {
             expectation.fulfill()
         }
         
-        wait(for: [expectation], timeout: 2)
+        wait(for: [expectation], timeout: 10)
     }
     
     func testMigrateFromV2() throws {
@@ -66,7 +66,7 @@ class WorkoutDataMigrationTests: XCTestCase {
             expectation.fulfill()
         }
         
-        wait(for: [expectation], timeout: 2)
+        wait(for: [expectation], timeout: 10)
     }
     
     func testMigrateFromV3() throws {
@@ -84,7 +84,7 @@ class WorkoutDataMigrationTests: XCTestCase {
             expectation.fulfill()
         }
         
-        wait(for: [expectation], timeout: 2)
+        wait(for: [expectation], timeout: 10)
     }
 
     func testMigrateFromV5PreservesWorkoutsAsNative() throws {

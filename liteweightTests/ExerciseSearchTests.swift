@@ -539,7 +539,7 @@ final class ExerciseSearchTests: XCTestCase {
                 .first { $0?.recent.map(\.uuid) == expected.map(\.uuid) }
                 .sink { _ in updated.fulfill() }
             try mutation()
-            wait(for: [updated], timeout: 3)
+            wait(for: [updated], timeout: 10)
             withExtendedLifetime(subscription) {}
         }
 

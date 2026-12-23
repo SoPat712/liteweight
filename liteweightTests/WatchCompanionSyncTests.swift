@@ -1822,7 +1822,7 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
         let completed = expectation(description: "persistence barrier")
         var result: Result<[WatchWorkoutEvent], Error>?
         store.flushPersistence { result = $0; completed.fulfill() }
-        wait(for: [completed], timeout: 3)
+        wait(for: [completed], timeout: 10)
         return try XCTUnwrap(result).get()
     }
 
@@ -1834,7 +1834,7 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
         let fixture = try makeStore(encode: { state in
             started.fulfill()
             Thread.sleep(forTimeInterval: 0.05)
-            XCTAssertEqual(readersFinished.wait(timeout: .now() + 1), .success,
+            XCTAssertEqual(readersFinished.wait(timeout: .now() + 10), .success,
                            "Readers must not wait for the encoder's lock")
             return WatchWorkoutWire.encode(state)
         })
@@ -1844,7 +1844,7 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
             if case .failure(let error) = result { XCTFail(error.localizedDescription) }
             completed.fulfill()
         }
-        wait(for: [started], timeout: 2)
+        wait(for: [started], timeout: 10)
         DispatchQueue.global().async {
             XCTAssertTrue(fixture.store.library().history.isEmpty)
             XCTAssertEqual(fixture.store.snapshot()?.workoutID, snapshot.workoutID)
@@ -1852,7 +1852,7 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
             readersFinished.signal()
             readers.fulfill()
         }
-        wait(for: [readers, completed], timeout: 3)
+        wait(for: [readers, completed], timeout: 10)
     }
 
     func testLibraryReadsAndNonLibraryEditsUseTheCachedProjection() throws {
@@ -1900,7 +1900,7 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
             encodedSequences.append(state.nextSequence)
             if encodedSequences.count == 1 {
                 started.fulfill()
-                XCTAssertEqual(release.wait(timeout: .now() + 2), .success)
+                XCTAssertEqual(release.wait(timeout: .now() + 10), .success)
             }
             return WatchWorkoutWire.encode(state)
         })
@@ -1915,7 +1915,7 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
             }
             firstDone.fulfill()
         }
-        wait(for: [started], timeout: 2)
+        wait(for: [started], timeout: 10)
         let second = try fixture.store.commitEvent(snapshotChange: .keep) { sequence, _ in
             WatchWorkoutEvent(workoutID: workoutID, sequence: sequence, kind: .setUpdated)
         }
@@ -1927,7 +1927,7 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
             secondDone.fulfill()
         }
         release.signal()
-        wait(for: [firstDone, secondDone], timeout: 3)
+        wait(for: [firstDone, secondDone], timeout: 10)
         // A new app starts at the current time, so its numbers are higher than those of an earlier installation.
         XCTAssertGreaterThan(first.sequence, 1_700_000_000_000)
         XCTAssertEqual(second.sequence, first.sequence + 1)

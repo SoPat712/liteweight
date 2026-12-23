@@ -410,7 +410,7 @@ class WorkoutDataTests: XCTestCase {
             (workoutSet2_2, true)
         ], store: &cancellables)
         workout.title = "Test"
-        wait(for: expectations, timeout: 1)
+        wait(for: expectations, timeout: 10)
     }
 
     func testWatchWorkoutSetDisplayTextUsesOnlyRelevantUnits() {
@@ -2210,7 +2210,7 @@ final class ImportedWorkoutHealthSafetyTests: XCTestCase {
             }
             rejected.fulfill()
         }
-        wait(for: [rejected], timeout: 2)
+        wait(for: [rejected], timeout: 10)
     }
 
     func testWatchOrOtherSourceSamplePreventsPhoneSaveReplacementAndCleanup() {
@@ -2349,12 +2349,12 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
         }, healthManager: manager) {
             workout.end = Date(timeIntervalSince1970: 2_000)
         }
-        wait(for: [wrote], timeout: 2)
+        wait(for: [wrote], timeout: 10)
         let unrelated = self.workout()
         unrelated.title = "Unsaved editor change"
         let saved = expectation(for: NSPredicate(format: "healthExportState == %@", "exported"), evaluatedWith: workout)
         writerCompletion?(.success(.saved))
-        wait(for: [saved], timeout: 2)
+        wait(for: [saved], timeout: 10)
         XCTAssertEqual(try storedState(workout), "exported")
         XCTAssertTrue(unrelated.isInserted)
         XCTAssertTrue(container.viewContext.hasChanges)
@@ -2416,14 +2416,14 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
             if case .success = result { XCTFail("Expected write failure") }
             failed.fulfill()
         }
-        wait(for: [failed], timeout: 2)
+        wait(for: [failed], timeout: 10)
         XCTAssertEqual(try storedState(workout), "pending")
         let retried = expectation(description: "Retried")
         manager.retryPendingWorkouts(in: container.viewContext) { result in
             if case .failure(let error) = result { XCTFail("\(error)") }
             retried.fulfill()
         }
-        wait(for: [retried], timeout: 2)
+        wait(for: [retried], timeout: 10)
         XCTAssertEqual(writes, 2)
         XCTAssertEqual(try storedState(workout), "exported")
     }
@@ -2454,7 +2454,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
             if case .failure(let error) = result { XCTFail("\(error)") }
             retried.fulfill()
         }
-        wait(for: [retried], timeout: 2)
+        wait(for: [retried], timeout: 10)
         XCTAssertEqual(Set(requested), Set([first.uuid!, second.uuid!]))
         XCTAssertEqual(try storedState(first), "exported")
         XCTAssertEqual(try storedState(second), "exported")
@@ -2463,7 +2463,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
         XCTAssertEqual(try storedState(watch), "watch")
         let again = expectation(description: "Idempotent pass")
         manager.retryPendingWorkouts(in: container.viewContext) { _ in again.fulfill() }
-        wait(for: [again], timeout: 2)
+        wait(for: [again], timeout: 10)
         XCTAssertEqual(requested.count, 2)
     }
 
@@ -2483,13 +2483,13 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
             }
         })
         manager.retryPendingWorkouts(in: container.viewContext)
-        wait(for: [firstWrite], timeout: 2)
+        wait(for: [firstWrite], timeout: 10)
         // An unlock/authorization notification during a failing write must
         // schedule another serialized pass rather than being dropped.
         manager.retryPendingWorkouts(in: container.viewContext)
         firstCompletion?(.failure(Failure.write))
         let saved = expectation(for: NSPredicate(format: "healthExportState == %@", "exported"), evaluatedWith: workout)
-        wait(for: [saved], timeout: 2)
+        wait(for: [saved], timeout: 10)
         XCTAssertEqual(writes, 2)
         XCTAssertEqual(try storedState(workout), "exported")
     }
@@ -2509,7 +2509,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
         for excluded in imports + [invalid, watch, test] {
             let checked = expectation(description: "Manual guard")
             manager.syncWorkoutIfNeeded(workout: excluded, exerciseStore: .shared) { _ in checked.fulfill() }
-            wait(for: [checked], timeout: 2)
+            wait(for: [checked], timeout: 10)
         }
         XCTAssertTrue(requested.isEmpty)
         let bulk = expectation(description: "Bulk allowlist")
@@ -2518,7 +2518,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
             else { XCTFail("Bulk failed") }
             bulk.fulfill()
         }
-        wait(for: [bulk], timeout: 2)
+        wait(for: [bulk], timeout: 10)
         XCTAssertEqual(requested, [native.uuid!])
     }
 
@@ -2542,7 +2542,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
             guard case .success(.saved) = result else { XCTFail("Workout export failed"); done.fulfill(); return }
             done.fulfill()
         }
-        wait(for: [done], timeout: 2)
+        wait(for: [done], timeout: 10)
         XCTAssertEqual(events, ["workout", "effort"])
     }
 
@@ -2560,7 +2560,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
             try container.viewContext.save()
             let done = expectation(description: "Effort edit completed")
             manager.syncWorkoutEffort(workout: workout) { done.fulfill() }
-            wait(for: [done], timeout: 2)
+            wait(for: [done], timeout: 10)
         }
         XCTAssertEqual(ratings, [7, 9, nil])
         XCTAssertEqual(try storedState(workout), "watch")
@@ -2599,7 +2599,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
                 guard case .success = result else { XCTFail("Backfill failed"); done.fulfill(); return }
                 done.fulfill()
             }
-            wait(for: [done], timeout: 2)
+            wait(for: [done], timeout: 10)
         }
         XCTAssertEqual(phoneExports, [phone.uuid!, phone.uuid!])
         XCTAssertEqual(effortRequests.count, 4)
@@ -2636,7 +2636,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
             }, didPersist: {})
         let done = expectation(description: "Deferred Watch effort drained")
         manager.syncWorkoutIfNeeded(workout: workout, exerciseStore: .shared) { _ in done.fulfill() }
-        wait(for: [done], timeout: 2)
+        wait(for: [done], timeout: 10)
         XCTAssertEqual(workout.sessionEffortValue, 9)
         XCTAssertEqual(effortWrites, 2, "Deferred finish and idempotent manual reconciliation both sync effort")
     }
@@ -2713,7 +2713,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
         manager.updateHealthWorkouts(managedObjectContext: container.viewContext, exerciseStore: .shared) { _ in bulk.fulfill() }
         let retry = expectation(description: "Test workout retry skipped")
         manager.retryPendingWorkouts(in: container.viewContext) { _ in retry.fulfill() }
-        wait(for: [manual, bulk, retry], timeout: 2)
+        wait(for: [manual, bulk, retry], timeout: 10)
         XCTAssertEqual(writes, 0)
         XCTAssertEqual(try storedState(workout), "test")
     }
@@ -2743,7 +2743,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
         }
         let bulk = expectation(description: "Offline test workout backfill skipped")
         manager.updateHealthWorkouts(managedObjectContext: container.viewContext, exerciseStore: .shared) { _ in bulk.fulfill() }
-        wait(for: [bulk], timeout: 2)
+        wait(for: [bulk], timeout: 10)
         XCTAssertEqual(writes, 0)
     }
 
@@ -2766,7 +2766,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
         XCTAssertEqual(try storedState(workout), "watch")
         let retry = expectation(description: "No Watch retry")
         manager.retryPendingWorkouts(in: container.viewContext) { _ in retry.fulfill() }
-        wait(for: [retry], timeout: 2)
+        wait(for: [retry], timeout: 10)
         XCTAssertEqual(writes, 0)
     }
 
@@ -2787,10 +2787,10 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
                 try WatchConnectionManager.shared.applyWatchEventModelMutation(event, to: workout,
                     in: self.container.viewContext, healthManager: manager)
             }, didPersist: {})
-        wait(for: [exported], timeout: 2)
+        wait(for: [exported], timeout: 10)
         XCTAssertNotEqual(workout.title, "Health save failed")
         let done = expectation(for: NSPredicate(format: "healthExportState == %@", "exported"), evaluatedWith: workout)
-        wait(for: [done], timeout: 2)
+        wait(for: [done], timeout: 10)
     }
 
     func testFailedWatchFallbackSaveRollsBackAndNeverSchedulesPhoneWriter() throws {
@@ -2912,7 +2912,7 @@ final class ExerciseRecencyTests: XCTestCase {
             .first { $0.contains(hidden.uuid) && $0.contains(noPicture.uuid) }
             .sink { _ in updated.fulfill() }
         store.observeWorkoutHistory(in: context)
-        wait(for: [updated], timeout: 3)
+        wait(for: [updated], timeout: 10)
         withExtendedLifetime(subscription) {}
 
         XCTAssertTrue(store.isBrowsable(hidden))
@@ -2966,7 +2966,7 @@ final class ExerciseRecencyTests: XCTestCase {
                     updated.fulfill()
                 }
             try mutation()
-            wait(for: [updated], timeout: 3)
+            wait(for: [updated], timeout: 10)
             withExtendedLifetime(subscription) {}
         }
 

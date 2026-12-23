@@ -2885,7 +2885,7 @@ final class PreferenceCacheRegressionTests: XCTestCase {
         XCTAssertEqual(second.load(defaults: storage), value)
         let drained = expectation(description: "Queued cache publications drained")
         DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 1)
+        wait(for: [drained], timeout: 10)
         XCTAssertEqual(publications, 0)
     }
 

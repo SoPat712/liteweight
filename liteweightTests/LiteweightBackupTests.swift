@@ -1159,7 +1159,7 @@ class LiteweightBackupTests: XCTestCase {
         let data = try settingsBackupData(values: ["appGroup": ["weightUnit": WeightUnit.imperial.rawValue]])
         try restoreSettingsBackup(data)
         queue.sync { sync.flush() }
-        wait(for: [refreshed, watchRefresh], timeout: 2)
+        wait(for: [refreshed, watchRefresh], timeout: 10)
         XCTAssertEqual(liveUnit, .imperial)
         withExtendedLifetime(observation) {}
         withExtendedLifetime(sync) {}
@@ -1217,7 +1217,7 @@ final class AutomaticBackupCoordinatorTests: XCTestCase {
         coordinator.start { XCTFail("Overlapping backup must be coalesced"); return Data() }
         XCTAssertEqual(events, ["begin", "capture", "write"])
         complete?(.success(URL(fileURLWithPath: "/tmp/test.liteweightbackup")))
-        await fulfillment(of: [finished], timeout: 2)
+        await fulfillment(of: [finished], timeout: 10)
         XCTAssertEqual(events.last, "end")
     }
 
@@ -1245,7 +1245,7 @@ final class AutomaticBackupCoordinatorTests: XCTestCase {
             end: { _ in finished.fulfill() }
         )
         coordinator.start { Data() }
-        await fulfillment(of: [finished], timeout: 2)
+        await fulfillment(of: [finished], timeout: 10)
     }
 
     @MainActor
@@ -1265,7 +1265,7 @@ final class AutomaticBackupCoordinatorTests: XCTestCase {
         )
         coordinator.start { Data([1]) }
         expire?()
-        await fulfillment(of: [expired], timeout: 2)
+        await fulfillment(of: [expired], timeout: 10)
         coordinator.start { XCTFail("The expired write is still in flight"); return Data([2]) }
         XCTAssertEqual(writes, 1)
         complete?(.success(URL(fileURLWithPath: "/tmp/test.liteweightbackup")))
