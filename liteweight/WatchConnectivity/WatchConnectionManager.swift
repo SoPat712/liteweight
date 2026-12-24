@@ -348,7 +348,9 @@ class WatchConnectionManager: NSObject, ObservableObject {
 
 extension WatchConnectionManager: WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        os_log("Session activation completed isActivated=%@ error=%@", log: .watch, type: .info, String(describing: activationState == .activated), error?.localizedDescription ?? "nil") // printing activationState directly doesn't work
+        if let error {
+            os_log("The Watch connection didn't open: %{public}@", log: .watch, type: .error, error.localizedDescription)
+        }
         publishConnectionStatus()
         DispatchQueue.main.async {
             self.noteWatchReachability(activationState == .activated && session.isReachable)
@@ -382,13 +384,11 @@ extension WatchConnectionManager: WCSessionDelegate {
     }
     
     func sessionDidBecomeInactive(_ session: WCSession) {
-        os_log("Session did become inactive", log: .watch, type: .debug)
         publishConnectionStatus()
         liveMetrics.clear()
     }
     
     func sessionDidDeactivate(_ session: WCSession) {
-        os_log("Session was deactivated", log: .watch, type: .debug)
         publishConnectionStatus()
         connectivityQueue.async {
             self.lastSentSnapshotContent = nil
@@ -398,32 +398,23 @@ extension WatchConnectionManager: WCSessionDelegate {
             #endif
         }
         preferenceSync.resetTransmission()
-        // connect to the new Apple Watch
-        os_log("Reactivating session", log: .watch, type: .debug)
+        // Another Watch was paired: the session has to be opened again for it.
         activateSession()
     }
     
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String : Any]) {
-        os_log("Received Watch application context", log: .watch, type: .debug)
-        
         receive(message: applicationContext)
     }
     
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String : Any]) {
-        os_log("Received Watch user info", log: .watch, type: .debug)
-        
         receive(message: userInfo)
     }
     
     func session(_ session: WCSession, didReceiveMessage message: [String : Any]) {
-        os_log("Received Watch message", log: .watch, type: .debug)
-        
         receive(message: message)
     }
     
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
-        os_log("Received Watch message with reply", log: .watch, type: .debug)
-        
         receive(message: message, replyHandler: replyHandler)
     }
 
@@ -452,7 +443,6 @@ extension WatchConnectionManager: WCSessionDelegate {
     
     func sessionReachabilityDidChange(_ session: WCSession) {
         let reachable = session.activationState == .activated && session.isReachable
-        os_log("Session reachability did change isReachable=%@", log: .watch, type: .debug, String(describing: reachable))
         publishConnectionStatus()
         DispatchQueue.main.async { self.noteWatchReachability(reachable) }
         guard reachable else { return }

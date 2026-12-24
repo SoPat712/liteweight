@@ -1130,7 +1130,6 @@ extension WatchTraining {
     ///                 acknowledge readiness locally, including during recovery.
     func ensurePreparedWorkoutSession(configuration: HKWorkoutConfiguration, completion: @escaping (Result<Void, Error>) -> Void) {
         WorkoutRecorder.perform {
-            os_log("Ensuring prepared workout session")
             #if DEBUG
             if let manager = self.recorder, manager.isFinalizingWorkout,
                !self.isHealthTestWorkout {
@@ -1273,7 +1272,6 @@ extension WatchTraining {
                            savesToHealth: Bool = true,
                            healthTestMode: Bool? = nil) {
         WorkoutRecorder.perform {
-            os_log("Ending workout session start=%@ end=%@ title=%@ uuid=%@", start as NSDate, end as NSDate, title ?? "nil", uuid as NSUUID)
             if !notifyPhone { WatchWorkoutStore.shared.rememberTerminalWorkout(uuid) }
             // A delayed finish for A must have no effect on active workout B,
             // including preference/provenance changes and HealthKit teardown.
@@ -1365,7 +1363,6 @@ extension WatchTraining {
     
     func discardWorkoutSession(uuid: UUID, notifyPhone: Bool = true) {
         WorkoutRecorder.perform {
-            os_log("Discarding workout session uuid=%@", uuid as NSUUID)
             if !notifyPhone { WatchWorkoutStore.shared.rememberTerminalWorkout(uuid) }
             guard self.targetsCurrentWorkout(uuid) else { return }
             var discardSnapshot = self.workoutSnapshot
@@ -1399,7 +1396,6 @@ extension WatchTraining {
     
     func discardWorkoutSession() {
         WorkoutRecorder.perform {
-            os_log("Discarding workout session")
             let recordedID = self.recorder?.uuid
             var discardSnapshot = self.workoutSnapshot
             if let snapshotID = discardSnapshot?.workoutID,

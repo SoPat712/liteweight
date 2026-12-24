@@ -299,8 +299,7 @@ private struct WatchRatingScale: View {
     }
 }
 
-// WorkoutDataKit is not linked by the Watch app. Mirror RPE.allowedValues and
-// the titles in WorkoutDataKit/Model/RPE.swift, shortened for a single Watch line.
+// The Watch app doesn't link WorkoutDataKit, so this repeats RPE.allowedValues. Each description fits one Watch line.
 // This scale is only for set RPE; workout effort retains its separate 1–10 scale.
 enum WatchSetRPEScale {
     static let allowedValues = Array(stride(from: 5.0, through: 10.0, by: 0.5))

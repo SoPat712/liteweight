@@ -100,8 +100,8 @@ extension NotificationManager {
         queue.async {
             self.replacePending(.startedWorkout) { _ in
                 let content = UNMutableNotificationContent()
-                content.title = "Your workout was started"
-                content.body = "Open liteweight to launch the Apple Watch companion."
+                content.title = "Workout started"
+                content.body = "Open liteweight on your iPhone to use your Apple Watch with it."
                 return (content, nil)
             }
         }
@@ -127,8 +127,8 @@ extension NotificationManager {
     private func planUnfinishedWorkoutReminder(_ identifier: NotificationIdentifier, minutes: Double) {
         replacePending(identifier) { settings in
             let content = UNMutableNotificationContent()
-            content.title = "Unfinished workout"
-            content.body = "You have an unfinished workout. Do you want to finish it?"
+            content.title = "Still training?"
+            content.body = "Your workout is still open. Finish it when you're done."
             content.sound = settings.soundSetting == .enabled ? .default : nil
             return (content, UNTimeIntervalNotificationTrigger(timeInterval: minutes * 60, repeats: false))
         }
@@ -185,7 +185,7 @@ extension NotificationManager {
 
     /// Replaces the planned rest alert. Without a deadline it is only removed.
     func updateRestTimerUpNotificationRequest(deadline: Date?, totalTime: TimeInterval? = nil, playsSound: Bool) {
-        var title = "You've rested enough!"
+        var title = "Rest Complete"
         if let length = totalTime.map(restTimerText) {
             title += " (\(length))"
         }
@@ -231,7 +231,7 @@ extension NotificationManager {
 
             let content = UNMutableNotificationContent()
             content.title = restAlert.title
-            content.body = "Back to work 💪"
+            content.body = "Ready for your next set."
             content.categoryIdentifier = NotificationIdentifier.restTimerUp.rawValue
             // A rest only matters while it's happening, so this one gets through a Focus that allows such alerts.
             content.interruptionLevel = .timeSensitive

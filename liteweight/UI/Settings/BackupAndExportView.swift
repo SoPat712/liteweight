@@ -333,7 +333,6 @@ struct BackupAndExportView: View {
         formatter.dateFormat = "yyyy-MM-dd"
         prepareExport(.fullBackup, filename: "\(formatter.string(from: Date())).\(LiteweightBackup.backupFilenameExtension)",
                       errorTitle: "Could Not Create Backup") { context in
-            os_log("Creating backup data", log: .backup, type: .default)
             return try LiteweightBackup.createBackupData(managedObjectContext: context, exerciseStore: store)
         }
     }

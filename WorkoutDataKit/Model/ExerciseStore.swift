@@ -576,17 +576,11 @@ extension ExerciseStore {
         steps: [String] = [],
         tips: [String] = []
     ) throws -> Exercise {
-        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { throw CustomExerciseMutationError.invalidTitle }
+        guard let title = Self.trimmedOrNil(title) else { throw CustomExerciseMutationError.invalidTitle }
         guard !exercises.contains(where: {
             Self.hasTitle(title, exercise: $0)
         }) else {
             throw CustomExerciseMutationError.duplicateTitle(title)
-        }
-
-        var description = description?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let d = description, d.isEmpty {
-            description = nil
         }
 
         var customExercises = try loadCustomExercisesForMutation()
@@ -595,7 +589,7 @@ extension ExerciseStore {
             catalogNumber: Exercise.customCatalogNumber,
             title: title,
             alias: [],
-            description: description,
+            description: Self.trimmedOrNil(description),
             primaryMuscle: primaryMuscle,
             secondaryMuscle: secondaryMuscle,
             equipment: type.equipment.map { [$0] } ?? [],
@@ -620,17 +614,11 @@ extension ExerciseStore {
         steps: [String] = [],
         tips: [String] = []
     ) throws -> Exercise {
-        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { throw CustomExerciseMutationError.invalidTitle }
+        guard let title = Self.trimmedOrNil(title) else { throw CustomExerciseMutationError.invalidTitle }
         guard !exercises.contains(where: {
             $0.uuid != uuid && Self.hasTitle(title, exercise: $0)
         }) else {
             throw CustomExerciseMutationError.duplicateTitle(title)
-        }
-
-        var description = description?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let d = description, d.isEmpty {
-            description = nil
         }
 
         var customExercises = try loadCustomExercisesForMutation()
@@ -643,7 +631,7 @@ extension ExerciseStore {
             catalogNumber: existingExercise.catalogNumber,
             title: title,
             alias: existingExercise.alias,
-            description: description,
+            description: Self.trimmedOrNil(description),
             primaryMuscle: primaryMuscle,
             secondaryMuscle: secondaryMuscle,
             equipment: type.equipment.map { [$0] } ?? [],
@@ -684,9 +672,12 @@ extension ExerciseStore {
     }
 
     private func sanitizedInstructionItems(_ items: [String]) -> [String] {
-        items
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        items.compactMap(Self.trimmedOrNil)
+    }
+
+    private static func trimmedOrNil(_ text: String?) -> String? {
+        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     @discardableResult

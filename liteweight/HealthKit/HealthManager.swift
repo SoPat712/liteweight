@@ -102,56 +102,6 @@ extension HealthManager {
         var id: Kind { kind }
     }
 
-    enum AuthorizationError: LocalizedError {
-        case unavailable
-        case denied
-
-        var errorDescription: String? {
-            switch self {
-            case .unavailable:
-                return "Apple Health is not available on this device."
-            case .denied:
-                return "liteweight could not access Apple Health. You can review access in the Health app or iPhone Settings."
-            }
-        }
-    }
-
-    // completion is called on a background queue!
-    private func requestPermissions(
-        toShare typesToShare: Set<HKSampleType>?,
-        read typesToRead: Set<HKObjectType>?,
-        completion: @escaping (Result<Void, Error>) -> Void
-    ) {
-        os_log("Requesting HealthKit permissions share=%@ read=%@", log: .health, type: .default, typesToShare ?? [], typesToRead ?? [])
-        
-        guard HKHealthStore.isHealthDataAvailable() else {
-            os_log("HealthKit is not available on this device", log: .health, type: .error)
-            completion(.failure(AuthorizationError.unavailable))
-            return
-        }
-
-        #if DEBUG
-        // Simulator screenshot runs can't pre-grant Health; skip the system sheet.
-        if ProcessInfo.processInfo.arguments.contains("-liteweightSkipHealthAuthorization") {
-            completion(.failure(AuthorizationError.denied))
-            return
-        }
-        #endif
-
-        healthStore.requestAuthorization(toShare: typesToShare, read: typesToRead) { (success, error) in
-            guard success else {
-                os_log("Could not request health authorization: %@", log: .health, type: .fault, error?.localizedDescription ?? "nil")
-                completion(.failure(error ?? AuthorizationError.denied))
-                return
-            }
-            completion(.success(()))
-            if typesToShare?.contains(HKObjectType.workoutType()) == true,
-               self.healthStore.authorizationStatus(for: .workoutType()) == .sharingAuthorized {
-                DispatchQueue.main.async { self.retryPendingWorkouts() }
-            }
-        }
-    }
-    
     /// Requests the body-composition types liteweight can exchange with Apple Health.  Limb and
     /// chest circumferences remain local because HealthKit has no matching quantity types.
     func requestBodyMeasurementPermission(completion: @escaping (Result<Void, Error>) -> Void) {
@@ -716,56 +666,8 @@ extension HealthManager {
         // The caller captures provenance before deleting the managed object.
         guard eligibility == .eligible else { return }
         mutationCoordinator.enqueue { finish in
-            self.performDeleteWorkout(uuid: uuid, completion: finish)
+            self.removeWorkoutFromHealth(uuid: uuid, completion: finish)
         }
-    }
-
-    private func performDeleteWorkout(uuid: UUID, completion: @escaping () -> Void) {
-        let uuidPredicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [uuid.uuidString])
-
-        os_log("Deleting HealthKit workout with uuid=%@", log: .health, uuid as NSUUID)
-        let query = HKSampleQuery(
-            sampleType: .workoutType(),
-            predicate: uuidPredicate,
-            limit: HKObjectQueryNoLimit,
-            sortDescriptors: nil) { (query, samples, error) in
-                if let error = error {
-                    os_log("Could not query HealthKit workout with uuid=%@: %@", log: .health, type: .fault, uuid as NSUUID, error.localizedDescription)
-                    completion()
-                    return
-                }
-                // The Watch app saves its recordings under its own source, whose ID starts with this app's. Health may
-                // refuse to delete those from here, so they go separately and can't keep this app's own copy alive.
-                let appID = Bundle.main.bundleIdentifier ?? ""
-                let matching = (samples as? [HKWorkout]) ?? []
-                let watchSamples = matching.filter {
-                    let source = $0.sourceRevision.source
-                    return source != .default() && !appID.isEmpty && source.bundleIdentifier.hasPrefix(appID)
-                }
-                if !watchSamples.isEmpty {
-                    self.healthStore.delete(watchSamples) { success, error in
-                        os_log("Deleting the Watch's HealthKit workout uuid=%@ success=%d %@", log: .health, type: .info,
-                               uuid as NSUUID, success, error?.localizedDescription ?? "")
-                    }
-                }
-                let workoutSamples = matching.filter { $0.sourceRevision.source == .default() }
-                guard !workoutSamples.isEmpty else {
-                    os_log("No HealthKit workout with uuid=%@", log: .health, type: .fault, uuid as NSUUID)
-                    completion()
-                    return
-                }
-                
-                self.healthStore.delete(workoutSamples) { success, error in
-                    guard success else {
-                        os_log("Could not delete HealthKit workout with uuid=%@: %@", log: .health, type: .fault, uuid as NSUUID, error?.localizedDescription ?? "nil")
-                        completion()
-                        return
-                    }
-                    os_log("Successfully deleted HealthKit workout with uuid=%@", log: .health, type: .info, uuid as NSUUID)
-                    completion()
-                }
-        }
-        healthStore.execute(query)
     }
 
     /// Reconciles the HealthKit samples owned by this local measurement entry.

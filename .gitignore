@@ -1,48 +1,18 @@
-# Created by https://www.gitignore.io/api/xcode
-
+# Finder and build output
 .DS_Store
-
-### Xcode ###
-# Xcode
-#
-# gitignore contributors: remember to update Global/Xcode.gitignore, Objective-C.gitignore & Swift.gitignore
-
-## Build generated
 build/
 .build/
 DerivedData/
+*.gcno
 
-## Various settings
-*.pbxuser
-!default.pbxuser
-*.mode1v3
-!default.mode1v3
-*.mode2v3
-!default.mode2v3
-*.perspectivev3
-!default.perspectivev3
+# Xcode: one person's window layout and settings. The project, its shared scheme and the resolved
+# package versions are tracked.
 xcuserdata/
-
-## Other
-*.moved-aside
+*.xcuserstate
 *.xccheckout
 *.xcscmblueprint
 
-### Xcode Patch ###
-*.xcodeproj/*
-!*.xcodeproj/project.pbxproj
-!*.xcworkspace/contents.xcworkspacedata
-# The shared scheme and the resolved package versions
-!*.xcodeproj/xcshareddata/
-!*.xcodeproj/project.xcworkspace/
-*.xcodeproj/project.xcworkspace/*
-!*.xcodeproj/project.xcworkspace/contents.xcworkspacedata
-!*.xcodeproj/project.xcworkspace/xcshareddata/
-*.xcodeproj/project.xcworkspace/xcshareddata/*
-!*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
-/*.gcno
-
-# Local-only material: third-party references and signing scratch files
+# Local-only material: third-party references, signing scratch files and the signing team
 reference-material/
 codesign[0-9]*
 Config/Signing.local.xcconfig
