@@ -44,13 +44,9 @@ final class RestTimerStore: ObservableObject {
                 playsSound: SettingsStore.shared.workoutSounds
             )
         },
-        watchUpdater: @escaping (Date?) -> Void = { end in
-            guard let uuid = WatchConnectionManager.shared.currentWatchWorkoutUuid else { return }
-            WatchConnectionManager.shared.updateWatchWorkoutRestTimer(
-                end: end,
-                keepRunning: SettingsStore.shared.keepRestTimerRunning,
-                uuid: uuid
-            )
+        watchUpdater: @escaping (Date?) -> Void = { _ in
+            // The snapshot reads the timer from here.
+            WatchConnectionManager.shared.syncCurrentWorkoutSnapshot(soon: true)
         },
         expiryScheduler: @escaping ExpiryScheduler = { deadline, handler in
             let workItem = DispatchWorkItem(block: handler)

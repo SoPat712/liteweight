@@ -2300,25 +2300,3 @@ final class WatchWorkoutStoreConcurrencyTests: XCTestCase {
     }
 }
 #endif // WATCH_WORKOUT_STORE_TESTS
-
-final class PendingWatchUserInfoTests: XCTestCase {
-    func testActivationDrainKeepsLifecycleOrderAndLatestFieldPerWorkout() throws {
-        var pending = liteweight.PendingWatchUserInfo()
-        let firstID = UUID().uuidString, secondID = UUID().uuidString
-        func selection(_ value: String, workoutID: String) -> [String: Any] {
-            [PayloadKey.updateWorkoutSessionSelectedSet: [PayloadKey.Arg.uuid: workoutID, PayloadKey.Arg.text: value]]
-        }
-        pending.enqueue([PayloadKey.startWorkoutSession: [PayloadKey.Arg.uuid: firstID]])
-        pending.enqueue(selection("Old", workoutID: firstID))
-        pending.enqueue(selection("Other workout", workoutID: secondID))
-        pending.enqueue(selection("Latest", workoutID: firstID))
-        pending.enqueue([PayloadKey.endWorkoutSession: [PayloadKey.Arg.uuid: firstID]])
-        let drained = pending.takeAll()
-        XCTAssertEqual(drained.count, 4)
-        XCTAssertNotNil(drained[0][PayloadKey.startWorkoutSession])
-        XCTAssertEqual((drained[1][PayloadKey.updateWorkoutSessionSelectedSet] as? [String: Any])?[PayloadKey.Arg.text] as? String, "Other workout")
-        XCTAssertEqual((drained[2][PayloadKey.updateWorkoutSessionSelectedSet] as? [String: Any])?[PayloadKey.Arg.text] as? String, "Latest")
-        XCTAssertNotNil(drained[3][PayloadKey.endWorkoutSession])
-        XCTAssertTrue(pending.takeAll().isEmpty, "A second activation callback cannot replay the drained commands")
-    }
-}

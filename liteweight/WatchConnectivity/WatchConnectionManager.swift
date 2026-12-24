@@ -31,40 +31,6 @@ final class WatchWorkoutMetricsStore: ObservableObject {
     }
 }
 
-/// Before activation, retain lifecycle commands in order and only the latest
-/// value for each legacy workout field. Snapshots/preferences keep their own
-/// existing coalescing and content-deduplication paths.
-struct PendingWatchUserInfo {
-    private var payloads: [[String: Any]] = []
-
-    mutating func enqueue(_ payload: [String: Any]) {
-        let fields = [PayloadKey.updateWorkoutSessionStart, PayloadKey.updateWorkoutSessionEnd,
-                      PayloadKey.updateWorkoutSessionRestTimer, PayloadKey.updateWorkoutSessionSelectedSet]
-        if payload.count == 1, let field = fields.first(where: { payload[$0] != nil }),
-           let arguments = payload[field] as? [String: Any],
-           let workoutID = arguments[PayloadKey.Arg.uuid] as? String {
-            payloads.removeAll {
-                ($0[field] as? [String: Any])?[PayloadKey.Arg.uuid] as? String == workoutID
-            }
-        }
-        payloads.append(payload)
-    }
-
-    mutating func takeAll() -> [[String: Any]] {
-        let result = payloads
-        payloads.removeAll()
-        return result
-    }
-}
-
-/// The following behaviour was tested on watchOS 6.2 and iOS 13.4:
-/// When the watch app is not reachable, data often won't arrive until the app is opened. Sometimes the data arrives, but then the watch only answers when the watch app is opened.
-
-/// - BUG:
-///     When using the intents extension, and the app is completely closed and then launched by Siri in the background, the app restarts *every* time before receiving a message from the watch. Because of that, when the prepared message arrives, the app is restarted and the preparedHandler is nil.
-///     I think this is a bug, because when the app was already in background before that, this doesn't happen.
-///     Tested on iOS 13.4, watchOS 6.2, Xcode 11.
-
 class WatchConnectionManager: NSObject, ObservableObject {
     static let shared = WatchConnectionManager()
 
@@ -77,6 +43,9 @@ class WatchConnectionManager: NSObject, ObservableObject {
     let liveMetrics = WatchWorkoutMetricsStore()
     
     private let session = WCSession.default
+    /// Commands and answers. Workouts, preferences and the library have their own ways, because only their latest state counts.
+    let sender: MessageSender
+    let launcher = WatchConnectionManager.makeLauncher()
 
     private struct EventLedger: Codable {
         var recentEventIDs: [UUID] = []
@@ -95,6 +64,7 @@ class WatchConnectionManager: NSObject, ObservableObject {
     private var selectedWatchSetUuid: UUID?
     private var pendingSnapshot: WatchWorkoutSnapshot?
     private var pendingSnapshotBuild: DispatchWorkItem?
+    private var pendingSnapshotIsSoon = false
     private var pendingWatchAdoption = false
     private var lastSentSnapshotContent: Data?
     private var workoutThumbnailCache: [UUID: Data] = [:]
@@ -102,7 +72,6 @@ class WatchConnectionManager: NSObject, ObservableObject {
     private var librarySaveObserver: AnyCancellable?
     private let connectivityQueue = DispatchQueue(label: "liteweight.phoneConnectivity", qos: .utility)
     // Accessed only on connectivityQueue; activation drains each pending item once.
-    private var pendingUserInfo = PendingWatchUserInfo()
     private var pendingEventAcknowledgements = Set<UUID>()
     private lazy var preferenceSync = WatchPreferenceSyncManager(queue: connectivityQueue,
         transmit: { [weak self] payload in
@@ -134,13 +103,6 @@ class WatchConnectionManager: NSObject, ObservableObject {
     private var libraryBuildGeneration: UInt64 = 0
     private var retainedTransferFiles = Set<URL>()
 
-    private struct PendingPrepareRequest {
-        let workoutID: UUID
-        let preparedHandler: PrepareHandler
-        let errorHandler: StartWatchCompanionErrorHandler?
-    }
-    private var pendingPrepareRequest: PendingPrepareRequest?
-
     /// Workouts whose phone changes went to WatchConnectivity while the Watch was
     /// out of reach, and when it went out of reach. Main queue only; they decide
     /// the logger's out-of-sync warning, never what is sent.
@@ -168,6 +130,7 @@ class WatchConnectionManager: NSObject, ObservableObject {
         } else {
             eventLedger = EventLedger()
         }
+        sender = MessageSender(queue: connectivityQueue, session: session)
         super.init()
         refreshWatchWorkoutAwaitingOpen()
         observeLibraryChanges()
@@ -330,12 +293,18 @@ class WatchConnectionManager: NSObject, ObservableObject {
     }
     
     func activateSession() {
-        guard WCSession.isSupported() else {
-            os_log("WatchConnectivity is not supported on this device", log: .watch, type: .error)
-            return
+        if attachToSession() { session.activate() }
+    }
+
+    /// False on a device that can't be used with a Watch.
+    private func attachToSession() -> Bool {
+        let canHaveWatch = WCSession.isSupported()
+        if canHaveWatch {
+            session.delegate = self
+        } else {
+            os_log("This device can't be used with a Watch", log: .watch, type: .error)
         }
-        session.delegate = self
-        session.activate()
+        return canHaveWatch
     }
 
     /// Re-reads the current pairing/install/reachability state for settings.
@@ -343,16 +312,10 @@ class WatchConnectionManager: NSObject, ObservableObject {
     /// its current values immediately. Otherwise the activation delegate will
     /// publish when WatchConnectivity has actually completed the request.
     func refreshConnectionStatus() {
-        guard WCSession.isSupported() else {
-            publishConnectionStatus()
-            return
-        }
-
-        session.delegate = self
-        if session.activationState == .activated {
-            publishConnectionStatus()
-        } else {
+        if attachToSession(), session.activationState != .activated {
             session.activate()
+        } else {
+            publishConnectionStatus()
         }
     }
     
@@ -377,15 +340,6 @@ class WatchConnectionManager: NSObject, ObservableObject {
             self.connectionRevision &+= 1
         }
     }
-    
-    typealias PrepareHandler = (() -> Void)
-    private var preparedHandler: PrepareHandler?
-    
-    typealias StartWatchCompanionErrorHandler = ((Error) -> Void)
-    
-    let selectedSetChangePublisher = PassthroughSubject<(WorkoutSet?, UUID), Never>()
-    var selectedSetChangePublisherCancellable: Cancellable?
-    var selectedSetCancellable: Cancellable?
 }
 
 extension WatchConnectionManager: WCSessionDelegate {
@@ -394,13 +348,8 @@ extension WatchConnectionManager: WCSessionDelegate {
         publishConnectionStatus()
         DispatchQueue.main.async {
             self.noteWatchReachability(activationState == .activated && session.isReachable)
-            guard activationState == .activated else {
-                if let pending = self.pendingPrepareRequest {
-                    self.pendingPrepareRequest = nil
-                    pending.errorHandler?(error ?? GenericError(description: "Activating Watch connectivity was unsuccessful"))
-                }
-                return
-            }
+            self.launcher.connectionChanged(isConnected: activationState == .activated, error: error)
+            guard activationState == .activated else { return }
             self.connectivityQueue.async {
                 self.removeAbandonedTransferFiles()
                 self.preferenceSync.applyReceived(session.receivedApplicationContext)
@@ -409,14 +358,13 @@ extension WatchConnectionManager: WCSessionDelegate {
                 } catch {
                     os_log("Could not clear obsolete Watch context: %@", log: .watch, type: .error, error.localizedDescription)
                 }
-                self.flushPendingUserInfo()
+                self.sender.sendWaiting()
                 let acknowledgements = self.pendingEventAcknowledgements
                 self.pendingEventAcknowledgements.removeAll()
                 for eventID in acknowledgements { self.acknowledge(eventID: eventID, replyHandler: nil) }
                 self.preferenceSync.requestSync()
             }
             self.syncLogRPE()
-            self.resumePendingPrepareRequest()
             #if DEBUG
             self.syncHealthTestMode()
             #endif
@@ -587,27 +535,14 @@ extension WatchConnectionManager {
         } else if let eventData = message[PayloadKey.workoutEvent] as? Data,
            let event = WatchWorkoutWire.decode(WatchWorkoutEvent.self, from: eventData) {
             handleWorkoutEvent(event, replyHandler: replyHandler)
-        } else if let prepared = message[PayloadKey.preparedWorkoutSession] as? Bool, prepared {
-            DispatchQueue.main.async { self.handlePreparedWorkoutSessionMessage() }
+        } else if WatchReply.isPrepared(message) {
+            watchIsPrepared()
             replyHandler?([:])
         } else {
             replyHandler?([:])
         }
     }
     
-    private func handlePreparedWorkoutSessionMessage() {
-        os_log("Handling prepared workout session message", log: .watch)
-        
-        guard let preparedHandler = self.preparedHandler else {
-            // if we receive this message and no one is listening for this, tell the watch to unprepare
-            os_log("No prepare handler is set", log: .watch, type: .error)
-            ignorePreparedWatchWorkout()
-            return
-        }
-        
-        preparedHandler()
-        self.preparedHandler = nil
-    }
 }
 
 // MARK: - Durable watch edits
@@ -736,7 +671,7 @@ extension WatchConnectionManager {
         return context
     }
 
-    private func retireSnapshotDelivery(workoutID: UUID) {
+    func retireSnapshotDelivery(workoutID: UUID) {
         Self.recordPhoneFinalization(workoutID)
         guard Thread.isMainThread else {
             DispatchQueue.main.async { self.retireSnapshotDelivery(workoutID: workoutID) }
@@ -2156,12 +2091,15 @@ extension WatchConnectionManager {
 
     /// Publishes the complete current workout through application context (the
     /// durable latest value) and an immediate message when the Watch is reachable.
-    func syncCurrentWorkoutSnapshot(allowWatchAdoption: Bool = false) {
+    /// Changes shortly after each other go out together. `soon` is for the rest timer, whose countdown is watched.
+    func syncCurrentWorkoutSnapshot(allowWatchAdoption: Bool = false, soon: Bool = false) {
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { self.syncCurrentWorkoutSnapshot(allowWatchAdoption: allowWatchAdoption) }
+            DispatchQueue.main.async { self.syncCurrentWorkoutSnapshot(allowWatchAdoption: allowWatchAdoption, soon: soon) }
             return
         }
         pendingWatchAdoption = pendingWatchAdoption || allowWatchAdoption
+        pendingSnapshotIsSoon = soon || (pendingSnapshotIsSoon && pendingSnapshotBuild != nil)
+        let delay = pendingSnapshotIsSoon ? 0.1 : 0.75
         pendingSnapshotBuild?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -2171,7 +2109,7 @@ extension WatchConnectionManager {
             self.publishCurrentWorkoutSnapshot(allowWatchAdoption: allowAdoption)
         }
         pendingSnapshotBuild = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func publishCurrentWorkoutSnapshot(allowWatchAdoption: Bool) {
@@ -2478,7 +2416,7 @@ extension WatchConnectionManager {
         for transfer in session.outstandingFileTransfers
         where transfer.file.metadata?[marker] as? Bool == true {
             if let workoutID {
-                let id = (transfer.file.metadata?[PayloadKey.Arg.uuid] as? String).flatMap(UUID.init(uuidString:))
+                let id = (transfer.file.metadata?[PayloadKey.workoutID] as? String).flatMap(UUID.init(uuidString:))
                     ?? (try? Data(contentsOf: transfer.file.fileURL)).flatMap {
                         WatchWorkoutWire.decode(WatchWorkoutSnapshot.self, from: $0)?.workoutID
                     }
@@ -2607,7 +2545,7 @@ extension WatchConnectionManager {
                 var metadata: [String: Any] = [
                     Self.snapshotTransferMarker: true,
                     PayloadKey.workoutSnapshot: true,
-                    PayloadKey.Arg.uuid: snapshot.workoutID.uuidString,
+                    PayloadKey.workoutID: snapshot.workoutID.uuidString,
                     "schemaVersion": WatchWorkoutWire.schemaVersion
                 ]
                 #if DEBUG
@@ -2661,316 +2599,12 @@ extension WatchConnectionManager {
         return true
     }
 
-    /// wrapper to send either via message or transfer, depending on what's available
-    private func sendUserInfo(userInfo: [String : Any]) {
-        connectivityQueue.async {
-            self.pendingUserInfo.enqueue(userInfo)
-            self.flushPendingUserInfo()
-        }
-    }
-
-    private func flushPendingUserInfo() {
-        dispatchPrecondition(condition: .onQueue(connectivityQueue))
-        guard isActivated else { return }
-        for userInfo in pendingUserInfo.takeAll() {
-            if isReachable {
-                os_log("Messaging userInfo=%@", log: .watch, type: .debug, userInfo)
-                session.sendMessage(userInfo, replyHandler: nil) { error in
-                    os_log("Messaging not possible, falling back to transfering", log: .watch, type: .fault)
-                    self.connectivityQueue.async {
-                        // Activation can be lost between send and its error callback.
-                        if self.isActivated {
-                            self.session.transferUserInfo(userInfo)
-                        } else {
-                            self.pendingUserInfo.enqueue(userInfo)
-                        }
-                    }
-                }
-            } else {
-                os_log("Transfering userInfo=%@", log: .watch, type: .debug, userInfo)
-                session.transferUserInfo(userInfo)
-            }
-        }
-    }
-    
-    
-    /// - NOTE: If in the prepare handler a workout session isn't started, a ignorePreparedWorkoutSession should be send
-    func prepareWatchWorkout(workoutID: UUID? = nil,
-                             startWatchCompanionErrorHandler: StartWatchCompanionErrorHandler? = nil,
-                             preparedHandler: @escaping PrepareHandler) {
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async {
-                self.prepareWatchWorkout(workoutID: workoutID,
-                                         startWatchCompanionErrorHandler: startWatchCompanionErrorHandler,
-                                         preparedHandler: preparedHandler)
-            }
-            return
-        }
-        os_log("Preparing watch app", log: .watch, type: .default)
-        guard isActivated else {
-            guard let workoutID else {
-                startWatchCompanionErrorHandler?(
-                    GenericError(description: "Watch connectivity is not active"))
-                activateSession()
-                return
-            }
-            pendingPrepareRequest = PendingPrepareRequest(
-                workoutID: workoutID,
-                preparedHandler: preparedHandler,
-                errorHandler: startWatchCompanionErrorHandler)
-            os_log("Deferring Watch preparation until connectivity activates", log: .watch, type: .info)
-            activateSession()
-            return
-        }
-        beginPreparingWatch(workoutID: workoutID, startWatchCompanionErrorHandler: startWatchCompanionErrorHandler,
-                            preparedHandler: preparedHandler)
-    }
-
-    private func beginPreparingWatch(
-        workoutID: UUID?,
-        startWatchCompanionErrorHandler: StartWatchCompanionErrorHandler?,
-        preparedHandler: @escaping PrepareHandler
-    ) {
-        #if DEBUG
-        var isTestWorkout = SettingsStore.shared.healthTestMode
-        if let workoutID {
-            let context = WorkoutDataStorage.shared.persistentContainer.viewContext
-            context.performAndWait {
-                if let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first,
-                   workout.uuid == workoutID, workout.healthExportState == "test" {
-                    isTestWorkout = true
-                }
-            }
-        }
-        if isTestWorkout {
-            // Send the start/snapshot directly. Asking HealthKit to launch and
-            // prepare the Watch can race the preference delivery and create a
-            // session for a test whose phone preference has since been disabled.
-            preparedHandler()
-            return
-        }
-        #endif
-        self.preparedHandler = preparedHandler // set here, because the prepare message can be received even before startWatchApp() completion fires
-        os_log("Using HKHealthStore to open watch app", log: .watch, type: .default)
-        HealthManager.shared.healthStore.startWatchApp(with: HealthManager.shared.workoutConfiguration) { success, error in
-            guard success else {
-                // This happens when app is in background (e.g. when started from an intent)
-                os_log("HKHealthStore could not open watch app: %@", log: .watch, type: .fault, error?.localizedDescription ?? "nil")
-                self.preparedHandler = nil
-                startWatchCompanionErrorHandler?(error ?? GenericError(description: "Opening the watch app was unsuccessful"))
-                return
-            }
-            os_log("Successfully opened watch app", log: .watch, type: .info)
-        }
-    }
-
-    private func resumePendingPrepareRequest() {
-        dispatchPrecondition(condition: .onQueue(.main))
-        guard let pending = pendingPrepareRequest else { return }
-        pendingPrepareRequest = nil
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
-        context.perform {
-            do {
-                guard let workout = try context.fetch(Workout.currentWorkoutFetchRequest).first,
-                      workout.uuid == pending.workoutID,
-                      !workout.isImported else {
-                    os_log("Discarding stale deferred Watch preparation", log: .watch, type: .info)
-                    return
-                }
-                self.beginPreparingWatch(workoutID: pending.workoutID, startWatchCompanionErrorHandler: pending.errorHandler,
-                                         preparedHandler: pending.preparedHandler)
-            } catch {
-                pending.errorHandler?(error)
-            }
-        }
-    }
-    
-    /// Tells the watch that it should not expect an answer to its prepared message
-    func ignorePreparedWatchWorkout() {
-        os_log("Notifying watch app that prepared message was ignored", log: .watch, type: .default)
-        
-        sendUserInfo(userInfo: [PayloadKey.ignoredPreparedWorkoutSession : true])
-    }
-    
-    func startWatchWorkout(start: Date, uuid: UUID, isHealthTestWorkout: Bool = false) {
-        os_log("Starting watch workout", log: .watch, type: .default)
-        
-        if currentWatchWorkoutUuid != nil {
-            os_log("Overwriting currentWatchWorkoutUuid", log: .watch, type: .error)
-        }
-        var arguments: [String: Any] = [PayloadKey.Arg.start: start, PayloadKey.Arg.uuid: uuid.uuidString]
-        #if DEBUG
-        arguments[PayloadKey.healthTestMode] = SettingsStore.shared.healthTestMode
-        arguments[PayloadKey.Arg.isHealthTestWorkout] = isHealthTestWorkout
-        #endif
-        sendUserInfo(userInfo: [PayloadKey.startWorkoutSession: arguments])
-        currentWatchWorkoutUuid = uuid
-        syncCurrentWorkoutSnapshot()
-    }
-    
-    func updateWatchWorkoutStart(start: Date, uuid: UUID) {
-        os_log("Updating watch workout start date", log: .watch, type: .default)
-        
-        if currentWatchWorkoutUuid != uuid {
-            os_log("Sending update watch workout start date for different uuid", log: .watch, type: .error)
-        }
-        sendUserInfo(userInfo: [PayloadKey.updateWorkoutSessionStart : [PayloadKey.Arg.start : start, PayloadKey.Arg.uuid : uuid.uuidString]])
-    }
-    
-    func updateWatchWorkoutEnd(end: Date?, uuid: UUID) {
-        os_log("Updating watch workout end date", log: .watch, type: .default)
-        
-        if currentWatchWorkoutUuid != uuid {
-            os_log("Sending update watch workout end date for different uuid", log: .watch, type: .error)
-        }
-        if let end = end {
-            sendUserInfo(userInfo: [PayloadKey.updateWorkoutSessionEnd : [PayloadKey.Arg.end : end, PayloadKey.Arg.uuid : uuid.uuidString]])
-        } else {
-            sendUserInfo(userInfo: [PayloadKey.updateWorkoutSessionEnd : [PayloadKey.Arg.uuid : uuid.uuidString]])
-        }
-    }
-    
-    func updateWatchWorkoutRestTimer(end: Date?, keepRunning: Bool?, uuid: UUID) {
-        os_log("Updating watch workout rest timer end", log: .watch, type: .default)
-        
-        if currentWatchWorkoutUuid != uuid {
-            os_log("Sending update watch workout rest timer end for different uuid", log: .watch, type: .error)
-        }
-        
-        var args: [String : Any] = [PayloadKey.Arg.uuid : uuid.uuidString]
-        if let end = end {
-            args[PayloadKey.Arg.end] = end
-        }
-        if let keepRunning = keepRunning {
-            args[PayloadKey.Arg.keepRestTimerRunning] = keepRunning
-        }
-        
-        sendUserInfo(userInfo: [PayloadKey.updateWorkoutSessionRestTimer : args])
-        syncCurrentWorkoutSnapshot()
-    }
-    
-    func updateWatchWorkoutSelectedSet(text: String?, uuid: UUID) {
-        os_log("Updating watch workout selected set", log: .watch, type: .default)
-        
-        if currentWatchWorkoutUuid != uuid {
-            os_log("Sending update watch workout selected set for different uuid", log: .watch, type: .error)
-        }
-        if let text = text {
-            sendUserInfo(userInfo: [PayloadKey.updateWorkoutSessionSelectedSet : [PayloadKey.Arg.text : text, PayloadKey.Arg.uuid : uuid.uuidString]])
-        } else {
-            sendUserInfo(userInfo: [PayloadKey.updateWorkoutSessionSelectedSet : [PayloadKey.Arg.uuid : uuid.uuidString]])
-        }
-        syncCurrentWorkoutSnapshot()
-    }
-    
-    func finishWatchWorkout(start: Date, end: Date, title: String?, uuid: UUID, savesToHealth: Bool = true,
-                            healthTestMode: Bool = false) {
-        os_log("Finishing watch workout", log: .watch, type: .default)
-        retireSnapshotDelivery(workoutID: uuid)
-        
-        if currentWatchWorkoutUuid != uuid {
-             os_log("Sending finish watch workout for different uuid", log: .watch, type: .error)
-        }
-        var arguments: [String: Any] = [PayloadKey.Arg.start: start, PayloadKey.Arg.end: end,
-                                       PayloadKey.Arg.uuid: uuid.uuidString]
-        if let title { arguments[PayloadKey.Arg.title] = title }
-        if !savesToHealth { arguments[PayloadKey.Arg.savesToHealth] = false }
-        #if DEBUG
-        arguments[PayloadKey.healthTestMode] = healthTestMode || SettingsStore.shared.healthTestMode
-        #endif
-        sendUserInfo(userInfo: [PayloadKey.endWorkoutSession: arguments])
-        currentWatchWorkoutUuid = nil
-    }
-    
-    func discardWatchWorkout(uuid: UUID) {
-        os_log("Discarding watch workout", log: .watch, type: .default)
-        Self.recordDeletedWorkoutIDs([uuid])
-        retireSnapshotDelivery(workoutID: uuid)
-        
-        if currentWatchWorkoutUuid != uuid {
-            os_log("Sending discard watch workout for different uuid", log: .watch, type: .error)
-        }
-        sendUserInfo(userInfo: [PayloadKey.discardWorkoutSession : [PayloadKey.Arg.uuid : uuid.uuidString]])
-        currentWatchWorkoutUuid = nil
-    }
-    
     private static let discardedOnWatchKey = "discardedOnWatchWorkoutUuid"
 
     /// Discarded on the Watch, but still being logged here.
     static func wasDiscardedOnWatch(_ workoutID: UUID?) -> Bool {
         guard let workoutID else { return false }
         return UserDefaults.standard.string(forKey: discardedOnWatchKey) == workoutID.uuidString
-    }
-
-    var currentWatchWorkoutUuid: UUID? {
-        get {
-            UserDefaults.standard.watchWorkoutUuid
-        }
-        set {
-            let previous = UserDefaults.standard.watchWorkoutUuid
-            guard newValue != previous, !Self.wasDiscardedOnWatch(newValue) else { return }
-            UserDefaults.standard.watchWorkoutUuid = newValue
-            liveMetrics.clear()
-        }
-    }
-}
-
-extension WatchConnectionManager {
-    func prepareAndStartWatchWorkout(workout: Workout, startWatchCompanionErrorHandler: StartWatchCompanionErrorHandler? = nil) {
-        // Historical imports must never become a Watch HealthKit session.
-        guard !workout.isImported, let workoutID = workout.uuid else { return }
-        prepareWatchWorkout(workoutID: workoutID,
-                            startWatchCompanionErrorHandler: startWatchCompanionErrorHandler) {
-            self.startWatchWorkout(workout: workout)
-        }
-    }
-    
-    private func startWatchWorkout(workout: Workout) {
-        guard let context = workout.managedObjectContext else {
-            os_log("Workout context is nil", log: .watch, type: .error)
-            self.ignorePreparedWatchWorkout()
-            return
-        }
-        
-        context.perform {
-            guard workout.isCurrentWorkout, !workout.isImported else {
-                os_log("Workout is no longer an eligible current workout", log: .watch, type: .error)
-                self.ignorePreparedWatchWorkout()
-                return
-            }
-            guard let start = workout.start else {
-                os_log("Start not set on workout", log: .watch, type: .error)
-                self.ignorePreparedWatchWorkout()
-                assertionFailure("start should always be set at this point")
-                return
-            }
-            guard let uuid = workout.uuid else {
-                os_log("UUID not set on workout", log: .watch, type: .error)
-                self.ignorePreparedWatchWorkout()
-                assertionFailure("uuid is a required property")
-                return
-            }
-            self.startWatchWorkout(start: start, uuid: uuid, isHealthTestWorkout: workout.healthExportState == "test")
-        }
-    }
-}
-
-extension WatchConnectionManager {
-    func updateAndObserveWatchWorkoutSelectedSet(workoutSet: WorkoutSet?, uuid: UUID) {
-        selectedWatchSetUuid = workoutSet?.uuid
-        if selectedSetChangePublisherCancellable == nil {
-            selectedSetChangePublisherCancellable = selectedSetChangePublisher
-                .debounce(for: .milliseconds(500), scheduler: DispatchQueue.main)
-                .drop { self.currentWatchWorkoutUuid != $0.1 }
-                .map { ($0.0?.resultTitle(weightUnit: SettingsStore.shared.weightUnit), $0.1) }
-                .removeDuplicates { $0.0 == $1.0 }
-                .sink { self.updateWatchWorkoutSelectedSet(text: $0.0, uuid: $0.1) }
-        }
-        
-        selectedSetChangePublisher.send((workoutSet, uuid))
-        selectedSetCancellable = workoutSet?.objectWillChange
-            .map { _ in (workoutSet, uuid) }
-            .subscribe(selectedSetChangePublisher)
     }
 }
 

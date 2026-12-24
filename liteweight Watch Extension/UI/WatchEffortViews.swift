@@ -181,7 +181,7 @@ private struct WatchRatingReadoutBudget {
 }
 
 private struct WatchRatingPageLayout<Readout: View, Scale: View>: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isLuminanceReduced) private var reducedLuminance
     let title: String

@@ -50,9 +50,9 @@ enum WatchFeedback {
 }
 
 class NotificationManager: NSObject {
-    static let shared = NotificationManager(notificationCenter: UNUserNotificationCenter.current())
-    
-    let notificationCenter: UNUserNotificationCenter
+    static let shared = NotificationManager()
+
+    private let notificationCenter = UNUserNotificationCenter.current()
     private static let restIdentifier = "light.watch.restComplete"
     private struct RestAlert: Equatable {
         let workoutID: UUID
@@ -64,10 +64,9 @@ class NotificationManager: NSObject {
     private var completedRest: RestAlert?
     private var playedRest: RestAlert?
     
-    init(notificationCenter: UNUserNotificationCenter) {
-        self.notificationCenter = notificationCenter
+    private override init() {
         super.init()
-        self.notificationCenter.delegate = self
+        notificationCenter.delegate = self
     }
 
     func syncRestNotification(_ snapshot: WatchWorkoutSnapshot?, force: Bool = false) {

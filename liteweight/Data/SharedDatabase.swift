@@ -43,24 +43,10 @@ extension WorkoutDataStorage {
 
 /// What a set of changes means outside the database. Values only: the objects may only be read on their context's queue.
 struct WorkoutChangeEffects {
-    struct WatchStart: Equatable {
-        let start: Date
-        let uuid: UUID
-    }
-
-    struct WatchEnd: Equatable {
-        /// nil when the end was removed.
-        let end: Date?
-        let uuid: UUID
-    }
-
     let affectsWidgets: Bool
     let affectsWatchSnapshot: Bool
-    private(set) var watchStart: WatchStart?
-    private(set) var watchEnd: WatchEnd?
 
-    /// - Parameter watchWorkoutID: the workout that is running on the Watch.
-    init(changes: NSManagedObjectContext.ObjectChanges, watchWorkoutID: UUID?) {
+    init(changes: NSManagedObjectContext.ObjectChanges, isWatchInUse: Bool) {
         // A fault has no changes that matter, and reading its properties would load it.
         let updatedWorkouts = changes.updated
             .compactMap { $0 as? Workout }
@@ -70,21 +56,8 @@ struct WorkoutChangeEffects {
             || changes.deleted.contains { $0 is Workout }
             || updatedWorkouts.contains { !$0.isCurrentWorkout }
 
-        guard let watchWorkoutID else {
-            affectsWatchSnapshot = false
-            return
-        }
-        affectsWatchSnapshot = [changes.inserted, changes.updated, changes.deleted].contains { objects in
+        affectsWatchSnapshot = isWatchInUse && [changes.inserted, changes.updated, changes.deleted].contains { objects in
             objects.contains { $0 is Workout || $0 is WorkoutExercise || $0 is WorkoutSet }
-        }
-
-        guard let workout = updatedWorkouts.first(where: { $0.isCurrentWorkout && $0.uuid == watchWorkoutID }) else { return }
-        let changedKeys = workout.changedValuesForCurrentEvent().keys
-        if changedKeys.contains("start"), let start: Date = workout.start {
-            watchStart = WatchStart(start: start, uuid: watchWorkoutID)
-        }
-        if changedKeys.contains("end") {
-            watchEnd = WatchEnd(end: workout.end, uuid: watchWorkoutID)
         }
     }
 }
@@ -103,7 +76,7 @@ private enum WorkoutChangeObserver {
             .store(in: &subscriptions)
 
         let effects = changes
-            .map { WorkoutChangeEffects(changes: $0, watchWorkoutID: WatchConnectionManager.shared.currentWatchWorkoutUuid) }
+            .map { WorkoutChangeEffects(changes: $0, isWatchInUse: WatchConnectionManager.shared.currentWatchWorkoutUuid != nil) }
             .share()
 
         effects
@@ -119,18 +92,6 @@ private enum WorkoutChangeObserver {
             .filter(\.affectsWatchSnapshot)
             .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
             .sink { _ in WatchConnectionManager.shared.syncCurrentWorkoutSnapshot() }
-            .store(in: &subscriptions)
-
-        effects
-            .compactMap(\.watchStart)
-            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
-            .sink { WatchConnectionManager.shared.updateWatchWorkoutStart(start: $0.start, uuid: $0.uuid) }
-            .store(in: &subscriptions)
-
-        effects
-            .compactMap(\.watchEnd)
-            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
-            .sink { WatchConnectionManager.shared.updateWatchWorkoutEnd(end: $0.end, uuid: $0.uuid) }
             .store(in: &subscriptions)
 
         ThisWeekWidgetUpdates.start(in: context)

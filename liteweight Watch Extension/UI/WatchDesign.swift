@@ -302,7 +302,7 @@ struct WatchVitalsInset: ViewModifier {
     var showsBack = true
     var showsVitals = true
     var showsTrailingButton = false
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.isLuminanceReduced) private var reducedLuminance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
@@ -371,7 +371,7 @@ struct WatchVitalsInset: ViewModifier {
                                 Color.clear
                                     .frame(width: 44, height: 34)
                                     .overlay(alignment: .leading) {
-                                        WatchVitalsRow(manager: store.workoutSessionManager, snapshot: snapshot, availableWidth: vitalsRoom)
+                                        WatchVitalsRow(manager: store.recorder, snapshot: snapshot, availableWidth: vitalsRoom)
                                             .frame(width: vitalsRoom, alignment: .leading)
                                             .offset(y: clockLineOffset)
                                             .privacySensitive(false).unredacted()
@@ -388,7 +388,7 @@ struct WatchVitalsInset: ViewModifier {
 
 /// Rating context stays below the toolbar, clear of the clock and confirmation.
 struct WatchRatingVitalsHeader: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     let title: String
     let context: String
     let textSize: CGFloat
@@ -448,7 +448,7 @@ struct WatchRatingVitalsHeader: View {
     }
 
     @ViewBuilder private func vitals(snapshot: WatchWorkoutSnapshot) -> some View {
-        let manager = store.workoutSessionManager
+        let manager = store.recorder
         #if DEBUG
         if snapshot.isHealthTestWorkout || manager?.healthTestMode == true {
             VitalsLine(heartRate: "—", energy: "--", textSize: textSize)
@@ -460,7 +460,7 @@ struct WatchRatingVitalsHeader: View {
         #endif
     }
 
-    @ViewBuilder private func measurements(manager: WorkoutSessionManager?, snapshot: WatchWorkoutSnapshot) -> some View {
+    @ViewBuilder private func measurements(manager: WorkoutRecorder?, snapshot: WatchWorkoutSnapshot) -> some View {
         if let manager, manager.uuid == snapshot.workoutID {
             LiveVitals(manager: manager, textSize: textSize)
         } else {
@@ -472,7 +472,7 @@ struct WatchRatingVitalsHeader: View {
     // Sensor observation stays in a leaf, just like the shared toolbar vitals.
     // Keep its five-second cadence and 30-second stale-reading rule.
     private struct LiveVitals: View {
-        @ObservedObject var manager: WorkoutSessionManager
+        @ObservedObject var manager: WorkoutRecorder
         @Environment(\.isLuminanceReduced) private var reducedLuminance
         let textSize: CGFloat
 

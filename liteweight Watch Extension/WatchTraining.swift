@@ -1,581 +1,14 @@
-//
-//  WorkoutSessionManagerStore.swift
-//  liteweight Watch Extension
-//
-//  Created by Karim Abou Zeid on 09.11.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
+// The workout the Watch is showing: every change to it, its recording, and what the phone sends about it.
 
-import Foundation
-import CryptoKit
-import os.log
-#if !os(watchOS)
-// LiteweightTests compiles the portable store against liteweight's existing shared types.
-@testable import liteweight
-#endif
-#if os(watchOS)
-import HealthKit
 import Combine
-import WatchKit
+import Foundation
+import HealthKit
+import os.log
 import WatchConnectivity
-#endif
+import WatchKit
 
-/// Durable watch-side projection and at-least-once event outbox. HealthKit
-/// owns sensor samples; this store owns the workout the user is editing.
-final class WatchWorkoutStore {
-    static let shared = WatchWorkoutStore()
-    static let libraryDidChange = Notification.Name("WatchWorkoutStore.libraryDidChange")
-    static let persistenceDidFail = Notification.Name("WatchWorkoutStore.persistenceDidFail")
-    enum SnapshotReceipt: Equatable { case rejected, unchanged, changed }
-
-    private struct Checkpoint {
-        let state: WatchWorkoutPersistedState
-        let library: WatchWorkoutLibrary
-        let libraryGeneration: UInt64
-    }
-
-    private let defaults: UserDefaults
-    private let defaultsKey: String
-    private let encode: (WatchWorkoutPersistedState) -> Data?
-    // Readers only acquire this lock to retain an immutable value. In
-    // particular, no encoder, event replay, notification or I/O runs under it.
-    private let lock = NSLock()
-    private var state: WatchWorkoutPersistedState
-    private var cachedLibrary: WatchWorkoutLibrary
-    private var cachedHistoryIndex: WatchWorkoutHistoryIndex
-    private var cachedLibraryVersion: UInt64 = 0
-    private let libraryURL: URL
-    private let mutationQueue = DispatchQueue(label: "liteweight.watchStore.mutations", qos: .userInitiated)
-    private let persistenceQueue = DispatchQueue(label: "liteweight.watchStore.persistence", qos: .utility)
-    private let debounceInterval: TimeInterval
-
-    // Mutation-queue owned. The base excludes unacknowledged library events;
-    // replaying those once produces cachedLibrary, never in a reader's getter.
-    private var baseLibrary: WatchWorkoutLibrary
-    private var libraryGeneration: UInt64 = 0
-    // Persistence-queue owned. A single writer gives checkpoints durable order.
-    private var pendingCheckpoint: Checkpoint?
-    private var pendingWrite: DispatchWorkItem?
-    private var pendingWriteID: UUID?
-    private var pendingWriteDeadline: DispatchTime?
-    private var persistedLibraryGeneration: UInt64 = 0
-    private var persistedLibrary: WatchWorkoutLibrary?
-    private var persistedState: WatchWorkoutPersistedState?
-
-    init(
-        defaults: UserDefaults = .standard,
-        defaultsKey: String = "watchWorkoutStore.v1",
-        libraryURL: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("WatchWorkoutLibrary.json"),
-        debounceInterval: TimeInterval = 0.25,
-        loadLibrarySynchronously: Bool = false,
-        bundledLibrary: @escaping () -> WatchWorkoutLibrary = {
-            #if os(watchOS)
-            WatchBundledLibrary.load()
-            #else
-            WatchWorkoutLibrary(generatedAt: .distantPast, exercises: [], savedWorkouts: [], history: [], weightUnit: .kilogram)
-            #endif
-        },
-        encode: @escaping (WatchWorkoutPersistedState) -> Data? = { WatchWorkoutWire.encode($0) }
-    ) {
-        self.libraryURL = libraryURL
-        self.defaults = defaults
-        self.defaultsKey = defaultsKey
-        self.debounceInterval = debounceInterval
-        self.encode = encode
-        let restored = defaults.data(forKey: defaultsKey)
-            .flatMap { WatchWorkoutWire.decode(WatchWorkoutPersistedState.self, from: $0) }
-        var restoredState = restored ?? WatchWorkoutPersistedState()
-        if var snapshot = restoredState.snapshot, snapshot.isFinished == nil {
-            // Older active projections could carry an editable end date. Only
-            // a durable finish event makes an ambiguous legacy record terminal.
-            snapshot.isFinished = restoredState.outbox.contains {
-                $0.workoutID == snapshot.workoutID && $0.kind == .workoutFinished
-            }
-            restoredState.snapshot = snapshot
-        }
-        state = restoredState
-        persistedState = restored
-        let clock = defaults.dictionary(forKey: defaultsKey + ".libraryClock")
-        let initialUnit = (clock?["weightUnit"] as? String).flatMap(WatchWorkoutWeightUnit.init(rawValue:))
-            ?? restoredState.snapshot?.weightUnit
-            ?? (Locale.current.measurementSystem == .us ? .pound : .kilogram)
-        let initialBase = WatchWorkoutLibrary(generatedAt: .distantPast, exercises: [], savedWorkouts: [],
-                                             history: [], weightUnit: initialUnit)
-        baseLibrary = initialBase
-        let initialLibrary = Self.applyingLibraryEvents(restoredState.outbox, to: initialBase)
-        cachedLibrary = initialLibrary
-        cachedHistoryIndex = WatchWorkoutHistoryIndex(history: initialLibrary.history)
-        // The large JSON file and the bundled picker never load on the scene's
-        // main-thread read path. Mutations/barriers queue behind hydration.
-        // The synchronous option is for deterministic storage-only tests.
-        if loadLibrarySynchronously { hydrateLibrary(bundledLibrary: bundledLibrary) }
-        else { mutationQueue.async { self.hydrateLibrary(bundledLibrary: bundledLibrary) } }
-    }
-
-    private func hydrateLibrary(bundledLibrary: () -> WatchWorkoutLibrary) {
-        let onDisk = (try? Data(contentsOf: libraryURL))
-            .flatMap { WatchWorkoutWire.decode(WatchWorkoutLibrary.self, from: $0) }
-        var base = (onDisk ?? bundledLibrary()).removingHistoryMedia()
-        if onDisk != nil, let clock = defaults.dictionary(forKey: defaultsKey + ".libraryClock"),
-           let generatedAt = clock["generatedAt"] as? Date, generatedAt >= base.generatedAt {
-            base.generatedAt = generatedAt
-            base.revision = (clock["revision"] as? NSNumber)?.int64Value ?? base.revision
-        }
-        baseLibrary = base
-        // Initialization precedes every persistence job on the mutation queue.
-        persistedLibrary = onDisk
-        if let onDisk { cacheHistoryMedia(onDisk) }
-        let pendingHistory = read { state.outbox }.filter { $0.kind == .workoutFinished }.compactMap(\.snapshot)
-        if !pendingHistory.isEmpty {
-            var pendingLibrary = base
-            pendingLibrary.history = pendingHistory
-            cacheHistoryMedia(pendingLibrary)
-        }
-        let library = Self.applyingLibraryEvents(read { state.outbox }, to: base)
-        let index = WatchWorkoutHistoryIndex(history: library.history)
-        lock.lock()
-        cachedLibrary = library
-        cachedHistoryIndex = index
-        cachedLibraryVersion &+= 1
-        lock.unlock()
-        NotificationCenter.default.post(name: Self.libraryDidChange, object: self)
-        if let onDisk, onDisk != onDisk.removingHistoryMedia() {
-            libraryGeneration = 1
-            schedulePersistence(checkpoint(), immediately: false)
-        }
-    }
-
-    private func read<Value>(_ body: () -> Value) -> Value {
-        lock.lock(); defer { lock.unlock() }
-        return body()
-    }
-
-    private func checkpoint() -> Checkpoint {
-        Checkpoint(state: read { state }, library: baseLibrary, libraryGeneration: libraryGeneration)
-    }
-
-    /// Mutation callers serialize without blocking readers. Publication happens
-    /// before asynchronous persistence; failed checkpoints remain pending and
-    /// are reported, and transport must flush before sending their events.
-    private func commit<Result>(immediately: Bool = false,
-                                _ mutation: (inout WatchWorkoutPersistedState) throws -> Result) rethrows -> Result {
-        var candidate = read { state }
-        let result = try mutation(&candidate)
-        lock.lock()
-        state = candidate
-        lock.unlock()
-        schedulePersistence(checkpoint(), immediately: immediately)
-        return result
-    }
-
-    func snapshot() -> WatchWorkoutSnapshot? { read { state.snapshot } }
-    func pendingEvents() -> [WatchWorkoutEvent] { read { state.outbox } }
-    func library() -> WatchWorkoutLibrary { read { cachedLibrary } }
-    func libraryPresentation() -> (library: WatchWorkoutLibrary, historyIndex: WatchWorkoutHistoryIndex, version: UInt64) {
-        read { (cachedLibrary, cachedHistoryIndex, cachedLibraryVersion) }
-    }
-
-    /// Newer revisions win; duplicate transports advance the watermark without
-    /// invalidating the UI. Even watermark-only updates are durably ordered.
-    @discardableResult
-    func replaceSnapshot(_ snapshot: WatchWorkoutSnapshot, fromPhone: Bool = false) throws -> SnapshotReceipt {
-        mutationQueue.sync {
-            let current = read { state }
-            if current.terminalWorkoutIDs?.contains(snapshot.workoutID) == true,
-               fromPhone || snapshot.isFinished != true { return .rejected }
-            let acknowledged = fromPhone ? (current.acknowledgedSequences?[snapshot.workoutID.uuidString] ?? 0) : 0
-            guard snapshot.canReplace(current.snapshot, acknowledgedSequence: acknowledged) else { return .rejected }
-            let unchanged = current.snapshot.map(WatchSyncContent.workoutContent) == WatchSyncContent.workoutContent(snapshot)
-            commit { $0.snapshot = snapshot }
-            return unchanged ? .unchanged : .changed
-        }
-    }
-
-    /// The phone ignores numbers it has already seen for a workout. A reinstalled app or a new Watch starts at the
-    /// current time, so its edits count as newer than those of the one before.
-    private static func advanceSequence(_ state: inout WatchWorkoutPersistedState) throws {
-        guard state.nextSequence < Int64.max else { throw WatchWorkoutPersistenceError.sequenceOverflow }
-        state.nextSequence = state.nextSequence == 0 ? Int64(Date().timeIntervalSince1970 * 1_000) : state.nextSequence + 1
-    }
-
-    @discardableResult
-    func commitEvent(
-        snapshotChange: WatchWorkoutSnapshotChange,
-        requiresImmediatePersistence: Bool = false,
-        makeEvent: (Int64, WatchWorkoutSnapshot?) -> WatchWorkoutEvent
-    ) throws -> WatchWorkoutEvent {
-        try mutationQueue.sync {
-            var candidate = read { state }
-            try Self.advanceSequence(&candidate)
-            if case .replace(let snapshot) = snapshotChange { candidate.snapshot = snapshot }
-            let event = WatchWorkoutPersistence.append(makeEvent(candidate.nextSequence, candidate.snapshot),
-                                                       to: &candidate)
-            if event.kind == .workoutFinished || event.kind == .workoutDiscarded {
-                WatchWorkoutPersistence.markTerminal(event.workoutID, in: &candidate)
-            }
-            let immediate = requiresImmediatePersistence ||
-                [.workoutCreated, .setCompletionChanged, .workoutFinished, .workoutDiscarded,
-                 .savedWorkoutUpserted, .savedWorkoutDeleted].contains(event.kind)
-            if immediate {
-                // Discrete Save/Log/Finish actions keep their durable success
-                // boundary. Only the mutation/session queue waits; readers and
-                // SwiftUI never wait for this encoder or its disk writes.
-                try persistImmediately(candidate)
-            }
-            lock.lock()
-            state = candidate
-            lock.unlock()
-            if Self.isLibraryEvent(event) { rebuildLibrary() }
-            if !immediate { schedulePersistence(checkpoint(), immediately: false) }
-            return event
-        }
-    }
-
-    func acknowledge(eventIDs: [UUID]) throws {
-        guard !eventIDs.isEmpty else { return }
-        mutationQueue.sync {
-            let ids = Set(eventIDs)
-            let acknowledged = read { state.outbox }.filter { ids.contains($0.id) }
-            guard !acknowledged.isEmpty else { return }
-            if acknowledged.contains(where: Self.isLibraryEvent) {
-                // Fold only ACKed events into the base. They were flushed before
-                // transmission. Write this base BEFORE removing their outbox
-                // copies, so a crash between files can only replay a duplicate.
-                let next = Self.applyingLibraryEvents(acknowledged, to: baseLibrary)
-                if !next.hasSameContent(as: baseLibrary) {
-                    baseLibrary = next
-                    libraryGeneration &+= 1
-                }
-            }
-            commit(immediately: true) { WatchWorkoutPersistence.acknowledge(eventIDs: eventIDs, in: &$0) }
-            if acknowledged.contains(where: Self.isLibraryEvent) { rebuildLibrary() }
-        }
-    }
-
-    func clear() throws {
-        mutationQueue.sync {
-            let hadLibraryEvents = read { state.outbox }.contains(where: Self.isLibraryEvent)
-            commit(immediately: true) {
-                if let id = $0.snapshot?.workoutID { WatchWorkoutPersistence.markTerminal(id, in: &$0) }
-                $0.snapshot = nil
-                $0.outbox.removeAll()
-            }
-            if hadLibraryEvents { rebuildLibrary() }
-        }
-    }
-
-    func clearSnapshot() throws {
-        mutationQueue.sync {
-            commit(immediately: true) {
-                if let id = $0.snapshot?.workoutID { WatchWorkoutPersistence.markTerminal(id, in: &$0) }
-                $0.snapshot = nil
-            }
-        }
-    }
-
-    func isTerminalWorkout(_ workoutID: UUID) -> Bool {
-        read { state.terminalWorkoutIDs?.contains(workoutID) == true }
-    }
-
-    func shouldDiscardRecoveredWorkout(_ workoutID: UUID) -> Bool {
-        read {
-            let pending = state.outbox.filter { $0.workoutID == workoutID }
-            if pending.contains(where: { $0.kind == .workoutDiscarded }) { return true }
-            // A finished projection still owns finalization. An archived finish
-            // or discard must never acquire a new editable recovery placeholder.
-            if state.snapshot?.workoutID == workoutID, state.snapshot?.isFinished == true { return false }
-            return state.terminalWorkoutIDs?.contains(workoutID) == true ||
-                pending.contains(where: { $0.kind == .workoutFinished })
-        }
-    }
-
-    func rememberTerminalWorkout(_ workoutID: UUID) {
-        mutationQueue.sync {
-            commit(immediately: true) { WatchWorkoutPersistence.markTerminal(workoutID, in: &$0) }
-        }
-    }
-
-    /// Recovery has either found the saved Health workout or exhausted session
-    /// recovery. Archive atomically with any failure receipt, keeping the finish
-    /// outbox intact. Encoding failure leaves the finished projection retryable.
-    @discardableResult
-    func reconcileFinishedSnapshot(workoutID: UUID, healthWorkoutSaved: Bool,
-                                   failureMessage: String = "Not saved to Apple Health. The workout is still saved in liteweight.",
-                                   at date: Date = Date()) throws -> Bool {
-        try mutationQueue.sync {
-            var candidate = read { state }
-            guard let snapshot = candidate.snapshot, snapshot.workoutID == workoutID,
-                  snapshot.isFinished == true else { return false }
-            if !healthWorkoutSaved, !snapshot.isHealthTestWorkout,
-               !candidate.outbox.contains(where: { $0.workoutID == workoutID && $0.kind == .workoutFailed && $0.snapshot?.isFinishedRecord == true }) {
-                try Self.advanceSequence(&candidate)
-                candidate.outbox.append(WatchWorkoutEvent(
-                    workoutID: workoutID, sequence: candidate.nextSequence, kind: .workoutFailed,
-                    startDate: snapshot.startDate, endDate: snapshot.endDate, title: failureMessage,
-                    weightUnit: snapshot.weightUnit, snapshot: Self.compactSnapshot(snapshot),
-                    fieldChanges: WatchWorkoutFieldChanges(), createdAt: date))
-            }
-            WatchWorkoutPersistence.markTerminal(workoutID, in: &candidate)
-            candidate.snapshot = nil
-            try persistImmediately(candidate)
-            lock.lock()
-            state = candidate
-            lock.unlock()
-            return true
-        }
-    }
-
-    private func persistImmediately(_ candidate: WatchWorkoutPersistedState) throws {
-        let checkpoint = Checkpoint(state: candidate, library: baseLibrary, libraryGeneration: libraryGeneration)
-        try persistenceQueue.sync {
-            try self.persistCheckpoint(checkpoint)
-            self.pendingWrite?.cancel()
-            self.pendingWrite = nil
-            self.pendingWriteID = nil
-            self.pendingWriteDeadline = nil
-            self.pendingCheckpoint = nil
-        }
-    }
-
-    static func compactSnapshot(_ snapshot: WatchWorkoutSnapshot) -> WatchWorkoutSnapshot {
-        var copy = snapshot
-        copy.library = nil
-        for index in copy.exercises.indices {
-            let exercise = copy.exercises[index]
-            if exercise.imageData != nil {
-                copy.exercises[index].imageURL = WatchWorkoutLibrary.historyMediaURL(for: exercise).absoluteString
-            }
-            copy.exercises[index].imageData = nil
-        }
-        return copy
-    }
-
-    func replaceLibrary(_ incoming: WatchWorkoutLibrary) throws {
-        mutationQueue.sync {
-            guard incoming.schemaVersion <= WatchWorkoutWire.schemaVersion,
-                  incoming.generatedAt >= baseLibrary.generatedAt else { return }
-            if let previous = baseLibrary.revision, let revision = incoming.revision, revision <= previous { return }
-            cacheHistoryMedia(incoming)
-            let compact = incoming.removingHistoryMedia()
-            let changed = !compact.hasSameContent(as: baseLibrary)
-            baseLibrary = compact
-            if changed {
-                libraryGeneration &+= 1
-                rebuildLibrary()
-            }
-            schedulePersistence(checkpoint(), immediately: false)
-        }
-    }
-
-    private static func isLibraryEvent(_ event: WatchWorkoutEvent) -> Bool {
-        [.savedWorkoutUpserted, .savedWorkoutDeleted, .workoutFinished].contains(event.kind)
-    }
-
-    private static func applyingLibraryEvents(_ events: [WatchWorkoutEvent], to base: WatchWorkoutLibrary) -> WatchWorkoutLibrary {
-        var library = base
-        for event in events.filter(isLibraryEvent).sorted(by: { $0.sequence < $1.sequence }) {
-            if event.kind == .savedWorkoutUpserted, let saved = event.savedWorkout {
-                library.savedWorkouts.removeAll { $0.id == saved.id }
-                library.savedWorkouts.append(saved)
-            } else if event.kind == .savedWorkoutDeleted {
-                library.savedWorkouts.removeAll { $0.id == event.workoutID }
-            } else if event.kind == .workoutFinished, let snapshot = event.snapshot {
-                library.history.removeAll { $0.workoutID == snapshot.workoutID }
-                library.history.insert(snapshot, at: 0)
-            }
-        }
-        library.history.sort { ($0.endDate ?? $0.startDate) > ($1.endDate ?? $1.startDate) }
-        return library.removingHistoryMedia()
-    }
-
-    private func rebuildLibrary() {
-        let next = Self.applyingLibraryEvents(read { state.outbox }, to: baseLibrary)
-        guard !next.hasSameContent(as: read { cachedLibrary }) else { return }
-        let index = WatchWorkoutHistoryIndex(history: next.history)
-        lock.lock()
-        cachedLibrary = next
-        cachedHistoryIndex = index
-        cachedLibraryVersion &+= 1
-        lock.unlock()
-        NotificationCenter.default.post(name: Self.libraryDidChange, object: self)
-    }
-
-    func cacheHistoryMedia(from snapshot: WatchWorkoutSnapshot) {
-        let library = WatchWorkoutLibrary(generatedAt: snapshot.updatedAt, exercises: [], savedWorkouts: [],
-            history: [snapshot], weightUnit: snapshot.weightUnit ?? .kilogram)
-        cacheHistoryMedia(library)
-    }
-
-    private func cacheHistoryMedia(_ library: WatchWorkoutLibrary) {
-        let media = library.historyMediaForCaching
-        guard !media.isEmpty else { return }
-        persistenceQueue.async {
-            let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("ExerciseMedia", isDirectory: true)
-            do {
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                for entry in media {
-                    let key = SHA256.hash(data: Data(entry.url.absoluteString.utf8))
-                        .map { String(format: "%02x", $0) }.joined()
-                    let url = directory.appendingPathComponent(key)
-                    if !FileManager.default.fileExists(atPath: url.path) {
-                        try entry.data.write(to: url, options: .atomic)
-                    }
-                }
-            } catch {
-                os_log("Could not cache historical exercise media: %@", type: .error, error.localizedDescription)
-            }
-        }
-    }
-
-    private func schedulePersistence(_ checkpoint: Checkpoint, immediately: Bool) {
-        persistenceQueue.async {
-            self.pendingCheckpoint = checkpoint
-            self.pendingWrite?.cancel()
-            let id = UUID()
-            self.pendingWriteID = id
-            let now = DispatchTime.now()
-            let latestDeadline = self.pendingWriteDeadline ?? (now + max(1, self.debounceInterval))
-            self.pendingWriteDeadline = latestDeadline
-            let work = DispatchWorkItem { [weak self] in
-                guard let self, self.pendingWriteID == id else { return }
-                self.pendingWrite = nil
-                self.pendingWriteID = nil
-                self.pendingWriteDeadline = nil
-                do { try self.persistPendingCheckpoint() }
-                catch {
-                    NotificationCenter.default.post(name: Self.persistenceDidFail, object: self,
-                                                    userInfo: ["error": error])
-                }
-            }
-            self.pendingWrite = work
-            // Continuous Crown travel must still checkpoint at least once a
-            // second, rather than indefinitely postponing the trailing write.
-            let deadline = immediately ? now : min(now + self.debounceInterval, latestDeadline)
-            self.persistenceQueue.asyncAfter(deadline: deadline, execute: work)
-        }
-    }
-
-    /// A transport barrier, also useful to test ordering without timers. It
-    /// returns exactly the outbox whose complete checkpoint has been written.
-    /// Completion runs on the persistence queue; callers hop to their own queue.
-    func flushPersistence(completion: @escaping (Result<[WatchWorkoutEvent], Error>) -> Void) {
-        mutationQueue.async {
-            let checkpoint = self.checkpoint()
-            self.persistenceQueue.async {
-                self.pendingWrite?.cancel()
-                self.pendingWrite = nil
-                self.pendingWriteID = nil
-                self.pendingWriteDeadline = nil
-                self.pendingCheckpoint = checkpoint
-                do {
-                    try self.persistPendingCheckpoint()
-                    completion(.success(checkpoint.state.outbox))
-                } catch {
-                    NotificationCenter.default.post(name: Self.persistenceDidFail, object: self,
-                                                    userInfo: ["error": error])
-                    completion(.failure(error))
-                }
-            }
-        }
-    }
-
-    private func persistPendingCheckpoint() throws {
-        guard let checkpoint = pendingCheckpoint else { return }
-        try persistCheckpoint(checkpoint)
-        pendingCheckpoint = nil
-    }
-
-    private func persistCheckpoint(_ checkpoint: Checkpoint) throws {
-        // Encode before doing any I/O. A failed encoding never drops a durable
-        // event; a failed library write never advances the ACK checkpoint.
-        let stateChanged = persistedState != checkpoint.state
-        let data: Data?
-        if stateChanged {
-            guard let encoded = encode(checkpoint.state) else { throw WatchWorkoutPersistenceError.encodingFailed }
-            data = encoded
-        } else { data = nil }
-        if persistedLibraryGeneration != checkpoint.libraryGeneration {
-            if persistedLibrary?.hasSameContent(as: checkpoint.library) != true {
-                guard let data = WatchWorkoutWire.encode(checkpoint.library) else { throw WatchWorkoutPersistenceError.encodingFailed }
-                try FileManager.default.createDirectory(at: libraryURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: libraryURL, options: .atomic)
-                persistedLibrary = checkpoint.library
-            }
-            persistedLibraryGeneration = checkpoint.libraryGeneration
-        }
-        var clock: [String: Any] = ["generatedAt": checkpoint.library.generatedAt,
-                                    "weightUnit": checkpoint.library.weightUnit.rawValue]
-        if let revision = checkpoint.library.revision { clock["revision"] = NSNumber(value: revision) }
-        if !NSDictionary(dictionary: clock).isEqual(to: defaults.dictionary(forKey: defaultsKey + ".libraryClock") ?? [:]) {
-            defaults.set(clock, forKey: defaultsKey + ".libraryClock")
-        }
-        if let data {
-            defaults.set(data, forKey: defaultsKey)
-            persistedState = checkpoint.state
-        }
-    }
-}
-
-/// Built once with each library projection, off the reader lock. Selecting the
-/// prior exercise for an active workout happens once per workout/date, and set
-/// rows then use two dictionary lookups instead of filtering/sorting history.
-struct WatchWorkoutHistoryIndex {
-    struct Entry {
-        let workoutID: UUID
-        let startDate: Date
-        let endDate: Date?
-        let weightUnit: WatchWorkoutWeightUnit?
-        let exercise: WatchWorkoutExercise
-        let completedSets: [Int: WatchWorkoutSet]
-    }
-
-    private var entries: [UUID: [Entry]] = [:]
-    private var finishedEntries: [UUID: [Entry]] = [:]
-
-    init(history: [WatchWorkoutSnapshot]) {
-        for workout in history.sorted(by: { $0.startDate > $1.startDate }) {
-            var seen = Set<UUID>()
-            for exercise in workout.exercises {
-                guard let id = exercise.exerciseUuid, seen.insert(id).inserted else { continue }
-                var sets: [Int: WatchWorkoutSet] = [:]
-                for set in exercise.sets where set.completed && sets[set.order] == nil { sets[set.order] = set }
-                let entry = Entry(workoutID: workout.workoutID, startDate: workout.startDate,
-                    endDate: workout.endDate, weightUnit: workout.weightUnit, exercise: exercise, completedSets: sets)
-                entries[id, default: []].append(entry)
-                if workout.isFinishedRecord { finishedEntries[id, default: []].append(entry) }
-            }
-        }
-        for id in Array(finishedEntries.keys) {
-            finishedEntries[id]?.sort { ($0.endDate ?? $0.startDate) > ($1.endDate ?? $1.startDate) }
-        }
-    }
-
-    func latestFinishedExercises(excluding workoutID: UUID) -> [UUID: Entry] {
-        finishedEntries.compactMapValues { $0.first { $0.workoutID != workoutID } }
-    }
-
-    func previousExercises(for snapshot: WatchWorkoutSnapshot) -> [UUID: Entry] {
-        var result: [UUID: Entry] = [:]
-        for (id, history) in entries {
-            var lower = 0
-            var upper = history.count
-            while lower < upper {
-                let middle = lower + (upper - lower) / 2
-                if history[middle].startDate >= snapshot.startDate { lower = middle + 1 }
-                else { upper = middle }
-            }
-            while lower < history.count, history[lower].workoutID == snapshot.workoutID { lower += 1 }
-            if lower < history.count { result[id] = history[lower] }
-        }
-        return result
-    }
-}
-
-#if os(watchOS)
-class WorkoutSessionManagerStore: ObservableObject {
-    static let shared = WorkoutSessionManagerStore()
+class WatchTraining: ObservableObject {
+    static let shared = WatchTraining()
 
     struct PersistenceFailure: Identifiable, Equatable {
         let id = UUID()
@@ -693,7 +126,7 @@ class WorkoutSessionManagerStore: ObservableObject {
     var isHealthTestWorkout: Bool {
         #if DEBUG
         workoutSnapshot?.isHealthTestWorkout == true ||
-            (workoutSessionManager?.healthTestMode == true && workoutSessionManager?.uuid != nil)
+            (recorder?.healthTestMode == true && recorder?.uuid != nil)
         #else
         false
         #endif
@@ -713,19 +146,19 @@ class WorkoutSessionManagerStore: ObservableObject {
     /// Keep the last phone preference for workouts started without the phone.
     /// Once a workout becomes local-only, never re-enable HealthKit for it.
     func setHealthTestMode(_ enabled: Bool, persistPreference: Bool = true) {
-        WorkoutSessionManager.perform {
-            self.setHealthTestModeOnAccessQueue(enabled, persistPreference: persistPreference)
+        WorkoutRecorder.perform {
+            self.setHealthTestModeOnQueue(enabled, persistPreference: persistPreference)
         }
     }
 
-    private func setHealthTestModeOnAccessQueue(_ enabled: Bool, persistPreference: Bool) {
-        dispatchPrecondition(condition: .onQueue(WorkoutSessionManager.accessQueue))
+    private func setHealthTestModeOnQueue(_ enabled: Bool, persistPreference: Bool) {
+        dispatchPrecondition(condition: .onQueue(WorkoutRecorder.queue))
         let preferenceChanged = persistPreference && UserDefaults.standard.healthTestMode != enabled
         let needsProvenance = enabled && workoutSnapshot.map {
             (!$0.isFinishedRecord || !persistPreference) && !$0.isHealthTestWorkout
         } == true
         let useLocalWorkout = isHealthTestWorkout || (enabled && workoutSnapshot?.isFinishedRecord != true)
-        let needsManagerChange = useLocalWorkout && workoutSessionManager?.healthTestMode == false
+        let needsManagerChange = useLocalWorkout && recorder?.healthTestMode == false
         guard preferenceChanged || needsProvenance || needsManagerChange else { return }
         if persistPreference, UserDefaults.standard.healthTestMode != enabled {
             UserDefaults.standard.healthTestMode = enabled
@@ -733,7 +166,7 @@ class WorkoutSessionManagerStore: ObservableObject {
         if enabled, var snapshot = workoutSnapshot, (!snapshot.isFinishedRecord || !persistPreference),
            !snapshot.isHealthTestWorkout {
             snapshot.healthTestMode = true
-            snapshot.healthTestWorkoutPaused = workoutSessionManager?.state == .paused
+            snapshot.healthTestWorkoutPaused = recorder?.state == .paused
             snapshot.activeEnergyKilocalories = nil
             if advanceRevision(&snapshot) {
                 snapshot.updatedAt = Date()
@@ -742,7 +175,7 @@ class WorkoutSessionManagerStore: ObservableObject {
         }
         // A preference for future tests must not cancel a normal workout that
         // was already finished and is only awaiting its HealthKit save.
-        workoutSessionManager?.setHealthTestMode(useLocalWorkout)
+        recorder?.setHealthTestMode(useLocalWorkout)
         if isHealthTestWorkout {
             isStartingRecording = false
             recordingError = nil
@@ -753,28 +186,25 @@ class WorkoutSessionManagerStore: ObservableObject {
 
     /// Rehydrates the manager facade from durable app data, without HealthKit.
     private func restoreLocalWorkout(_ snapshot: WatchWorkoutSnapshot) {
-        dispatchPrecondition(condition: .onQueue(WorkoutSessionManager.accessQueue))
-        if let manager = workoutSessionManager,
+        dispatchPrecondition(condition: .onQueue(WorkoutRecorder.queue))
+        if let manager = recorder,
            manager.uuid != nil, manager.uuid != snapshot.workoutID,
            manager.state == .running || manager.state == .paused || manager.isFinalizingWorkout {
             recordingError = "Another Watch recording is still running. Finish it before starting this workout."
             return
         }
-        if let manager = workoutSessionManager,
+        if let manager = recorder,
            manager.state == .running || manager.state == .paused {
             manager.setHealthTestMode(true)
         } else {
-            workoutSessionManager?.discard()
-            workoutSessionManager = WorkoutSessionManager(localWorkoutID: snapshot.workoutID,
+            recorder?.discard()
+            recorder = WorkoutRecorder(localWorkoutID: snapshot.workoutID,
                 start: snapshot.startDate, state: snapshot.healthTestWorkoutPaused == true ? .paused : .running)
             WatchFeedback.play(.start)
         }
-        if let manager = workoutSessionManager {
+        if let manager = recorder {
             // Recovered metadata can be absent even though the snapshot is durable.
-            if manager.uuid == nil { try? manager.setUuid(snapshot.workoutID) }
-            if manager.startDate != snapshot.startDate { manager.updateStartDate(snapshot.startDate) }
-            if manager.endDate != snapshot.endDate { manager.updateEndDate(snapshot.endDate) }
-            manager.selectedSetText = snapshot.selectedSetText
+            if manager.uuid == nil { manager.assign(snapshot.workoutID) }
             applyLocalRest(snapshot)
             manager.publishLiveMetrics()
         }
@@ -786,7 +216,7 @@ class WorkoutSessionManagerStore: ObservableObject {
     #endif
 
     func finishRecordingRecovery() {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             self.isRecoveringRecording = false
             #if DEBUG
             UserDefaults.standard.removeObject(forKey: Self.retiredTestWorkoutKey)
@@ -798,9 +228,9 @@ class WorkoutSessionManagerStore: ObservableObject {
     }
 
     private func reconcileFinishedWorkoutAfterRecovery() {
-        dispatchPrecondition(condition: .onQueue(WorkoutSessionManager.accessQueue))
+        dispatchPrecondition(condition: .onQueue(WorkoutRecorder.queue))
         guard !isRecoveringRecording, let snapshot = workoutSnapshot, snapshot.isFinishedRecord else { return }
-        let manager = workoutSessionManager
+        let manager = recorder
         let canResume = manager.map { $0.state == .running || $0.state == .paused || $0.state == .stopped } ?? false
         switch WatchWorkoutFinalization.recoveryAction(snapshot: snapshot, recordingWorkoutID: manager?.uuid,
                                                        isFinalizing: manager?.isFinalizingWorkout ?? false,
@@ -827,7 +257,7 @@ class WorkoutSessionManagerStore: ObservableObject {
             ])
             let query = HKSampleQuery(sampleType: .workoutType(), predicate: predicate, limit: 1,
                                       sortDescriptors: nil) { _, samples, error in
-                WorkoutSessionManager.perform {
+                WorkoutRecorder.perform {
                     guard self.finishedRecoveryLookupID == snapshot.workoutID else { return }
                     self.finishedRecoveryLookupID = nil
                     self.completeFinishedRecovery(workoutID: snapshot.workoutID,
@@ -835,29 +265,29 @@ class WorkoutSessionManagerStore: ObservableObject {
                         failureMessage: error?.localizedDescription)
                 }
             }
-            WorkoutSessionManager.healthStore.execute(query)
+            WorkoutRecorder.healthStore.execute(query)
         }
     }
 
     private func completeFinishedRecovery(workoutID: UUID, healthWorkoutSaved: Bool,
                                           failureMessage: String? = nil) {
-        dispatchPrecondition(condition: .onQueue(WorkoutSessionManager.accessQueue))
+        dispatchPrecondition(condition: .onQueue(WorkoutRecorder.queue))
         guard workoutSnapshot?.workoutID == workoutID, workoutSnapshot?.isFinishedRecord == true else { return }
-        if let manager = workoutSessionManager, manager.uuid == workoutID,
+        if let manager = recorder, manager.uuid == workoutID,
            manager.isFinalizingWorkout { return }
         do {
             guard try WatchWorkoutStore.shared.reconcileFinishedSnapshot(workoutID: workoutID,
                 healthWorkoutSaved: healthWorkoutSaved,
                 failureMessage: failureMessage ?? "Not saved to Apple Health. The workout is still saved in liteweight.") else { return }
-            if let manager = workoutSessionManager, manager.uuid == workoutID { workoutSessionManager = nil }
+            if let manager = recorder, manager.uuid == workoutID { recorder = nil }
             publishSnapshot(nil)
-            if let manager = workoutSessionManager, let recoveredID = manager.uuid, recoveredID != workoutID,
+            if let manager = recorder, let recoveredID = manager.uuid, recoveredID != workoutID,
                manager.state == .running || manager.state == .paused || manager.state == .stopped {
                 // A different recovered recording still needs an editable
                 // projection after the older finished workout is archived.
                 if WatchWorkoutStore.shared.shouldDiscardRecoveredWorkout(recoveredID) {
                     manager.discard()
-                    workoutSessionManager = nil
+                    recorder = nil
                 } else {
                     persistSnapshot(.placeholder(workoutID: recoveredID, startDate: manager.startDate ?? Date()))
                 }
@@ -871,7 +301,7 @@ class WorkoutSessionManagerStore: ObservableObject {
     }
 
     func applyLibrary(_ library: WatchWorkoutLibrary) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             do {
                 try WatchWorkoutStore.shared.replaceLibrary(library)
             } catch { self.recordPersistenceFailure(error) }
@@ -885,7 +315,7 @@ class WorkoutSessionManagerStore: ObservableObject {
     }
 
     func clearRecordingError() {
-        WorkoutSessionManager.perform { self.recordingError = nil }
+        WorkoutRecorder.perform { self.recordingError = nil }
     }
 
     func clearPersistenceFailure() {
@@ -914,26 +344,20 @@ class WorkoutSessionManagerStore: ObservableObject {
         }
     }
     
-    private var _workoutSessionManager: WorkoutSessionManager? {
-        didSet { // don't use willSet, somehow this is sometimes to early in this case
+    /// The recording that belongs to the current workout. Changed on the recorder's queue only.
+    var recorder: WorkoutRecorder? {
+        didSet {
+            dispatchPrecondition(condition: .onQueue(WorkoutRecorder.queue))
+            // The answer to a start is ignored once its recorder is gone, so the wait for it ends here.
+            if recorder == nil { isStartingRecording = false }
             DispatchQueue.main.async {
                 self.objectWillChange.send()
             }
         }
     }
-    
-    var workoutSessionManager: WorkoutSessionManager? {
-        get {
-            return _workoutSessionManager
-        }
-        set {
-            dispatchPrecondition(condition: DispatchPredicate.onQueue(WorkoutSessionManager.accessQueue))
-            _workoutSessionManager = newValue
-            // A start callback for a cleared manager is dropped by its identity
-            // guard, so clearing must also release the in-flight start latch.
-            if newValue == nil { isStartingRecording = false }
-        }
-    }
+
+    /// The scheduled end of a prepared recording that no workout has used yet.
+    var unusedRecordingCheck: DispatchWorkItem?
 
     private var _workoutSnapshot: WatchWorkoutSnapshot? = WatchWorkoutStore.shared.snapshot() {
         didSet {
@@ -1010,10 +434,10 @@ class WorkoutSessionManagerStore: ObservableObject {
     }
 
     private func targetsCurrentWorkout(_ uuid: UUID) -> Bool {
-        dispatchPrecondition(condition: .onQueue(WorkoutSessionManager.accessQueue))
-        return (workoutSnapshot?.workoutID == uuid || workoutSessionManager?.uuid == uuid) &&
+        dispatchPrecondition(condition: .onQueue(WorkoutRecorder.queue))
+        return (workoutSnapshot?.workoutID == uuid || recorder?.uuid == uuid) &&
             (workoutSnapshot == nil || workoutSnapshot?.workoutID == uuid) &&
-            (workoutSessionManager?.uuid == nil || workoutSessionManager?.uuid == uuid)
+            (recorder?.uuid == nil || recorder?.uuid == uuid)
     }
 
     private func publishSnapshot(_ snapshot: WatchWorkoutSnapshot?) {
@@ -1021,9 +445,6 @@ class WorkoutSessionManagerStore: ObservableObject {
             SetTrackingPreferences.beginLoggerSession(workoutID: snapshot.workoutID, startedAt: snapshot.startDate)
         }
         _workoutSnapshot = snapshot
-        if let snapshot, let manager = workoutSessionManager, manager.uuid == snapshot.workoutID {
-            manager.selectedSetText = snapshot.trackedSelectedSetText ?? snapshot.selectedSetText
-        }
         NotificationManager.shared.syncRestNotification(snapshot)
     }
 
@@ -1041,8 +462,8 @@ class WorkoutSessionManagerStore: ObservableObject {
     /// stops or changes a HealthKit session, and contains no workout notes.
     func refreshRecordingDiagnostic() {
         #if DEBUG && !targetEnvironment(simulator)
-        WorkoutSessionManager.perform {
-            let manager = self.workoutSessionManager
+        WorkoutRecorder.perform {
+            let manager = self.recorder
             var state: [String: Any] = [
                 "capturedAt": Date().timeIntervalSince1970,
                 "recovering": self.isRecoveringRecording,
@@ -1066,7 +487,7 @@ class WorkoutSessionManagerStore: ObservableObject {
     }
 
     @discardableResult
-    private func archiveSnapshot(workoutID: UUID) -> Bool {
+    func archiveSnapshot(workoutID: UUID) -> Bool {
         guard self.workoutSnapshot?.workoutID == workoutID else { return true }
         #if DEBUG
         preserveTestIdentityDuringRecovery(workoutSnapshot)
@@ -1217,14 +638,14 @@ class WorkoutSessionManagerStore: ObservableObject {
 
 }
 
-extension WorkoutSessionManagerStore {
+extension WatchTraining {
     func applyWorkoutSnapshot(_ snapshot: WatchWorkoutSnapshot, healthTestModePreference: Bool? = nil) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard snapshot.schemaVersion <= WatchWorkoutWire.schemaVersion else {
                 os_log("Ignoring unsupported workout snapshot version=%d", type: .error, snapshot.schemaVersion)
                 return
             }
-            if let manager = self.workoutSessionManager, manager.isFinalizingWorkout, manager.uuid != snapshot.workoutID { return }
+            if let manager = self.recorder, manager.isFinalizingWorkout, manager.uuid != snapshot.workoutID { return }
             let pending = WatchWorkoutStore.shared.pendingEvents().filter { $0.workoutID == snapshot.workoutID }
             guard !pending.contains(where: { $0.kind == .workoutFinished || $0.kind == .workoutDiscarded }) else { return }
             if let current = self.workoutSnapshot, !current.isFinishedRecord {
@@ -1260,7 +681,7 @@ extension WorkoutSessionManagerStore {
             }
             if snapshot.isHealthTestWorkout {
                 snapshot.activeEnergyKilocalories = nil
-                if let manager = self.workoutSessionManager, manager.uuid == snapshot.workoutID {
+                if let manager = self.recorder, manager.uuid == snapshot.workoutID {
                     snapshot.healthTestWorkoutPaused = snapshot.healthTestWorkoutPaused ?? (manager.state == .paused)
                 }
             }
@@ -1286,22 +707,17 @@ extension WorkoutSessionManagerStore {
                 }
                 self._workoutSnapshot = snapshot
                 self.reconcileFinishedWorkoutAfterRecovery()
-                if self.workoutSessionManager == nil { self.ensureAutomaticRecording() }
+                if self.recorder == nil { self.ensureAutomaticRecording() }
                 return
             }
             self.publishSnapshot(snapshot)
             self.applyLocalRest(snapshot)
 
-            if let manager = self.workoutSessionManager,
+            if let manager = self.recorder,
                manager.uuid == snapshot.workoutID {
                 #if DEBUG
                 manager.setHealthTestMode(snapshot.isHealthTestWorkout)
                 #endif
-                if manager.startDate != snapshot.startDate { manager.updateStartDate(snapshot.startDate) }
-                if manager.endDate != snapshot.endDate { manager.updateEndDate(snapshot.endDate) }
-                manager.restTimerEnd = snapshot.restTimerEnd
-                manager.keepRestTimerRunning = snapshot.keepRestTimerRunning
-                manager.selectedSetText = snapshot.selectedSetText
             }
             self.reconcileFinishedWorkoutAfterRecovery()
             self.ensureAutomaticRecording()
@@ -1310,7 +726,7 @@ extension WorkoutSessionManagerStore {
 
     func updateSet(workoutID: UUID, exerciseID: UUID, setID: UUID,
                    weight: Double?, reps: Int?, rpe: Double?) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot,
                   snapshot.workoutID == workoutID,
                   let exerciseIndex = snapshot.exercises.firstIndex(where: { $0.id == exerciseID }),
@@ -1339,7 +755,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func toggleSet(workoutID: UUID, exerciseID: UUID, setID: UUID) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot,
                   snapshot.workoutID == workoutID,
                   let exerciseIndex = snapshot.exercises.firstIndex(where: { $0.id == exerciseID }),
@@ -1364,7 +780,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func addSet(workoutID: UUID, exerciseID: UUID) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot,
                   snapshot.workoutID == workoutID,
                   let exerciseIndex = snapshot.exercises.firstIndex(where: { $0.id == exerciseID }) else { return }
@@ -1390,7 +806,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func deleteSet(workoutID: UUID, exerciseID: UUID, setID: UUID) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot,
                   snapshot.workoutID == workoutID,
                   let exerciseIndex = snapshot.exercises.firstIndex(where: { $0.id == exerciseID }),
@@ -1413,7 +829,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func updateSetTag(workoutID: UUID, exerciseID: UUID, setID: UUID, tag: String?) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot,
                   snapshot.workoutID == workoutID,
                   let exerciseIndex = snapshot.exercises.firstIndex(where: { $0.id == exerciseID }),
@@ -1428,7 +844,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func addExercise(workoutID: UUID, afterExerciseID: UUID, catalogExerciseUuid: UUID, name: String, muscleGroup: String?, imageURL: String?) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot,
                   snapshot.workoutID == workoutID,
                   let exerciseIndex = snapshot.exercises.firstIndex(where: { $0.id == afterExerciseID }) else { return }
@@ -1461,7 +877,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func replaceExercise(workoutID: UUID, exerciseID: UUID, catalogExerciseUuid: UUID, name: String, muscleGroup: String?, imageURL: String?) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot,
                   snapshot.workoutID == workoutID,
                   let exerciseIndex = snapshot.exercises.firstIndex(where: { $0.id == exerciseID }) else { return }
@@ -1479,7 +895,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func deleteExercise(workoutID: UUID, exerciseID: UUID) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot,
                   snapshot.workoutID == workoutID,
                   snapshot.exercises.count > 1,
@@ -1501,7 +917,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func startRestTimer(workoutID: UUID, duration: TimeInterval = 60) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot, snapshot.workoutID == workoutID else { return }
             snapshot.restTimerEnd = Date().addingTimeInterval(duration)
             snapshot.keepRestTimerRunning = true
@@ -1511,15 +927,11 @@ extension WorkoutSessionManagerStore {
                                    workoutID: workoutID, kind: .restTimerUpdated,
                                    restTimerEnd: snapshot.restTimerEnd,
                                    keepRestTimerRunning: true) else { return }
-            if let manager = self.workoutSessionManager, manager.uuid == workoutID {
-                manager.restTimerEnd = snapshot.restTimerEnd
-                manager.keepRestTimerRunning = true
-            }
         }
     }
 
     func stopRestTimer(workoutID: UUID) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot, snapshot.workoutID == workoutID else { return }
             snapshot.restTimerEnd = nil
             snapshot.keepRestTimerRunning = false
@@ -1529,16 +941,12 @@ extension WorkoutSessionManagerStore {
                                    workoutID: workoutID, kind: .restTimerUpdated,
                                    restTimerEnd: nil,
                                    keepRestTimerRunning: false) else { return }
-            if let manager = self.workoutSessionManager, manager.uuid == workoutID {
-                manager.restTimerEnd = nil
-                manager.keepRestTimerRunning = false
-            }
         }
     }
 
     func finishPersistedWorkout(start: Date, end: Date, title: String?, uuid: UUID,
                                 sessionEffort: Double? = nil) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot, snapshot.workoutID == uuid else { return }
             snapshot.startDate = start
             snapshot.endDate = end
@@ -1546,7 +954,7 @@ extension WorkoutSessionManagerStore {
             snapshot.title = title ?? snapshot.title
             snapshot.sessionEffort = sessionEffort.map { min(max($0, 1), 10) }
                 ?? snapshot.sessionEffort
-            snapshot.activeEnergyKilocalories = self.workoutSessionManager?.burnedCalories
+            snapshot.activeEnergyKilocalories = self.recorder?.burnedCalories
             snapshot.updatedAt = Date()
             guard self.advanceRevision(&snapshot) else { return }
             self.commitEvent(snapshotChange: .replace(snapshot),
@@ -1558,7 +966,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func discardPersistedWorkout(uuid: UUID) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard let snapshot = self.workoutSnapshot, snapshot.workoutID == uuid else { return }
             self.commitEvent(snapshotChange: .replace(nil),
                              workoutID: uuid, kind: .workoutDiscarded,
@@ -1569,13 +977,13 @@ extension WorkoutSessionManagerStore {
     }
 
     func recordHealthKitFailure(uuid: UUID, message: String) {
-        WorkoutSessionManager.perform {
-            self.recordHealthKitFailureOnAccessQueue(uuid: uuid, message: message)
+        WorkoutRecorder.perform {
+            self.recordHealthKitFailureOnQueue(uuid: uuid, message: message)
         }
     }
 
     @discardableResult
-    private func recordHealthKitFailureOnAccessQueue(uuid: UUID, message: String) -> Bool {
+    func recordHealthKitFailureOnQueue(uuid: UUID, message: String) -> Bool {
         guard let snapshot = workoutSnapshot, snapshot.workoutID == uuid else { return false }
         #if DEBUG
         // End/discard callbacks from a session retired by a preference change
@@ -1589,7 +997,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func ensureWorkoutProjection(uuid: UUID, start: Date) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard !WatchWorkoutStore.shared.isTerminalWorkout(uuid) else { return }
             var snapshot = self.workoutSnapshot
             if snapshot?.workoutID != uuid {
@@ -1608,15 +1016,15 @@ extension WorkoutSessionManagerStore {
 
     func recoverWorkoutSession(workoutSession: HKWorkoutSession,
                                completion: (() -> Void)? = nil) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             #if DEBUG
-            if let manager = self.workoutSessionManager,
+            if let manager = self.recorder,
                manager.healthTestMode || (manager.uuid == nil && (manager.state == .prepared || manager.state == .notStarted)) {
                 manager.discard()
-                self.workoutSessionManager = nil
+                self.recorder = nil
             }
             #endif
-            if let manager = self.workoutSessionManager {
+            if let manager = self.recorder {
                 // Recovery and prepare/start callbacks can race. A duplicate
                 // recovery must not trap on the session queue or install a
                 // second facade over a live/finalizing recording.
@@ -1628,7 +1036,7 @@ extension WorkoutSessionManagerStore {
                     if let id = manager.uuid, WatchWorkoutStore.shared.shouldDiscardRecoveredWorkout(id),
                        !manager.isFinalizingWorkout {
                         manager.discard()
-                        self.workoutSessionManager = nil
+                        self.recorder = nil
                     }
                     self.isRecoveringRecording = false
                     self.reconcileFinishedWorkoutAfterRecovery()
@@ -1637,7 +1045,7 @@ extension WorkoutSessionManagerStore {
                     return
                 }
                 manager.discard()
-                self.workoutSessionManager = nil
+                self.recorder = nil
             }
             #if DEBUG
             let builder = workoutSession.associatedWorkoutBuilder()
@@ -1647,7 +1055,7 @@ extension WorkoutSessionManagerStore {
             let retiredTestID = UserDefaults.standard.string(forKey: Self.retiredTestWorkoutKey).flatMap(UUID.init(uuidString:))
             let matchesRetiredTest = retiredTestID != nil && (recoveredID == nil || recoveredID == retiredTestID)
             if UserDefaults.standard.healthTestMode ||
-                builder.metadata[WorkoutSessionManager.healthTestMetadataKey] as? Bool == true ||
+                builder.metadata[WorkoutRecorder.healthTestMetadataKey] as? Bool == true ||
                 (matchesSnapshot && snapshot?.isHealthTestWorkout == true) || matchesRetiredTest {
                 let recoveredStart = builder.startDate ?? Date()
                 let wasPaused = workoutSession.state == .paused
@@ -1681,29 +1089,24 @@ extension WorkoutSessionManagerStore {
             }
             UserDefaults.standard.removeObject(forKey: Self.retiredTestWorkoutKey)
             #endif
-            // TODO: also recover custom start / end dates
-            let workoutSessionManager = WorkoutSessionManager(session: workoutSession) // documentation says this must happen immediately
+            // HealthKit wants its delegate back at once, before anything else is looked at.
+            let recorder = WorkoutRecorder(session: workoutSession)
             if let snapshot = self.workoutSnapshot {
-                workoutSessionManager.associateRecoveredWorkout(snapshot.workoutID)
+                recorder.associateRecoveredWorkout(snapshot.workoutID)
             }
-            if let id = workoutSessionManager.uuid, WatchWorkoutStore.shared.shouldDiscardRecoveredWorkout(id) {
-                workoutSessionManager.discard()
+            if let id = recorder.uuid, WatchWorkoutStore.shared.shouldDiscardRecoveredWorkout(id) {
+                recorder.discard()
                 self.isRecoveringRecording = false
                 self.reconcileFinishedWorkoutAfterRecovery()
                 self.ensureAutomaticRecording()
                 DispatchQueue.main.async { completion?() }
                 return
             }
-            self.workoutSessionManager = workoutSessionManager
+            self.recorder = recorder
             self.isRecoveringRecording = false
-            if let uuid = workoutSessionManager.uuid {
+            if let uuid = recorder.uuid {
                 if let snapshot = self.workoutSnapshot,
                    snapshot.workoutID == uuid {
-                    workoutSessionManager.updateStartDate(snapshot.startDate)
-                    workoutSessionManager.updateEndDate(snapshot.endDate)
-                    workoutSessionManager.restTimerEnd = snapshot.restTimerEnd
-                    workoutSessionManager.keepRestTimerRunning = snapshot.keepRestTimerRunning
-                    workoutSessionManager.selectedSetText = snapshot.selectedSetText
                     self.applyLocalRest(snapshot)
                 } else if self.workoutSnapshot?.isFinishedRecord != true {
                     // HealthKit can restore a valid session after the durable
@@ -1712,7 +1115,7 @@ extension WorkoutSessionManagerStore {
                     // available instead of stranding the workout.
                     let recovered = WatchWorkoutSnapshot.placeholder(
                         workoutID: uuid,
-                        startDate: workoutSessionManager.startDate ?? Date())
+                        startDate: recorder.startDate ?? Date())
                     self.persistSnapshot(recovered)
                 }
             }
@@ -1726,10 +1129,10 @@ extension WorkoutSessionManagerStore {
     ///   - completion: Normal workouts prepare/reuse HealthKit; debug tests
     ///                 acknowledge readiness locally, including during recovery.
     func ensurePreparedWorkoutSession(configuration: HKWorkoutConfiguration, completion: @escaping (Result<Void, Error>) -> Void) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             os_log("Ensuring prepared workout session")
             #if DEBUG
-            if let manager = self.workoutSessionManager, manager.isFinalizingWorkout,
+            if let manager = self.recorder, manager.isFinalizingWorkout,
                !self.isHealthTestWorkout {
                 DispatchQueue.main.async { completion(.success(())) }
                 return
@@ -1748,61 +1151,30 @@ extension WorkoutSessionManagerStore {
                     DispatchQueue.main.async { completion(.success(())) }
                     return
                 }
-                if let manager = self.workoutSessionManager {
+                if let manager = self.recorder {
                     manager.setHealthTestMode(true)
                 } else {
-                    self.workoutSessionManager = WorkoutSessionManager(localWorkoutID: nil)
+                    self.recorder = WorkoutRecorder(localWorkoutID: nil)
                 }
                 self.recordingError = nil
                 DispatchQueue.main.async { completion(.success(())) }
                 return
             }
             // A prepared local facade has no recording to reuse for a normal start.
-            if let manager = self.workoutSessionManager, manager.healthTestMode,
+            if let manager = self.recorder, manager.healthTestMode,
                manager.uuid == nil {
-                self.workoutSessionManager = nil
+                self.recorder = nil
             }
             #endif
-            // check if there already is a current workout session
-            if let workoutSessionManager = self.workoutSessionManager {
-                let state = workoutSessionManager.state
-                os_log("Workout session manager with state=%@ exists", type: .debug, state.name)
-                // only create a new session if the current session is not running
-                if state == .stopped && !workoutSessionManager.isFinalizingWorkout {
-                    workoutSessionManager.discard()
-                    self.workoutSessionManager = nil
-                } else if state != .ended && state != .notStarted {
-                    // there already is a running workout session, startWorkout will take care of it
-                    os_log("Keeping workout session with state=%@", state.name)
-                    DispatchQueue.main.async { completion(.success(())) }
-                    return
-                }
-            }
-            
-            let workoutSession: HKWorkoutSession
-            do {
-                os_log("Creating new workout session")
-                workoutSession = try HKWorkoutSession(healthStore: WorkoutSessionManager.healthStore, configuration: configuration)
-            } catch {
-                DispatchQueue.main.async { completion(.failure(error)) }
-                return
-            }
-            
-            self.workoutSessionManager = WorkoutSessionManager(session: workoutSession)
-            self.workoutSessionManager?.prepare()
-            
-            DispatchQueue.main.async { completion(.success(())) }
+            self.prepareRecording(configuration: configuration, completion: completion)
         }
     }
     
-    /**
-     Starts a `WorkoutSessionManager`, creating/reusing/overwriting any existing `workoutSessionManager` as necessary.
-     - Postcondition
-     If an error occured, `workoutSessionManager` is set to `nil`, otherwise `workoutSessionManager.uuid` is set to `uuid` and the `workoutSessionManager` is being started.
-     */
+    /// Starts recording this workout, with the prepared recording when there is one. When that fails, `recordingError` says
+    /// why and there is no recorder.
     func startWorkoutSession(start: Date, uuid: UUID, healthTestMode: Bool? = nil,
                              isHealthTestWorkout: Bool = false) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             defer { self.refreshRecordingDiagnostic() }
             guard !WatchWorkoutStore.shared.isTerminalWorkout(uuid) else { return }
             guard !self.isStartingRecording else { return }
@@ -1811,7 +1183,7 @@ extension WorkoutSessionManagerStore {
                 return
             }
             guard self.workoutSnapshot?.isFinishedRecord != true else { return }
-            if let manager = self.workoutSessionManager,
+            if let manager = self.recorder,
                let managerID = manager.uuid, managerID != uuid,
                manager.state == .running || manager.state == .paused || manager.isFinalizingWorkout {
                 self.recordingError = "Another Watch recording is still running. Finish it before starting this workout."
@@ -1837,90 +1209,59 @@ extension WorkoutSessionManagerStore {
                 self.restoreLocalWorkout(snapshot)
                 return
             }
-            if let manager = self.workoutSessionManager, manager.healthTestMode {
+            if let manager = self.recorder, manager.healthTestMode {
                 manager.discard()
-                self.workoutSessionManager = nil
+                self.recorder = nil
             }
             #endif
             self.automaticRecordingAttemptedFor = uuid
-            if let manager = self.workoutSessionManager,
-               manager.state == .running || manager.state == .paused {
-                guard manager.uuid == uuid || manager.uuid == nil else {
-                    self.recordingError = "Another Watch recording is still running. Finish it before starting this workout."
-                    return
-                }
-                if manager.uuid == nil {
-                    do { try manager.setUuid(uuid) }
-                    catch { self.recordingError = error.localizedDescription; return }
-                }
-                let displayStart = self.workoutSnapshot?.startDate ?? start
-                if manager.startDate != displayStart { manager.updateStartDate(displayStart) }
+            if let recorder = self.recorder,
+               recorder.state == .running || recorder.state == .paused {
+                // A recording of another workout was refused above, so this one is either ours or has no ID yet.
+                if recorder.uuid == nil { recorder.assign(uuid) }
                 self.recordingError = nil
-                manager.publishLiveMetrics()
+                recorder.publishLiveMetrics()
                 return
             }
-            if let manager = self.workoutSessionManager, manager.state == .stopped {
-                if manager.isFinalizingWorkout {
+            if let recorder = self.recorder, recorder.state == .stopped {
+                if recorder.isFinalizingWorkout {
                     self.recordingError = "Your previous recording is still being saved."
                     return
                 }
-                manager.discard()
-                self.workoutSessionManager = nil
+                recorder.discard()
+                self.recorder = nil
             }
             self.isStartingRecording = true
             self.recordingError = nil
-            let manager: WorkoutSessionManager
-            do {
-                if let existing = self.workoutSessionManager,
-                   existing.state == .prepared || existing.state == .notStarted {
-                    manager = existing
-                } else {
+            let recorder: WorkoutRecorder
+            if let prepared = self.recorder, prepared.state == .prepared || prepared.state == .notStarted {
+                recorder = prepared
+            } else {
+                do {
                     let configuration = HKWorkoutConfiguration()
                     configuration.activityType = .traditionalStrengthTraining
-                    let session = try HKWorkoutSession(healthStore: WorkoutSessionManager.healthStore,
-                                                       configuration: configuration)
-                    manager = WorkoutSessionManager(session: session)
-                    self.workoutSessionManager = manager
+                    recorder = WorkoutRecorder(session: try HKWorkoutSession(healthStore: WorkoutRecorder.healthStore,
+                                                                             configuration: configuration))
+                } catch {
+                    self.recordingError = error.localizedDescription
+                    self.recorder = nil
+                    return
                 }
-                try manager.setUuid(uuid)
-            } catch {
-                self.isStartingRecording = false
-                self.recordingError = error.localizedDescription
-                self.workoutSessionManager?.discard()
-                self.workoutSessionManager = nil
-                return
+                self.recorder = recorder
             }
             // Keep liteweight's display start, but never invent sensor data for the
             // time before this Watch actually begins recording.
-            manager.start(start: max(start, Date())) { result in
-                WorkoutSessionManager.perform {
-                    guard self.workoutSessionManager === manager else { return }
-                    defer { self.refreshRecordingDiagnostic() }
-                    self.isStartingRecording = false
-                    // A phone edit can arrive while HealthKit is starting. The
-                    // durable projection, rather than the captured argument,
-                    // owns the latest display date.
-                    let displayStart = self.workoutSnapshot.flatMap {
-                        $0.workoutID == uuid ? $0.startDate : nil
-                    } ?? start
-                    #if DEBUG
-                    if manager.healthTestMode {
-                        self.recordingError = nil
-                        if manager.startDate != displayStart { manager.updateStartDate(displayStart) }
-                        manager.publishLiveMetrics()
-                        return
-                    }
-                    #endif
-                    switch result {
-                    case .success:
-                        if manager.startDate != displayStart { manager.updateStartDate(displayStart) }
-                        manager.publishLiveMetrics()
-                        WatchFeedback.play(.start)
-                    case .failure(let error):
-                        self.recordingError = error.localizedDescription
-                        manager.discard()
-                        self.workoutSessionManager = nil
-                    }
+            recorder.start(workoutID: uuid, at: max(start, Date())) { result in
+                guard self.recorder === recorder else { return }
+                defer { self.refreshRecordingDiagnostic() }
+                self.isStartingRecording = false
+                switch result {
+                case .success:
+                    recorder.publishLiveMetrics()
+                    if !recorder.healthTestMode { WatchFeedback.play(.start) }
+                case .failure(let error):
+                    self.recordingError = error.localizedDescription
+                    self.recorder = nil
                 }
             }
         }
@@ -1931,7 +1272,7 @@ extension WorkoutSessionManagerStore {
                            notifyPhone: Bool = true,
                            savesToHealth: Bool = true,
                            healthTestMode: Bool? = nil) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             os_log("Ending workout session start=%@ end=%@ title=%@ uuid=%@", start as NSDate, end as NSDate, title ?? "nil", uuid as NSUUID)
             if !notifyPhone { WatchWorkoutStore.shared.rememberTerminalWorkout(uuid) }
             // A delayed finish for A must have no effect on active workout B,
@@ -1940,11 +1281,11 @@ extension WorkoutSessionManagerStore {
             // A phone finish can race the Watch's own finish. The original
             // HealthKit completion owns archiving and any failure handling.
             guard !WatchWorkoutFinalization.isDuplicateFinish(workoutID: uuid,
-                recordingWorkoutID: self.workoutSessionManager?.uuid,
-                isFinalizing: self.workoutSessionManager?.isFinalizingWorkout ?? false) else { return }
+                recordingWorkoutID: self.recorder?.uuid,
+                isFinalizing: self.recorder?.isFinalizingWorkout ?? false) else { return }
             #if DEBUG
             if healthTestMode == true {
-                self.setHealthTestModeOnAccessQueue(true, persistPreference: false)
+                self.setHealthTestModeOnQueue(true, persistPreference: false)
             }
             #endif
 
@@ -1955,10 +1296,10 @@ extension WorkoutSessionManagerStore {
             var finishSnapshot = self.workoutSnapshot
             if notifyPhone,
                finishSnapshot == nil,
-               self.workoutSessionManager?.uuid == uuid {
+               self.recorder?.uuid == uuid {
                 finishSnapshot = WatchWorkoutSnapshot.placeholder(
                     workoutID: uuid,
-                    startDate: self.workoutSessionManager?.startDate ?? start
+                    startDate: self.recorder?.startDate ?? start
                 )
             }
             if notifyPhone,
@@ -1970,13 +1311,13 @@ extension WorkoutSessionManagerStore {
                 #if DEBUG
                 if self.isHealthTestWorkout {
                     snapshot.healthTestMode = true
-                    self.workoutSessionManager?.setHealthTestMode(true)
+                    self.recorder?.setHealthTestMode(true)
                 }
                 #endif
                 snapshot.startDate = start
                 snapshot.endDate = end
                 snapshot.isFinished = true
-                snapshot.activeEnergyKilocalories = self.workoutSessionManager?.burnedCalories
+                snapshot.activeEnergyKilocalories = self.recorder?.burnedCalories
                 snapshot.title = title ?? snapshot.title
                 snapshot.sessionEffort = sessionEffort.map { min(max($0, 1), 10) }
                     ?? snapshot.sessionEffort
@@ -1994,17 +1335,18 @@ extension WorkoutSessionManagerStore {
             
             if !savesToHealth {
                 // Finished on the iPhone with Apple Health off for this workout.
-                if let manager = self.workoutSessionManager, manager.uuid == nil || manager.uuid == uuid {
+                if let manager = self.recorder, manager.uuid == nil || manager.uuid == uuid {
                     manager.discard()
-                    self.workoutSessionManager = nil
+                    self.recorder = nil
                 }
                 self.archiveSnapshot(workoutID: uuid)
                 DispatchQueue.main.async { PhoneConnectionManager.shared.requestCurrentSnapshotIfReady() }
                 return
             }
 
-            guard let workoutSessionManager = self.workoutSessionManager else {
-                os_log("No HealthKit session; persisted workout finish locally", type: .info)
+            guard let recorder = self.recorder, recorder.uuid == uuid || recorder.healthTestMode else {
+                os_log("No recording of the finished workout", type: .info)
+                self.discardUnusedRecording()
                 #if DEBUG
                 if self.workoutSnapshot?.isHealthTestWorkout == true {
                     self.archiveSnapshot(workoutID: uuid)
@@ -2012,146 +1354,27 @@ extension WorkoutSessionManagerStore {
                 }
                 #endif
                 // Queue the existing failure event before removing its snapshot.
-                guard self.recordHealthKitFailureOnAccessQueue(uuid: uuid, message: "Not saved to Apple Health. The workout is still saved in liteweight.") else { return }
+                guard self.recordHealthKitFailureOnQueue(uuid: uuid, message: "Not saved to Apple Health. The workout is still saved in liteweight.") else { return }
                 self.archiveSnapshot(workoutID: uuid)
                 return
             }
-            #if DEBUG
-            if workoutSessionManager.healthTestMode, workoutSessionManager.uuid == nil {
-                // A finish can arrive between snapshot delivery and automatic
-                // local start. A prepared facade needs no start/state callback.
-                try? workoutSessionManager.setUuid(uuid)
-            }
-            #endif
-            
-            // make sure the message means the current workout
-            guard workoutSessionManager.uuid == uuid else {
-                // invalid
-                // should not happen normally, but maybe could happen?
-                if workoutSessionManager.uuid == nil {
-                    os_log("Attempt to end workout session manager that has no UUID", type: .fault)
-                } else {
-                    os_log("Attempt to end workout session manager with different UUID", type: .fault)
-                }
-                return
-            }
-            
-            workoutSessionManager.updateStartDate(start)
+            self.saveRecording(of: uuid, end: end, title: title)
+        }
+    }
 
-            if let title = title {
-                do {
-                    os_log("Setting title for workout session manager")
-                    try workoutSessionManager.setTitle(title)
-                } catch {
-                    os_log("Could not set title: %@", type: .error, error.localizedDescription)
-                    // continue though
-                }
-            }
-            
-            os_log("Ending workout session manager")
-            workoutSessionManager.end(end: end) { result in
-                WorkoutSessionManager.perform {
-                    guard self.workoutSessionManager === workoutSessionManager else { return }
-                    switch result {
-                    case .success:
-                        // The local Save/summary path owns the single success
-                        // cue. HealthKit finalization must not add a stop cue.
-                        self.workoutSessionManager = nil
-                        self.archiveSnapshot(workoutID: uuid)
-                        DispatchQueue.main.async { PhoneConnectionManager.shared.requestCurrentSnapshotIfReady() }
-                        os_log("Successfully ended workout session manager", type: .info)
-                    case .failure(let error):
-                        WatchFeedback.play(.failure)
-                        os_log("Could not end workout session manager: %@", type: .error, error.localizedDescription)
-                        os_log("Discarding workout session manager", type: .info)
-                        workoutSessionManager.discard()
-                        self.workoutSessionManager = nil
-                        guard self.recordHealthKitFailureOnAccessQueue(uuid: uuid, message: error.localizedDescription) else { return }
-                        // The finish event was durably queued before HealthKit
-                        // finalization. Archive the editor even if HealthKit
-                        // fails so the user cannot submit the finish twice.
-                        self.archiveSnapshot(workoutID: uuid)
-                    }
-                }
-            }
-        }
-    }
-    
-    func updateWorkoutSessionStart(start: Date, uuid: UUID) {
-        WorkoutSessionManager.perform {
-            os_log("Updating workout session start=%@ uuid=%@", start as NSDate, uuid as NSUUID)
-            if var snapshot = self.workoutSnapshot, snapshot.workoutID == uuid, snapshot.startDate != start {
-                snapshot.startDate = start
-                guard self.advanceRevision(&snapshot) else { return }
-                snapshot.updatedAt = Date()
-                guard self.persistSnapshot(snapshot) else { return }
-            }
-            guard let workoutSessionManager = self.workoutSessionManager else {
-                os_log("No HealthKit session; persisted start time locally", type: .info)
-                return
-            }
-            
-            // make sure the message means the current workout
-            guard workoutSessionManager.uuid == uuid else {
-                // invalid
-                if workoutSessionManager.uuid == nil {
-                    print("warning: attempt to update start for workout with no UUID")
-                } else {
-                    print("warning: attempt to update start for workout with different UUID")
-                }
-                return
-            }
-            
-            if workoutSessionManager.startDate != start { workoutSessionManager.updateStartDate(start) }
-        }
-    }
-    
-    func updateWorkoutSessionEnd(end: Date?, uuid: UUID) {
-        WorkoutSessionManager.perform {
-            os_log("Updating workout session end=%@ uuid=%@", (end as NSDate?) ?? "nil", uuid as NSUUID)
-            if var snapshot = self.workoutSnapshot, snapshot.workoutID == uuid,
-               snapshot.endDate != end || snapshot.isFinished == nil {
-                snapshot.endDate = end
-                // An end-time edit cannot finish an active projection. Preserve
-                // an explicit finish already being reconciled by recovery.
-                if snapshot.isFinished == nil { snapshot.isFinished = false }
-                guard self.advanceRevision(&snapshot) else { return }
-                snapshot.updatedAt = Date()
-                guard self.persistSnapshot(snapshot) else { return }
-            }
-            guard let workoutSessionManager = self.workoutSessionManager else {
-                os_log("No HealthKit session; persisted end time locally", type: .info)
-                return
-            }
-            
-            // make sure the message means the current workout
-            guard workoutSessionManager.uuid == uuid else {
-                // invalid
-                // should not happen normally, but maybe could happen?
-                if workoutSessionManager.uuid == nil {
-                    os_log("Attempt to update end for workout session manager that has no UUID", type: .fault)
-                } else {
-                    os_log("Attempt to update end for workout session manager with different UUID", type: .fault)
-                }
-                return
-            }
-            
-            if workoutSessionManager.endDate != end { workoutSessionManager.updateEndDate(end) }
-        }
-    }
     
     func discardWorkoutSession(uuid: UUID, notifyPhone: Bool = true) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             os_log("Discarding workout session uuid=%@", uuid as NSUUID)
             if !notifyPhone { WatchWorkoutStore.shared.rememberTerminalWorkout(uuid) }
             guard self.targetsCurrentWorkout(uuid) else { return }
             var discardSnapshot = self.workoutSnapshot
             if notifyPhone,
                discardSnapshot == nil,
-               self.workoutSessionManager?.uuid == uuid {
+               self.recorder?.uuid == uuid {
                 discardSnapshot = WatchWorkoutSnapshot.placeholder(
                     workoutID: uuid,
-                    startDate: self.workoutSessionManager?.startDate ?? Date()
+                    startDate: self.recorder?.startDate ?? Date()
                 )
             }
             if notifyPhone,
@@ -2169,78 +1392,26 @@ extension WorkoutSessionManagerStore {
                     : self.archiveSnapshot(workoutID: uuid)
                 guard persisted else { return }
             }
-            guard let workoutSessionManager = self.workoutSessionManager else {
-                os_log("No HealthKit session; discarded persisted workout locally", type: .info)
-                return
-            }
-            #if DEBUG
-            if workoutSessionManager.healthTestMode, workoutSessionManager.uuid == nil {
-                try? workoutSessionManager.setUuid(uuid)
-            }
-            #endif
-            
-            // make sure the message means the current workout
-            guard workoutSessionManager.uuid == uuid else {
-                // invalid
-                // should not happen normally, but maybe could happen?
-                if workoutSessionManager.uuid == nil {
-                    os_log("Attempt to discard workout session manager that has no UUID", type: .fault)
-                } else {
-                    os_log("Attempt to discard workout session manager with different UUID", type: .fault)
-                }
-                return
-            }
-            
-            workoutSessionManager.discard()
-            self.workoutSessionManager = nil
-            print("success: discarded workout session")
-        }
-    }
-    
-    func discardUnstartedWorkoutSession() {
-        WorkoutSessionManager.perform {
-            os_log("Discarding unstarted workout session")
-            guard let workoutSessionManager = self.workoutSessionManager else {
-                // invalid
-                // should not happen normally, but can happen
-                os_log("Attempt to discard unstarted workout session while no workout session manager is set", type: .fault)
-                return
-            }
-            
-            // make sure no UUID is set
-            if let uuid = workoutSessionManager.uuid {
-                // can happen, but something probably went wrong before
-                os_log("Attempt to discard unstarted workout session with uuid=%@", type: .fault, uuid as NSUUID)
-                return // treat a workout session with a UUID as started, return here!
-            }
-            
-            guard workoutSessionManager.state == .prepared || workoutSessionManager.state == .notStarted else {
-                // can happen, but something probably went wrong before
-                os_log("Attempt to discard unstarted workout session with state=%@", type: .fault, workoutSessionManager.state.name)
-                return
-            }
-            
-            workoutSessionManager.discard()
-            self.workoutSessionManager = nil
-            os_log("Discarded unstarted workout session", type: .info)
+            // Without a recording there is nothing left to do.
+            if self.recorder != nil { self.dropRecording(of: uuid) }
         }
     }
     
     func discardWorkoutSession() {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             os_log("Discarding workout session")
-            let managerID = self.workoutSessionManager?.uuid
+            let recordedID = self.recorder?.uuid
             var discardSnapshot = self.workoutSnapshot
             if let snapshotID = discardSnapshot?.workoutID,
-               let managerID,
-               snapshotID != managerID {
+               let recordedID,
+               snapshotID != recordedID {
                 self.recordPersistenceFailure(WatchWorkoutPersistenceError.missingProjection)
                 return
             }
-            if discardSnapshot == nil, let managerID {
+            if discardSnapshot == nil, let recordedID {
                 discardSnapshot = WatchWorkoutSnapshot.placeholder(
-                    workoutID: managerID,
-                    startDate: self.workoutSessionManager?.startDate ?? Date()
+                    workoutID: recordedID,
+                    startDate: self.recorder?.startDate ?? Date()
                 )
             }
             guard let snapshot = discardSnapshot else {
@@ -2252,92 +1423,19 @@ extension WorkoutSessionManagerStore {
                                    startDate: snapshot.startDate,
                                    endDate: snapshot.endDate,
                                    title: snapshot.title) else { return }
-            guard let workoutSessionManager = self.workoutSessionManager else {
-                os_log("No HealthKit session; discarded persisted workout locally", type: .info)
-                return
-            }
-            
-            workoutSessionManager.discard()
-            self.workoutSessionManager = nil
-            print("success: discarded workout session")
-        }
-    }
-    
-    func updateWorkoutSessionRestTimer(end: Date?, keepRunning: Bool?, uuid: UUID) {
-        WorkoutSessionManager.perform {
-            os_log("Updating workout session rest timer end=%@ keepRunning=%@ uuid=%@", (end as NSDate?) ?? "nil", keepRunning.map { String(describing: $0) } ?? "nil", uuid as NSUUID)
-            if var snapshot = self.workoutSnapshot, snapshot.workoutID == uuid {
-                snapshot.restTimerEnd = end
-                if let keepRunning = keepRunning {
-                    snapshot.keepRestTimerRunning = keepRunning
-                }
-                guard self.advanceRevision(&snapshot) else { return }
-                snapshot.updatedAt = Date()
-                guard self.persistSnapshot(snapshot) else { return }
-            }
-            guard let workoutSessionManager = self.workoutSessionManager else {
-                os_log("No HealthKit session; persisted rest timer locally", type: .info)
-                return
-            }
-            
-            // make sure the message means the current workout
-            guard workoutSessionManager.uuid == uuid else {
-                // invalid
-                // should not happen normally, but maybe could happen?
-                if workoutSessionManager.uuid == nil {
-                    os_log("Attempt to update rest timer for workout session manager that has no UUID", type: .fault)
-                } else {
-                    os_log("Attempt to update rest timer for workout session manager with different UUID", type: .fault)
-                }
-                return
-            }
-            
-            workoutSessionManager.restTimerEnd = end
-            if let keepRunning = keepRunning {
-                workoutSessionManager.keepRestTimerRunning = keepRunning
-            }
-
-        }
-    }
-    
-    func updateWorkoutSessionSelectedSetText(text: String?, uuid: UUID) {
-        WorkoutSessionManager.perform {
-            os_log("Updating workout session selected text=%@ uuid=%@", text ?? "nil", uuid as NSUUID)
-            if var snapshot = self.workoutSnapshot, snapshot.workoutID == uuid {
-                snapshot.selectedSetText = text
-                guard self.advanceRevision(&snapshot) else { return }
-                snapshot.updatedAt = Date()
-                guard self.persistSnapshot(snapshot) else { return }
-            }
-            guard let workoutSessionManager = self.workoutSessionManager else {
-                os_log("No HealthKit session; persisted selected set text locally", type: .info)
-                return
-            }
-            
-            // make sure the message means the current workout
-            guard workoutSessionManager.uuid == uuid else {
-                // invalid
-                // should not happen normally, but maybe could happen?
-                if workoutSessionManager.uuid == nil {
-                    os_log("Attempt to update selected text for workout session manager that has no UUID", type: .fault)
-                } else {
-                    os_log("Attempt to update selected text for workout session manager with different UUID", type: .fault)
-                }
-                return
-            }
-            
-            workoutSessionManager.selectedSetText = text
+            self.recorder?.discard()
+            self.recorder = nil
         }
     }
 }
 
 // MARK: - Watch-first training
-extension WorkoutSessionManagerStore {
+extension WatchTraining {
     /// A completion requests the durable boundary for a discrete structural
     /// action. Continuous Crown edits omit it and retain their debounced writes.
     func updateCurrent(persistenceCompletion: ((Bool) -> Void)? = nil,
                        _ mutation: @escaping (inout WatchWorkoutSnapshot) -> Void) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             var persisted = false
             defer {
                 if let persistenceCompletion {
@@ -2397,7 +1495,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func selectSet(_ id: UUID) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot, snapshot.selectedSetID != id,
                   snapshot.exercises.flatMap(\.sets).contains(where: { $0.id == id }) else { return }
             snapshot.selectedSetID = id
@@ -2424,7 +1522,7 @@ extension WorkoutSessionManagerStore {
     /// Without `completed`, the set's state is switched. Log Set asks for true, so a set the iPhone checked off a
     /// moment earlier stays checked.
     func completeSet(exerciseID: UUID, setID: UUID, completed target: Bool? = nil) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot, !snapshot.isFinishedRecord,
                   let exercise = snapshot.exercises.firstIndex(where: { $0.id == exerciseID }),
                   let set = snapshot.exercises[exercise].sets.firstIndex(where: { $0.id == setID }),
@@ -2551,7 +1649,7 @@ extension WorkoutSessionManagerStore {
     }
 
     private func begin(_ snapshot: WatchWorkoutSnapshot, source: [WatchWorkoutExercise]? = nil, isPlan: Bool = false) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard self.workoutSnapshot == nil else {
                 self.recordingError = "Finish your current workout first."
                 return
@@ -2578,7 +1676,7 @@ extension WorkoutSessionManagerStore {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--liteweight-watch-demo") { return }
         #endif
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             defer { self.refreshRecordingDiagnostic() }
             guard !self.isRecoveringRecording, !self.isStartingRecording,
                   let snapshot = self.workoutSnapshot, !snapshot.isFinishedRecord else { return }
@@ -2588,7 +1686,7 @@ extension WorkoutSessionManagerStore {
                 return
             }
             #endif
-            if let manager = self.workoutSessionManager {
+            if let manager = self.recorder {
                 if manager.state == .running || manager.state == .paused {
                     if manager.uuid == snapshot.workoutID { return }
                     if manager.uuid != nil {
@@ -2605,7 +1703,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func startRecording() {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard !self.isRecoveringRecording, let snapshot = self.workoutSnapshot,
                   !snapshot.isFinishedRecord else { return }
             self.automaticRecordingAttemptedFor = snapshot.workoutID
@@ -2614,9 +1712,9 @@ extension WorkoutSessionManagerStore {
     }
 
     func toggleWorkoutPause() {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             #if DEBUG
-            if let manager = self.workoutSessionManager, manager.healthTestMode,
+            if let manager = self.recorder, manager.healthTestMode,
                var snapshot = self.workoutSnapshot, snapshot.workoutID == manager.uuid {
                 snapshot.healthTestWorkoutPaused = manager.state == .running
                 guard self.advanceRevision(&snapshot) else { return }
@@ -2624,7 +1722,7 @@ extension WorkoutSessionManagerStore {
                 guard self.persistSnapshot(snapshot) else { return }
             }
             #endif
-            self.workoutSessionManager?.togglePause()
+            self.recorder?.togglePause()
         }
     }
 
@@ -2635,7 +1733,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func saveWorkout(_ saved: WatchSavedWorkout, completion: @escaping (Bool) -> Void = { _ in }) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard !saved.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 DispatchQueue.main.async { completion(false) }; return
             }
@@ -2646,7 +1744,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func deleteSavedWorkout(id: UUID, completion: @escaping (Bool) -> Void = { _ in }) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             let success = self.commitEvent(workoutID: id, kind: .savedWorkoutDeleted)
             self.notifySyncStateChanged()
             self.completeLibraryEdit(success: success, completion: completion)
@@ -2680,7 +1778,7 @@ extension WorkoutSessionManagerStore {
     }
 
     func finishWorkout(effort: Double?) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard let snapshot = self.workoutSnapshot, !snapshot.isFinishedRecord,
                   snapshot.exercises.flatMap(\.sets).contains(where: \.completed) else { return }
             self.endWorkoutSession(start: snapshot.startDate, end: Date(), title: snapshot.title,
@@ -2720,7 +1818,7 @@ extension WorkoutSessionManagerStore {
     }
 
     private func changeRest(feedback: Bool = true, _ mutation: @escaping (inout WatchWorkoutSnapshot) -> Void) {
-        WorkoutSessionManager.perform {
+        WorkoutRecorder.perform {
             guard var snapshot = self.workoutSnapshot, !snapshot.isFinishedRecord else { return }
             mutation(&snapshot)
             if let paused = snapshot.pausedRestRemaining, paused <= 0 { snapshot.pausedRestRemaining = nil }
@@ -2739,10 +1837,6 @@ extension WorkoutSessionManagerStore {
     private func applyLocalRest(_ snapshot: WatchWorkoutSnapshot) {
         restExpiry?.cancel()
         NotificationManager.shared.syncRestNotification(snapshot)
-        if let manager = workoutSessionManager, manager.uuid == snapshot.workoutID {
-            manager.restTimerEnd = snapshot.restTimerEnd
-            manager.keepRestTimerRunning = snapshot.keepRestTimerRunning
-        }
         guard !snapshot.isFinishedRecord, snapshot.pausedRestRemaining == nil,
               let end = snapshot.restTimerEnd else { return }
         let work = DispatchWorkItem { [weak self] in
@@ -2761,7 +1855,7 @@ extension WorkoutSessionManagerStore {
             }
         }
         restExpiry = work
-        WorkoutSessionManager.accessQueue.asyncAfter(deadline: .now() + max(0, end.timeIntervalSinceNow), execute: work)
+        WorkoutRecorder.queue.asyncAfter(deadline: .now() + max(0, end.timeIntervalSinceNow), execute: work)
     }
 }
 
@@ -2876,4 +1970,3 @@ extension WatchWorkoutSnapshot {
         }
     }
 }
-#endif // os(watchOS)

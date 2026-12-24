@@ -2,7 +2,7 @@ import SwiftUI
 import HealthKit
 
 struct OptionsView: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isLuminanceReduced) private var reducedLuminance
@@ -47,7 +47,7 @@ struct OptionsView: View {
         Button {
             saving = true
             WatchFeedback.expectWorkoutSave(snapshot.workoutID)
-            navigation.beginFinish(snapshot, expectsHealth: !store.isHealthTestWorkout && store.workoutSessionManager?.uuid == snapshot.workoutID)
+            navigation.beginFinish(snapshot, expectsHealth: !store.isHealthTestWorkout && store.recorder?.uuid == snapshot.workoutID)
             store.finishWorkout(effort: snapshot.sessionEffort)
         } label: { WatchActionLabel(title: saving ? "Saving…" : "Save Workout", symbol: "checkmark") }
             .watchGlassButton(prominent: true).frame(maxWidth: .infinity).padding(.top, 4)
@@ -87,7 +87,7 @@ struct OptionsView: View {
         #endif
     }
     @ViewBuilder private func recordedHealthMetricTiles(_ snapshot: WatchWorkoutSnapshot) -> some View {
-        if let manager = store.workoutSessionManager, manager.uuid == snapshot.workoutID {
+        if let manager = store.recorder, manager.uuid == snapshot.workoutID {
             WatchLiveAverageHeartRateTile(manager: manager)
             WatchLiveEnergyTile(manager: manager)
         } else {
@@ -150,19 +150,19 @@ private struct WatchAverageHeartRateTile: View {
 }
 
 private struct WatchLiveAverageHeartRateTile: View {
-    @ObservedObject var manager: WorkoutSessionManager
+    @ObservedObject var manager: WorkoutRecorder
     var body: some View { WatchAverageHeartRateTile(value: manager.averageHeartRate) }
 }
 
 private struct WatchLiveEnergyTile: View {
-    @ObservedObject var manager: WorkoutSessionManager
+    @ObservedObject var manager: WorkoutRecorder
     var body: some View {
         WatchFinishMetricTile(title: "Active Calories", shortTitle: "Calories", value: WatchNumber.whole(manager.burnedCalories), unit: "kcal", color: LiteweightTheme.metricEnergy)
     }
 }
 
 struct WatchWorkoutEffortPage: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     var body: some View {
         let snapshot = store.workoutSnapshot
         WatchEffortRatingPage(rating: Binding(get: {
@@ -175,7 +175,7 @@ struct WatchWorkoutEffortPage: View {
 }
 
 struct WatchSavedView: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var estimatedDetailsHeight: CGFloat = 90
@@ -288,7 +288,7 @@ struct WatchSavedView: View {
 
 struct WatchConfirmView: View {
     enum Action { case discard, exercise(UUID), set(UUID, UUID) }
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     @Environment(\.dismiss) private var dismiss
     let action: Action

@@ -1,15 +1,10 @@
-//
-//  LiteweightApp.swift
-//  liteweight Watch Extension
-//
-//  Created by Karim Abou Zeid on 27.05.22.
-//
+// The Watch app: its window and, in debug builds on the simulator, made-up workouts to look at.
 
 import SwiftUI
 
 @main
 struct LiteweightApp: App {
-    @WKApplicationDelegateAdaptor private var appDelegate: AppDelegate
+    @WKApplicationDelegateAdaptor private var delegate: WatchAppDelegate
     
     init() {
         #if DEBUG && targetEnvironment(simulator)
@@ -36,102 +31,6 @@ struct LiteweightApp: App {
                 // In-content primary actions opt into liteweight blue individually.
                 .preferredColorScheme(.dark)
         }
-    }
-}
-
-import HealthKit
-import os.log
-
-class AppDelegate: NSObject, WKApplicationDelegate {
-    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier!, category: "watch")
-    
-    func applicationDidFinishLaunching() {
-        // Perform any final initialization of your application.
-        Self.logger.log("Checking whether active workout session can be recovered")
-        handleActiveWorkoutRecovery() // somehow this isn't automatically called by the system?! last checked watchOS 8
-        _ = NotificationManager.shared
-        #if DEBUG
-        BugLog.shared.begin()
-        FreezeRecorder.shared.start(threshold: 0.1)
-        #endif
-    }
-
-    #if DEBUG
-    func applicationDidBecomeActive() { BugLog.shared.setOnScreen(true) }
-
-    func applicationWillResignActive() {
-        BugLog.shared.setOnScreen(false) { PhoneConnectionManager.shared.sendBugLog() }
-    }
-    #endif
-
-    func handle(_ userActivity: NSUserActivity) {
-        DispatchQueue.main.async {
-            NotificationCenter.default.post(name: .liteweightOpenWorkout, object: nil)
-        }
-    }
-
-    func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
-        // Sent when the system needs to launch the application in the background to process tasks. Tasks arrive in a set, so loop through and process each one.
-        for task in backgroundTasks {
-            // Use a switch statement to check the task type
-            switch task {
-            case let backgroundTask as WKApplicationRefreshBackgroundTask:
-                refreshConnectivity { backgroundTask.setTaskCompletedWithSnapshot(false) }
-            case let snapshotTask as WKSnapshotRefreshBackgroundTask:
-                // Snapshot tasks have a unique completion call, make sure to set your expiration date
-                snapshotTask.setTaskCompleted(restoredDefaultState: true, estimatedSnapshotExpiration: Date.distantFuture, userInfo: nil)
-            case let connectivityTask as WKWatchConnectivityRefreshBackgroundTask:
-                // Re-attach the delegate and drain liteweight's durable event outbox
-                // before releasing the connectivity wake-up. This lets edits
-                // made offline progress without requiring a foreground launch.
-                refreshConnectivity { connectivityTask.setTaskCompletedWithSnapshot(false) }
-            case let urlSessionTask as WKURLSessionRefreshBackgroundTask:
-                // Be sure to complete the URL session task once you’re done.
-                urlSessionTask.setTaskCompletedWithSnapshot(false)
-            case let relevantShortcutTask as WKRelevantShortcutRefreshBackgroundTask:
-                // Be sure to complete the relevant-shortcut task once you're done.
-                relevantShortcutTask.setTaskCompletedWithSnapshot(false)
-            case let intentDidRunTask as WKIntentDidRunRefreshBackgroundTask:
-                // Be sure to complete the intent-did-run task once you're done.
-                intentDidRunTask.setTaskCompletedWithSnapshot(false)
-            default:
-                // make sure to complete unhandled task types
-                task.setTaskCompletedWithSnapshot(false)
-            }
-        }
-    }
-
-    private func refreshConnectivity(completion: @escaping () -> Void) {
-        let connection = PhoneConnectionManager.shared
-        if !connection.isActivated {
-            connection.activateSession()
-        }
-        connection.drainInBackground(completion: completion)
-    }
-    
-    func handleActiveWorkoutRecovery() {
-        Self.logger.log("Recovering active workout session")
-        WorkoutSessionManager.healthStore.recoverActiveWorkoutSession { workoutSession, error in
-            guard let workoutSession = workoutSession else {
-                WorkoutSessionManagerStore.shared.finishRecordingRecovery()
-                if let error = error {
-                    Self.logger.error("Could not recover active workout session: \(error.localizedDescription)")
-                } else {
-                    Self.logger.info("No active workout session to recover")
-                }
-                PhoneConnectionManager.shared.activateSession()
-                return
-            }
-            Self.logger.info("Successfully recovered active workout session")
-            WorkoutSessionManagerStore.shared.recoverWorkoutSession(workoutSession: workoutSession) {
-                PhoneConnectionManager.shared.activateSession()
-            }
-        }
-    }
-    
-    /// from `HKHealthStore.startWatchApp`
-    func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
-        PhoneConnectionManager.shared.handlePrepareWorkoutSession(workoutConfiguration)
     }
 }
 

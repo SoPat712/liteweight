@@ -88,7 +88,7 @@ final class WatchNavigation: ObservableObject {
         workoutPage = .now
         path = [.workout, .rest]
     }
-    func logSet(exercise: WatchWorkoutExercise, set: WatchWorkoutSet, store: WorkoutSessionManagerStore, fromEditor: Bool) {
+    func logSet(exercise: WatchWorkoutExercise, set: WatchWorkoutSet, store: WatchTraining, fromEditor: Bool) {
         guard !isLogging, !set.completed, let snapshot = store.workoutSnapshot else { return }
         isLogging = true
         BugRecorder.note(.action, "set logged")
@@ -241,7 +241,7 @@ enum WatchPreferences {
 }
 
 struct ContentView: View {
-    @ObservedObject private var store = WorkoutSessionManagerStore.shared
+    @ObservedObject private var store = WatchTraining.shared
     @ObservedObject private var phone = PhoneConnectionManager.shared
     @StateObject private var navigation = WatchNavigation()
     @Environment(\.scenePhase) private var scenePhase
@@ -302,7 +302,7 @@ struct ContentView: View {
 
     @ViewBuilder private func destination(_ route: WatchRoute) -> some View {
         switch route {
-        case .workout: WorkoutSessionView(workoutSessionManager: store.workoutSessionManager)
+        case .workout: WorkoutSessionView(recorder: store.recorder)
         case .exercise(let id): ActiveExerciseView(exerciseID: id)
         case .set(let exercise, let set): ActiveSetEditor(exerciseID: exercise, setID: set)
         case .setOptions(let exercise, let set): ActiveSetOptionsPage(exerciseID: exercise, setID: set)
@@ -362,7 +362,7 @@ struct ContentView: View {
 }
 
 private struct WatchHomeView: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     var body: some View {
         GeometryReader { page in
@@ -538,7 +538,7 @@ private enum WatchLibraryMetrics {
 
 struct SavedWorkoutsView: View {
     @EnvironmentObject private var navigation: WatchNavigation
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     var body: some View {
         WatchContentList {
             Text("Saved Workouts").font(.headline.weight(.bold)).padding(.horizontal, 8)
@@ -559,7 +559,7 @@ struct SavedWorkoutsView: View {
 
 private struct SavedWorkoutDetailView: View {
     @EnvironmentObject private var navigation: WatchNavigation
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.dismiss) private var dismiss
     let workoutID: UUID
     private var workout: WatchSavedWorkout? { store.library.savedWorkouts.first { $0.id == workoutID } }
@@ -598,14 +598,14 @@ private struct SavedWorkoutDetailView: View {
 }
 
 private struct SavedWorkoutEditor: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.dismiss) private var dismiss
     @State private var draft: WatchSavedWorkout
     @State private var confirmingDelete = false
     @State private var saving = false
     init(workout: WatchSavedWorkout) {
         var value = workout
-        let unit = WorkoutSessionManagerStore.shared.preferredWeightUnit
+        let unit = WatchTraining.shared.preferredWeightUnit
         let projection = WatchWorkoutSnapshot(workoutID: workout.id, exercises: workout.exercises, weightUnit: workout.weightUnit)
         value.exercises = WatchWorkoutEditing.converting(projection, to: unit).exercises
         value.weightUnit = unit
@@ -918,7 +918,7 @@ private struct SupersetDraftEditor: View {
 }
 
 struct WatchCatalogPicker: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.dismiss) private var dismiss
     let catalog: [WatchExercisePick]
     var title = "Add Exercise"
@@ -1016,7 +1016,7 @@ struct WatchCatalogPicker: View {
 }
 
 struct WatchHistoryView: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     var body: some View {
         WatchContentList {
             Text("History").font(.headline.weight(.bold)).padding(.horizontal, 8)
@@ -1032,7 +1032,7 @@ struct WatchHistoryView: View {
 }
 
 private struct WatchHistoryDetail: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     let workout: WatchWorkoutSnapshot
     @State private var saved = false
     @State private var records = Set<UUID>()
@@ -1191,7 +1191,7 @@ private struct RecordedExerciseView: View {
 struct WatchSettingsView: View {
     private enum SyncState: Hashable { case idle, syncing, synced, failed, unreachable }
 
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var phone = PhoneConnectionManager.shared
     @State private var defaultRest = WatchPreferences.defaultRestDuration
@@ -1357,7 +1357,7 @@ struct WatchSettingsView: View {
             WatchTextInputRow(title: "Workout Notes", placeholder: "Add Note", text: Binding(get: { store.workoutSnapshot?.comment ?? "" }, set: { note in
                 store.updateCurrent { $0.comment = note.isEmpty ? nil : note }
             }))
-            if let manager = store.workoutSessionManager, manager.state == .running || manager.state == .paused {
+            if let manager = store.recorder, manager.state == .running || manager.state == .paused {
                 Button { store.toggleWorkoutPause() } label: {
                     WatchActionLabel(title: manager.state == .paused ? "Resume Workout" : "Pause Workout",
                         symbol: manager.state == .paused ? "play.fill" : "pause.fill")
@@ -1384,7 +1384,7 @@ struct WatchSettingsView: View {
 }
 
 private struct WatchWeightUnitPicker: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.dismiss) private var dismiss
     private let units: [WatchWorkoutWeightUnit] = [.pound, .kilogram]
 

@@ -5,9 +5,9 @@ import ImageIO
 import CryptoKit
 
 struct WorkoutSessionView: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
-    let workoutSessionManager: WorkoutSessionManager?
+    let recorder: WorkoutRecorder?
     @State private var editingValue = false
     #if DEBUG && targetEnvironment(simulator)
     @State private var openedDemoRoute = false
@@ -74,7 +74,7 @@ struct WorkoutSessionView: View {
 }
 
 private struct WatchNowPage: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     let snapshot: WatchWorkoutSnapshot
     @Binding var editingValue: Bool
@@ -155,7 +155,7 @@ private struct WatchNowPage: View {
 private struct WatchNowSet: View {
     @AppStorage("workoutHaptics") private var workoutHaptics = true
     @AppStorage(ExerciseNotes.storageKey) private var exerciseNotesData: Data?
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var reducedLuminance
@@ -501,7 +501,7 @@ private struct WatchNowFirstScreenLayout: Layout {
 }
 
 private struct WatchWorkoutControls: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -551,7 +551,7 @@ private struct WatchWorkoutControls: View {
             VStack(spacing: 4) {
                 HStack(spacing: 4) {
                     entering(order: 1, clockY: clockY) {
-                        if let manager = store.workoutSessionManager,
+                        if let manager = store.recorder,
                            manager.uuid == snapshot.workoutID, manager.state == .running || manager.state == .paused {
                             WatchPauseControl(manager: manager)
                         } else {
@@ -633,8 +633,8 @@ private struct WatchWorkoutControlLabel: View {
 }
 
 private struct WatchPauseControl: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
-    @ObservedObject var manager: WorkoutSessionManager
+    @EnvironmentObject private var store: WatchTraining
+    @ObservedObject var manager: WorkoutRecorder
     var body: some View {
         Button { store.toggleWorkoutPause() } label: {
             WatchWorkoutControlLabel(title: manager.state == .paused ? "Resume" : "Pause",
@@ -646,7 +646,7 @@ private struct WatchPauseControl: View {
 
 /// Elapsed time leads the page at the former vitals height; logged work follows.
 private struct WatchControlsMetrics: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.isLuminanceReduced) private var reducedLuminance
     let snapshot: WatchWorkoutSnapshot
     var body: some View {
@@ -723,7 +723,7 @@ private struct WatchWorkoutExercises: View {
 }
 
 private struct ExerciseOverviewRow: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     let exercise: WatchWorkoutExercise
     let isCurrent: Bool
     private var completed: Int { exercise.sets.filter(\.completed).count }
@@ -749,7 +749,7 @@ private struct ExerciseOverviewRow: View {
 }
 
 struct ActiveExerciseView: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     let exerciseID: UUID
     private var exercise: WatchWorkoutExercise? { store.workoutSnapshot?.exercises.first { $0.id == exerciseID } }
@@ -878,7 +878,7 @@ private struct WatchSetResult: View {
 }
 
 struct WatchAddExerciseView: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     var replacingID: UUID? = nil
     var body: some View {
@@ -919,7 +919,7 @@ struct WatchAddExerciseView: View {
 }
 
 struct ActiveExerciseSettings: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     @AppStorage(ExerciseNotes.storageKey) private var exerciseNotesData: Data?
     let exerciseID: UUID
@@ -1020,7 +1020,7 @@ struct ActiveExerciseSettings: View {
 }
 
 private struct WatchExerciseTrackingTypePicker: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.dismiss) private var dismiss
     let exerciseID: UUID
     private var exercise: WatchWorkoutExercise? { store.workoutSnapshot?.exercises.first { $0.id == exerciseID } }
@@ -1054,7 +1054,7 @@ private struct WatchExerciseTrackingTypePicker: View {
 }
 
 struct ActiveRestTimerPicker: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     let exerciseID: UUID
     var body: some View {
         let exercise = store.workoutSnapshot?.exercises.first { $0.id == exerciseID }
@@ -1176,7 +1176,7 @@ struct WatchSupersetRow: View {
 }
 
 struct ActiveSupersetEditor: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.dismiss) private var dismiss
     let anchorID: UUID
     private var exercises: [WatchWorkoutExercise] { store.workoutSnapshot?.exercises ?? [] }
@@ -1448,7 +1448,7 @@ private struct WatchSetValueTile: View {
 
 /// The Now page and full editor share navigation and mutations for set options.
 private struct WatchSetOptionRows: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     let exerciseID: UUID
     let setID: UUID
@@ -1569,7 +1569,7 @@ private struct WatchSetOptionRows: View {
 
 struct ActiveSetEditor: View {
     @AppStorage("workoutHaptics") private var workoutHaptics = true
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1751,7 +1751,7 @@ struct ActiveSetOptionsPage: View {
 }
 
 struct ActiveSetRPEPage: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
@@ -1856,7 +1856,7 @@ struct ActiveSetRPEPage: View {
 
 /// Recommendations scroll only when necessary; the action always owns the bottom.
 struct WatchWarmupPage: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject private var loadoutsCache = PlateCalculatorStorageKeys.loadoutsCache
@@ -2028,7 +2028,7 @@ struct WatchWarmupPage: View {
 }
 
 struct ActiveSetTypePicker: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @Environment(\.dismiss) private var dismiss
     let exerciseID: UUID
     let setID: UUID
@@ -2070,7 +2070,7 @@ struct ActiveSetTypePicker: View {
 }
 
 struct WatchRestView: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @EnvironmentObject private var navigation: WatchNavigation
     @Environment(\.isLuminanceReduced) private var reducedLuminance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2268,7 +2268,7 @@ struct WatchRestView: View {
 }
 
 struct WatchVitalsRow: View {
-    let manager: WorkoutSessionManager?
+    let manager: WorkoutRecorder?
     let snapshot: WatchWorkoutSnapshot
     var availableWidth: CGFloat? = nil
     @ViewBuilder var body: some View {
@@ -2396,7 +2396,7 @@ private struct WatchVitalsLine: View {
 }
 
 private struct LiveWatchVitals: View {
-    @ObservedObject var manager: WorkoutSessionManager
+    @ObservedObject var manager: WorkoutRecorder
     @Environment(\.isLuminanceReduced) private var reducedLuminance
     let availableWidth: CGFloat?
     var body: some View {
@@ -2409,7 +2409,7 @@ private struct LiveWatchVitals: View {
 
 private enum WatchHeartRate {
     /// A reading older than 30 seconds shows as unknown rather than stale.
-    static func text(_ manager: WorkoutSessionManager, at date: Date) -> String? {
+    static func text(_ manager: WorkoutRecorder, at date: Date) -> String? {
         guard let value = manager.mostRecentHeartRate, value.isFinite, value > 0,
               let sampleDate = manager.mostRecentHeartRateDate,
               (-5...30).contains(date.timeIntervalSince(sampleDate)) else { return nil }
@@ -2418,7 +2418,7 @@ private enum WatchHeartRate {
 }
 
 struct WatchRecordingFailureRow: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     var body: some View {
         if let error = store.recordingError {
             VStack(alignment: .leading, spacing: 4) {
@@ -2522,7 +2522,7 @@ private struct WatchPinnedNoteRow: View {
 }
 
 private struct WatchExerciseNotePage: View {
-    @EnvironmentObject private var store: WorkoutSessionManagerStore
+    @EnvironmentObject private var store: WatchTraining
     @AppStorage(ExerciseNotes.storageKey) private var exerciseNotesData: Data?
     let exerciseID: UUID
     let kind: WatchExerciseNoteKind
