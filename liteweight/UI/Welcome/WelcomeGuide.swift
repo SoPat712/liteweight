@@ -219,33 +219,28 @@ struct StarterPlan: Identifiable, Hashable {
         }
     }
 
-    /// Adds one saved workout per day to the first saved-workout folder, in one save. Days that are already there,
+    /// Adds one saved workout per day, in one save. Days that are already there,
     /// after going back in the guide or replaying it, aren't added again.
     func install(into context: NSManagedObjectContext, exerciseStore: ExerciseStore) throws {
         let catalog = Self.catalogByTitle(exerciseStore)
         try context.persistMutation(save: { try context.save() }) {
-            let request: NSFetchRequest<WorkoutPlan> = WorkoutPlan.fetchRequest()
-            request.sortDescriptors = [NSSortDescriptor(keyPath: \WorkoutPlan.title, ascending: true)]
-            request.fetchLimit = 1
-            let container = try context.fetch(request).first ?? WorkoutPlan.create(context: context)
-            let existing = try context.fetch(WorkoutRoutine.fetchRequest() as NSFetchRequest<WorkoutRoutine>)
+            let existing = try context.fetch(TrainingPlan.listFetchRequest)
             for day in days {
                 let catalogExercises = day.exercises.compactMap { catalog[$0] }
                 let isThere = existing.contains { routine in
-                    routine.title == day.title && (routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? [])
+                    routine.title == day.title && routine.exercises
                         .map(\.exerciseUuid) == catalogExercises.map(\.uuid)
                 }
                 if isThere { continue }
-                let routine = WorkoutRoutine.create(context: context)
-                routine.workoutPlan = container
+                let routine = TrainingPlan.create(context: context)
                 routine.title = day.title
-                let exercises = catalogExercises.map { exercise -> WorkoutRoutineExercise in
-                    let item = WorkoutRoutineExercise.create(context: context)
+                let exercises = catalogExercises.map { exercise -> PlanExercise in
+                    let item = PlanExercise.create(context: context)
                     item.exerciseUuid = exercise.uuid
                     let type = SetTrackingType.defaultType(name: exercise.title, equipment: exercise.equipment,
                                                            category: exercise.muscleGroup)
-                    let sets = (0..<3).map { _ -> WorkoutRoutineSet in
-                        let set = WorkoutRoutineSet.create(context: context)
+                    let sets = (0..<3).map { _ -> PlanSet in
+                        let set = PlanSet.create(context: context)
                         if type.usesDuration && !type.usesReps {
                             set.durationValue = 45
                         } else {
@@ -254,10 +249,10 @@ struct StarterPlan: Identifiable, Hashable {
                         }
                         return set
                     }
-                    item.workoutRoutineSets = NSOrderedSet(array: sets)
+                    item.planSets = NSOrderedSet(array: sets)
                     return item
                 }
-                routine.workoutRoutineExercises = NSOrderedSet(array: exercises)
+                routine.planExercises = NSOrderedSet(array: exercises)
             }
         }
     }

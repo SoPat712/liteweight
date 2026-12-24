@@ -82,8 +82,8 @@ struct TrainingHistorySnapshot {
         var bestsSets: [ExerciseBests.SetResult] = []
         var completedSetIDs: [NSManagedObjectID: [NSManagedObjectID]] = [:]
         for workout in workouts where !workout.isCurrentWorkout {
-            let exercises = (workout.workoutExercises?.array as? [WorkoutExercise] ?? []).compactMap { exercise -> TrainingExerciseSnapshot? in
-                let sets = (exercise.workoutSets?.array as? [WorkoutSet] ?? []).filter(\.isCompleted)
+            let exercises = workout.exercises.compactMap { exercise -> TrainingExerciseSnapshot? in
+                let sets = exercise.sets.filter(\.isCompleted)
                 guard !sets.isEmpty else { return nil }
                 completedSetIDs[workout.objectID, default: []].append(contentsOf: sets.map(\.objectID))
                 let preferred = exercise.trackingType(catalogExercise: exercise.exerciseUuid.flatMap { catalog[$0] })
@@ -107,7 +107,7 @@ struct TrainingHistorySnapshot {
             }
             guard !exercises.isEmpty else { continue }
             let date = workout.start ?? .distantPast
-            if let routine = workout.workoutRoutine {
+            if let routine = workout.plan {
                 result.lastRoutineCompletion[routine.objectID] = max(result.lastRoutineCompletion[routine.objectID] ?? .distantPast, date)
             }
             let session = TrainingSessionSnapshot(id: workout.objectID, date: date, title: workout.title,
@@ -156,7 +156,7 @@ struct TrainingHistorySnapshot {
     init() {
         guard let url = TrainingHistoryCache.fileURL,
               let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return }
-        let reader = WorkoutDataStorage.shared.persistentContainer.newBackgroundContext()
+        let reader = WorkoutStore.shared.persistentContainer.newBackgroundContext()
         if size <= TrainingHistoryCache.synchronousLoadLimit {
             if let restored = reader.performAndWait({ TrainingHistoryCache.load(from: url, in: reader) }) {
                 snapshot = restored
@@ -314,7 +314,7 @@ enum TrainingHistoryCache {
         static let workout = "Workout/"
         static let exercise = "WorkoutExercise/"
         static let set = "WorkoutSet/"
-        static let routine = "WorkoutRoutine/"
+        static let routine = "TrainingPlan/"
     }
 
     // MARK: Encoding
@@ -517,11 +517,11 @@ private enum TrainingRecordIndex {
         for date in dated.keys.sorted() {
             let batch = dated[date] ?? []
             for workout in batch {
-                for exercise in workout.workoutExercises?.array as? [WorkoutExercise] ?? [] {
+                for exercise in workout.exercises {
                     guard let uuid = exercise.exerciseUuid else { continue }
                     let preferred = overrides[uuid.uuidString]?.type ?? .weightReps
                     var earlier: [String: TrainingRecordFrontier] = [:]
-                    for set in exercise.workoutSets?.array as? [WorkoutSet] ?? [] {
+                    for set in exercise.sets {
                         guard let metric = measurement(for: set, preferred: preferred) else { continue }
                         let key = uuid.uuidString + ":" + metric.key
                         if set.isCompleted, set.tagValue != .warmUp, trained.contains(key),
@@ -534,10 +534,10 @@ private enum TrainingRecordIndex {
                 }
             }
             for workout in batch {
-                for exercise in workout.workoutExercises?.array as? [WorkoutExercise] ?? [] {
+                for exercise in workout.exercises {
                     guard let uuid = exercise.exerciseUuid else { continue }
                     let preferred = overrides[uuid.uuidString]?.type ?? .weightReps
-                    for set in exercise.workoutSets?.array as? [WorkoutSet] ?? [] where set.isCompleted {
+                    for set in exercise.sets where set.isCompleted {
                         guard let metric = measurement(for: set, preferred: preferred) else { continue }
                         let key = uuid.uuidString + ":" + metric.key
                         trained.insert(key)

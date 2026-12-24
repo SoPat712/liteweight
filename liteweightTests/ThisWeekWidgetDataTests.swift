@@ -12,7 +12,7 @@ final class ThisWeekWidgetDataTests: XCTestCase {
     }
 
     func testSummaryUsesHomesCompletedHistoryIncludingImports() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let calendar = calendar()
         let now = calendar.date(from: DateComponents(year: 2026, month: 10, day: 30, hour: 12))!
@@ -114,7 +114,7 @@ final class HomeWeekSummaryTests: XCTestCase {
     }
 
     func testSummarySplitsThisWeekLastWeekMusclesAndFourWeekAverages() {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let calendar = calendar
         let legs = UUID(), chest = UUID(), back = UUID(), arms = UUID()
@@ -290,7 +290,7 @@ final class ExerciseBestsTests: XCTestCase {
     }
 
     func testTiesKeepEarliestRecordDateForEveryBest() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let later = workout(in: context, date: firstDate.addingTimeInterval(86_400))
         let earlier = workout(in: context, date: firstDate)
         let snapshot = TrainingHistorySnapshot.build(from: [later, earlier])
@@ -303,7 +303,7 @@ final class ExerciseBestsTests: XCTestCase {
     }
 
     func testWarmUpsUnfinishedSetsAndCurrentWorkoutAreExcluded() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let working = workout(in: context, date: firstDate)
         let warmUp = workout(in: context, date: firstDate.addingTimeInterval(1), weight: 200, reps: 10, warmUp: true)
         let unfinished = workout(in: context, date: firstDate.addingTimeInterval(2), weight: 300, reps: 20, completed: false)
@@ -318,7 +318,7 @@ final class ExerciseBestsTests: XCTestCase {
     }
 
     func testFirstSessionEstablishesBaselineWithoutARecordEvent() {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let first = workout(in: context, date: firstDate)
         let snapshot = TrainingHistorySnapshot.build(from: [first])
         XCTAssertFalse(snapshot.exerciseBests[exerciseID]?.isEmpty ?? true)
@@ -327,7 +327,7 @@ final class ExerciseBestsTests: XCTestCase {
     }
 
     func testEstimatesUseEpleyAcrossModelChartsAndBestsForEverySetSize() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let evaluator = WorkoutExerciseChartData.evaluator(for: .oneRM, weightUnit: .metric)
         let cases: [(reps: Int16, expected: Double)] = [
             (1, 100),
@@ -360,7 +360,7 @@ final class ExerciseBestsTests: XCTestCase {
     }
 
     func testProgressAndBestsKeepCompletionTrackingAndMeasurementFilters() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let cases: [(completed: Bool, weight: Double, reps: Int16, duration: TimeInterval?, distance: Double?)] = [
             (false, 100, 20, nil, nil),
             (true, 100, 20, 60, nil),
@@ -390,7 +390,7 @@ final class ExerciseBestsTests: XCTestCase {
     }
 
     func testLaterHeavierSetIsARecordAndAgreesWithHistory() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let first = workout(in: context, date: firstDate)
         let later = workout(in: context, date: firstDate.addingTimeInterval(86_400), weight: 110)
         let snapshot = TrainingHistorySnapshot.build(from: [later, first])
@@ -402,7 +402,7 @@ final class ExerciseBestsTests: XCTestCase {
     }
 
     func testHistoryParetoRecordIsKeptWhenNeitherScalarBestImproves() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let first = workout(in: context, date: firstDate, weight: 100, reps: 10)
         let heaviest = workout(in: context, date: firstDate.addingTimeInterval(1), weight: 120, reps: 1)
         let combination = workout(in: context, date: firstDate.addingTimeInterval(2), weight: 110, reps: 3)
@@ -414,7 +414,7 @@ final class ExerciseBestsTests: XCTestCase {
     }
 
     func testSessionVolumeCombinesDuplicateExerciseEntriesInOneWorkout() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let first = workout(in: context, date: firstDate, weight: 100)
         let later = workout(in: context, date: firstDate.addingTimeInterval(1), weight: 60)
         let duplicate = WorkoutExercise.create(context: context)

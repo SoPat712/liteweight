@@ -78,11 +78,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 private extension SceneDelegate {
     var isDatabaseLoaded: Bool {
-        WorkoutDataStorage.shared.isLoaded
+        WorkoutStore.shared.isLoaded
     }
 
     var mainContext: NSManagedObjectContext {
-        WorkoutDataStorage.shared.persistentContainer.viewContext
+        WorkoutStore.shared.viewContext
     }
 
     var rootView: some View {

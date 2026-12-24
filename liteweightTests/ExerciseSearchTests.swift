@@ -319,14 +319,14 @@ final class ExerciseSearchTests: XCTestCase {
     }
 
     func testCatalogRenameRetainsIdentityMetadataAndSerializedSourceName() throws {
-        let original = Exercise(uuid: UUID(), everkineticId: 1, title: "Barbell Bench Press", alias: ["Bench"],
+        let original = Exercise(uuid: UUID(), catalogNumber: 1, title: "Barbell Bench Press", alias: ["Bench"],
                                 description: "Description", primaryMuscle: ["chest"], secondaryMuscle: ["triceps"],
                                 equipment: ["barbell"], steps: ["Step"], tips: ["Tip"], references: ["Reference"],
                                 pdfPaths: ["fixture.pdf"], imageFilename: "fixture.gif", animationFilename: "motion.gif")
         let renamed = try XCTUnwrap(try store([original]).builtInExercises.first)
         let encoded = try JSONEncoder().encode(renamed)
         let decoded = try JSONDecoder().decode(Exercise.self, from: encoded)
-        let expected = Exercise(uuid: original.uuid, everkineticId: original.everkineticId, title: original.title,
+        let expected = Exercise(uuid: original.uuid, catalogNumber: original.catalogNumber, title: original.title,
                                 alias: original.alias + [original.title], description: original.description,
                                 primaryMuscle: original.primaryMuscle, secondaryMuscle: original.secondaryMuscle,
                                 equipment: original.equipment, steps: original.steps, tips: original.tips,
@@ -395,9 +395,9 @@ final class ExerciseSearchTests: XCTestCase {
         let sharedID = UUID(), customID = UUID()
         let firstBuiltIn = exercise("First Catalog Lift", id: sharedID)
         let laterBuiltIn = exercise("Later Catalog Lift", id: sharedID)
-        let shadow = exercise("Custom Shadow", id: sharedID, everkineticID: Exercise.customEverkineticId)
-        let firstCustom = exercise("First Custom Lift", id: customID, everkineticID: Exercise.customEverkineticId)
-        let laterCustom = exercise("Later Custom Lift", id: customID, everkineticID: Exercise.customEverkineticId)
+        let shadow = exercise("Custom Shadow", id: sharedID, everkineticID: Exercise.customCatalogNumber)
+        let firstCustom = exercise("First Custom Lift", id: customID, everkineticID: Exercise.customCatalogNumber)
+        let laterCustom = exercise("Later Custom Lift", id: customID, everkineticID: Exercise.customCatalogNumber)
         let catalog = try store([firstBuiltIn, laterBuiltIn], customExercises: [shadow, firstCustom, laterCustom])
         let expected = catalog.builtInExercises + catalog.customExercises
         XCTAssertEqual(catalog.exercises, expected)
@@ -447,7 +447,7 @@ final class ExerciseSearchTests: XCTestCase {
         XCTAssertEqual(catalog.exercisesByUUID[stagedID], catalog.customExercises.last)
         XCTAssertEqual(catalog.exercises, catalog.builtInExercises + catalog.customExercises)
 
-        let replacement = exercise("Custom Shadow", id: builtIn.uuid, everkineticID: Exercise.customEverkineticId)
+        let replacement = exercise("Custom Shadow", id: builtIn.uuid, everkineticID: Exercise.customCatalogNumber)
         try catalog.replaceCustomExercises(with: [replacement])
         XCTAssertNil(catalog.find(with: created.uuid))
         XCTAssertNil(catalog.find(with: stagedID))
@@ -503,7 +503,7 @@ final class ExerciseSearchTests: XCTestCase {
         // Keep the source order fixed so a changed date, rather than a changed
         // shownExercises ordering, must invalidate the cached candidates.
         let library = store.builtInExercises
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         var workouts: [Workout] = []
         for (exercise, time) in [(alpha, 200.0), (middle, 100.0), (zulu, 300.0)] {
@@ -819,7 +819,7 @@ final class ExerciseSearchTests: XCTestCase {
     private func exercise(_ title: String, id: UUID = UUID(), aliases: [String] = [], muscle: String = "biceps",
                           equipment: [String] = [], image: String? = "fixture.gif", everkineticID: Int = 1,
                           originalTitle: String? = nil) -> Exercise {
-        Exercise(uuid: id, everkineticId: everkineticID, title: title, alias: aliases, description: nil,
+        Exercise(uuid: id, catalogNumber: everkineticID, title: title, alias: aliases, description: nil,
                  primaryMuscle: [muscle], secondaryMuscle: [], equipment: equipment, steps: [], tips: [],
                  references: [], pdfPaths: [], imageFilename: image, originalTitle: originalTitle)
     }

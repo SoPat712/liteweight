@@ -88,7 +88,7 @@ struct ContentView : View {
                 Task {
                     hevyImportOutcome = await HevyImportController.shared.run(
                         csvDocuments,
-                        into: WorkoutDataStorage.shared.persistentContainer.viewContext,
+                        into: WorkoutStore.shared.viewContext,
                         exerciseStore: ExerciseStore.shared
                     )
                 }
@@ -158,7 +158,7 @@ struct ContentView : View {
         guard let data = restoreBackupData else { return }
         restoreBackupData = nil
         RestoreActionSheet.restore(
-            context: WorkoutDataStorage.shared.persistentContainer.viewContext,
+            context: WorkoutStore.shared.viewContext,
             exerciseStore: ExerciseStore.shared,
             data: { data }
         ) { result in
@@ -509,7 +509,7 @@ struct ContentView : View {
 
     private func activeWorkoutCompletedSets(_ workout: Workout) -> Int {
         preferredDeferredWatchWorkout.map { $0.exercises.flatMap(\.sets).filter(\.completed).count }
-            ?? workout.numberOfCompletedSets ?? 0
+            ?? workout.numberOfCompletedSets
     }
 
     /// "12 sets · 7,960 lb" logged so far; nil before the first set.
@@ -541,7 +541,7 @@ struct ContentView : View {
             return ActiveWorkoutBarStatus(headline: title, next: nil, totals: activeWorkoutTotals(workout),
                                           detail: isEmpty ? "No exercises yet" : "All sets logged")
         }
-        let sets = (exercise.workoutSets?.array as? [WorkoutSet] ?? []).filter { !$0.isDeleted }
+        let sets = exercise.sets.filter { !$0.isDeleted }
         let number = (sets.firstIndex { $0.objectID == set.objectID } ?? 0) + 1
         let name = exercise.exercise(in: exerciseStore.exercises)?.title ?? "Exercise"
         // The values the logger will fill in; the set itself stays empty until it is logged.
@@ -714,7 +714,7 @@ struct ContentView : View {
     }
 
     private var inspectionCompletedWorkout: Workout? {
-        inspectionCompletedWorkouts.first(where: { $0.hasCompletedSets ?? false })
+        inspectionCompletedWorkouts.first(where: { $0.hasCompletedSets })
     }
 
     private var inspectionWorkoutExercise: WorkoutExercise? {
@@ -726,7 +726,7 @@ struct ContentView : View {
            }) {
             return named
         }
-        return inspectionWorkoutExercises.first(where: { ($0.numberOfCompletedSets ?? 0) > 1 })
+        return inspectionWorkoutExercises.first(where: { $0.numberOfCompletedSets > 1 })
             ?? inspectionWorkoutExercises.first
     }
 
@@ -742,7 +742,7 @@ struct ContentView : View {
 
     /// Screen fixtures are disposable: QA never removes or replaces the user's store.
     private static func makeInspectionContext(imported: Bool) -> NSManagedObjectContext {
-        let container = NSPersistentContainer(name: "LiteweightInspection", managedObjectModel: WorkoutDataStorage.model)
+        let container = NSPersistentContainer(name: "LiteweightInspection", managedObjectModel: WorkoutStore.model)
         let description = NSPersistentStoreDescription()
         description.type = NSInMemoryStoreType
         description.shouldAddStoreAsynchronously = false
@@ -847,7 +847,7 @@ private struct ActiveWorkoutAccessoryContent<Content: View>: View {
 
     var body: some View {
         content()
-            .onReceive(managedObjectContext.publisher) { changes in
+            .onReceive(managedObjectContext.changesPublisher) { changes in
                 let changed = changes.inserted.union(changes.updated).union(changes.deleted)
                 if changed.contains(where: { object in
                     if let exercise = object as? WorkoutExercise {
@@ -1054,7 +1054,7 @@ private struct AdaptiveWorkoutTabAccessory<Expanded: View, Inline: View>: View {
 private extension View {
     /// Everything a screen may ask its surroundings for. Sheets and covers don't take it over by themselves.
     func appEnvironment() -> some View {
-        environment(\.managedObjectContext, WorkoutDataStorage.shared.persistentContainer.viewContext)
+        environment(\.managedObjectContext, WorkoutStore.shared.viewContext)
             .environmentObject(ExerciseStore.shared)
             .environmentObject(PinnedChartsStore.shared)
             .environmentObject(RestTimerStore.shared)

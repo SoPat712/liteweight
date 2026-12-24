@@ -1070,12 +1070,12 @@ enum HevyCSV {
     }
 
     private static func importedWorkoutKey(_ workout: Workout) -> ImportedWorkoutKey? {
-        let exercises = workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+        let exercises = workout.exercises
         guard !exercises.isEmpty else { return nil }
         var fingerprints = [ImportedWorkoutKey.ExerciseFingerprint]()
         for exercise in exercises {
             guard let identity = exercise.exerciseUuid else { return nil }
-            let sets = exercise.workoutSets?.array as? [WorkoutSet] ?? []
+            let sets = exercise.sets
             guard !sets.isEmpty, sets.allSatisfy(\.isCompleted) else { return nil }
             fingerprints.append(.init(identity: identity.uuidString, sets: sets.map {
                 setFingerprint(weight: $0.weightValue, reps: $0.repetitionsValue, duration: $0.durationValue,

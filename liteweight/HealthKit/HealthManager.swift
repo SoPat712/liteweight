@@ -1060,7 +1060,7 @@ extension HealthManager {
 
     /// Foreground/unlock/authorization retries only durable, explicitly requested exports.
     func retryPendingWorkouts(
-        in context: NSManagedObjectContext = WorkoutDataStorage.shared.persistentContainer.viewContext,
+        in context: NSManagedObjectContext = WorkoutStore.shared.viewContext,
         exerciseStore: ExerciseStore = .shared,
         completion: @escaping (Result<WorkoutUpdates, Error>) -> Void = { _ in }
     ) {
@@ -1234,7 +1234,7 @@ extension HealthManager {
                 done()
                 return
             }
-            self.enqueueExportPass(in: WorkoutDataStorage.shared.persistentContainer.viewContext,
+            self.enqueueExportPass(in: WorkoutStore.shared.viewContext,
                                    exerciseStore: .shared, pendingOnly: false, effortOnly: true,
                                    effortSince: Date().addingTimeInterval(-3 * 86_400)) { _ in done() }
         }

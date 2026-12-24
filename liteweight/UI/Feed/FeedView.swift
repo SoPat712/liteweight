@@ -27,7 +27,7 @@ struct FeedView : View {
 
     @ObservedObject private var historyStore = TrainingHistoryStore.shared
     @FetchRequest(fetchRequest: FeedView.currentWorkoutFetchRequest) private var currentWorkouts: FetchedResults<Workout>
-    @FetchRequest(fetchRequest: FeedView.savedPlansFetchRequest) private var savedPlans: FetchedResults<WorkoutPlan>
+    @FetchRequest(fetchRequest: FeedView.savedPlansFetchRequest) private var savedPlans: FetchedResults<TrainingPlan>
     @FetchRequest(fetchRequest: FeedView.finishedWorkoutPresenceFetchRequest) private var finishedWorkouts: FetchedResults<Workout>
 
     @State private var showingMeasurements = false
@@ -72,10 +72,9 @@ struct FeedView : View {
         return request
     }
 
-    static var savedPlansFetchRequest: NSFetchRequest<WorkoutPlan> {
-        let request = WorkoutPlan.fetchRequest()
-        request.sortDescriptors = [NSSortDescriptor(keyPath: \WorkoutPlan.title, ascending: true)]
-        request.relationshipKeyPathsForPrefetching = ["workoutRoutines", "workoutRoutines.workoutRoutineExercises"]
+    static var savedPlansFetchRequest: NSFetchRequest<TrainingPlan> {
+        let request = TrainingPlan.listFetchRequest
+        request.relationshipKeyPathsForPrefetching = ["planExercises"]
         return request
     }
 
@@ -881,17 +880,14 @@ struct FeedView : View {
         return BodyMeasurementKind.bodyWeight.displayValue(from: weight - oldWeight, weightUnit: settingsStore.weightUnit)
     }
 
-    private var nextSavedWorkout: WorkoutRoutine? {
-        let groups = savedPlans.map { $0.workoutRoutines?.array as? [WorkoutRoutine] ?? [] }
-        let routines = groups.flatMap { $0 }
+    private var nextSavedWorkout: TrainingPlan? {
+        let routines = Array(savedPlans)
         let completions = historyStore.snapshot.lastRoutineCompletion
         let now = Date()
         let mostRecent = routines.filter { completions[$0.objectID].map { $0 <= now } ?? false }
             .max { (completions[$0.objectID] ?? .distantPast) < (completions[$1.objectID] ?? .distantPast) }
-        if let mostRecent,
-           let ordered = groups.first(where: { $0.count > 1 && $0.contains(mostRecent) }),
-           let index = ordered.firstIndex(of: mostRecent) {
-            return ordered[(index + 1) % ordered.count]
+        if routines.count > 1, let mostRecent, let index = routines.firstIndex(of: mostRecent) {
+            return routines[(index + 1) % routines.count]
         }
         let cutoff = Calendar.current.date(byAdding: .day, value: -60, to: now) ?? now
         return routines.filter { routine in
@@ -905,8 +901,8 @@ struct FeedView : View {
             cardHeader(.nextWorkout)
                 .modifier(HomeCardAccessibilitySummary(title: HomeSection.nextWorkout.title, value: nextWorkoutAccessibilityValue))
             if let routine = nextSavedWorkout {
-                let isActive = currentWorkouts.first?.workoutRoutine?.objectID == routine.objectID
-                let count = routine.workoutRoutineExercises?.count ?? 0
+                let isActive = currentWorkouts.first?.plan?.objectID == routine.objectID
+                let count = routine.planExercises?.count ?? 0
                 nextWorkoutLayout {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(routine.displayTitle)
@@ -937,8 +933,8 @@ struct FeedView : View {
 
     private var nextWorkoutAccessibilityValue: String {
         guard let routine = nextSavedWorkout else { return "The saved workout that's up next. Save a workout to see it here." }
-        let count = routine.workoutRoutineExercises?.count ?? 0
-        let active = currentWorkouts.first?.workoutRoutine?.objectID == routine.objectID
+        let count = routine.planExercises?.count ?? 0
+        let active = currentWorkouts.first?.plan?.objectID == routine.objectID
         return "The saved workout that's up next. \(routine.displayTitle), \(HomeCardSpeech.count(count, singular: "exercise", plural: "exercises")). \(lastDone(routine)).\(active ? " Workout in progress; resume to continue." : "")"
     }
 
@@ -956,13 +952,13 @@ struct FeedView : View {
         }
     }
 
-    private func lastDone(_ routine: WorkoutRoutine) -> String {
+    private func lastDone(_ routine: TrainingPlan) -> String {
         guard let date = historyStore.snapshot.lastRoutineCompletion[routine.objectID] else { return "Never done" }
         return "Last done \(LiteweightFormat.daysAgo(date).lowercased())"
     }
 
-    private func startSavedWorkout(_ routine: WorkoutRoutine) {
-        if currentWorkouts.first?.workoutRoutine?.objectID == routine.objectID {
+    private func startSavedWorkout(_ routine: TrainingPlan) {
+        if currentWorkouts.first?.plan?.objectID == routine.objectID {
             sceneState.selectedTab = .workout
             sceneState.isCurrentWorkoutExpanded = true
             return
@@ -2807,7 +2803,7 @@ private struct PinnedChartSelectorSheet: View {
     @ObservedObject private var filter: ExerciseListFilter
     
     init(exercises: [Exercise], onSelection: @escaping (PinnedChart) -> Void) {
-        filter = ExerciseListFilter(groups: ExerciseStore.splitIntoMuscleGroups(exercises: exercises))
+        filter = ExerciseListFilter(groups: ExerciseGroup.byMuscle(exercises))
         self.onSelection = onSelection
     }
     

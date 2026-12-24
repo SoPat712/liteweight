@@ -48,7 +48,7 @@ struct WorkoutSetFocus: Equatable {
     static func next(in workout: Workout) -> Self? {
         guard workout.isCurrentWorkout else { return nil }
 
-        let exercises = (workout.workoutExercises?.array as? [WorkoutExercise] ?? []).filter { !$0.isDeleted }
+        let exercises = workout.exercises.filter { !$0.isDeleted }
         guard !exercises.isEmpty else { return nil }
 
         var units: [Unit] = []
@@ -71,7 +71,7 @@ struct WorkoutSetFocus: Equatable {
             var candidate: Candidate?
 
             for (memberIndex, exercise) in unit.members.enumerated() {
-                let sets = (exercise.workoutSets?.array as? [WorkoutSet] ?? []).filter { !$0.isDeleted }
+                let sets = exercise.sets.filter { !$0.isDeleted }
                 guard let setIndex = sets.firstIndex(where: { !$0.isCompleted }) else { continue }
                 let set = sets[setIndex]
 

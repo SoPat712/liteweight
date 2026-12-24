@@ -135,7 +135,7 @@ extension WatchConnectionManager {
 
     /// Looks up the current workout and hands it over, on the main queue, if it has this ID and wasn't imported.
     private static func withCurrentWorkout(_ workoutID: UUID, _ body: @escaping (Workout?) -> Void) {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         context.perform {
             do {
                 let current = try context.fetch(Workout.currentWorkoutFetchRequest)

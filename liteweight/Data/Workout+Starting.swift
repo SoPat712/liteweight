@@ -25,7 +25,7 @@ extension Workout {
     /// cannot leave an orphan history entry or partially copied routine.
     static func startNew(
         in context: NSManagedObjectContext,
-        routine: WorkoutRoutine? = nil,
+        routine: TrainingPlan? = nil,
         notesDefaults: UserDefaults = .standard,
         save: (() throws -> Void)? = nil
     ) throws -> Workout {
@@ -33,8 +33,8 @@ extension Workout {
             throw StartError.workoutUnavailable
         }
         return try startCreatedWorkout(in: context, save: save, afterSave: { workout in
-            let sources = routine?.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
-            let destinations = workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+            let sources = routine?.planExercises?.array as? [PlanExercise] ?? []
+            let destinations = workout.exercises
             for (source, destination) in zip(sources, destinations) {
                 if let id = destination.uuid {
                     WorkoutRoutineNoteLinks.setRoutineExerciseID(source.uuid, for: id, defaults: notesDefaults)
@@ -43,14 +43,14 @@ extension Workout {
         }) {
             guard let routine else { return Workout.create(context: context) }
             let workout = routine.createWorkout(context: context)
-            let sources = routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
-            let destinations = workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+            let sources = routine.exercises
+            let destinations = workout.exercises
             for (source, destination) in zip(sources, destinations) {
                 // Plan cues are displayed through their source; this field belongs only to this session.
                 destination.comment = nil
                 let type = source.setTrackingType
-                let targets = source.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
-                let sets = destination.workoutSets?.array as? [WorkoutSet] ?? []
+                let targets = source.sets
+                let sets = destination.sets
                 let weights = PlanWeightPrefill.weights(for: source, type: type)
                 for (index, pair) in zip(targets, sets).enumerated() {
                     let (target, set) = pair
@@ -72,8 +72,8 @@ extension Workout {
         let trackingDraft = source.repeatTrackingDraft(defaults: trackingDefaults)
         return try startCreatedWorkout(in: context, save: save, afterSave: { workout in
             trackingDraft.commit()
-            let sources = source.workoutExercises?.array as? [WorkoutExercise] ?? []
-            let destinations = workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+            let sources = source.exercises
+            let destinations = workout.exercises
             for (original, destination) in zip(sources, destinations) {
                 if let id = destination.uuid {
                     WorkoutRoutineNoteLinks.setRoutineExerciseID(
@@ -151,10 +151,10 @@ extension Workout {
 extension WorkoutExercise {
     /// Resolve a plan cue without putting it in the logged, workout-only comment.
     /// The UUID link distinguishes repeated occurrences of the same catalog exercise.
-    func routineNoteSource(defaults: UserDefaults = .standard) -> WorkoutRoutineExercise? {
+    func routineNoteSource(defaults: UserDefaults = .standard) -> PlanExercise? {
         guard let context = managedObjectContext, let exerciseID = exerciseUuid else { return nil }
         if let sourceID = WorkoutRoutineNoteLinks.routineExerciseID(for: uuid, defaults: defaults) {
-            let request: NSFetchRequest<WorkoutRoutineExercise> = WorkoutRoutineExercise.fetchRequest()
+            let request: NSFetchRequest<PlanExercise> = PlanExercise.fetchRequest()
             request.fetchLimit = 1
             request.predicate = NSPredicate(format: "uuid == %@ AND exerciseUuid == %@",
                                             sourceID as NSUUID, exerciseID as NSUUID)
@@ -164,7 +164,7 @@ extension WorkoutExercise {
         let peers = workout?.workoutExercises?.array as? [WorkoutExercise] ?? []
         let matches = peers.filter { $0.exerciseUuid == exerciseID }
         guard let occurrence = matches.firstIndex(where: { $0.objectID == objectID }) else { return nil }
-        let sources = workout?.workoutRoutine?.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
+        let sources = workout?.plan?.planExercises?.array as? [PlanExercise] ?? []
         let candidates = sources.filter { $0.exerciseUuid == exerciseID && !$0.isDeleted }
         return candidates.indices.contains(occurrence) ? candidates[occurrence] : nil
     }

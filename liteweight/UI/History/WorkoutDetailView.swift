@@ -58,7 +58,7 @@ struct WorkoutDetailView: View {
     private let summaryHeight: CGFloat = 54
 
     private var workoutExercises: [WorkoutExercise] {
-        workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+        workout.exercises
     }
 
     var body: some View {
@@ -294,7 +294,7 @@ struct WorkoutDetailView: View {
     /// The logger's summary, kept after finishing: the same metric colors,
     /// columns and body figure, on a card.
     private var summarySection: some View {
-        let sets = workout.numberOfCompletedSets ?? 0
+        let sets = workout.numberOfCompletedSets
         return Group {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: 6) {
@@ -353,8 +353,8 @@ struct WorkoutDetailView: View {
     }
 
     private var completedTrackingSets: [WorkoutSet] {
-        (workout.workoutExercises?.array as? [WorkoutExercise] ?? []).flatMap {
-            $0.workoutSets?.array as? [WorkoutSet] ?? []
+        workout.exercises.flatMap {
+            $0.sets
         }.filter(\.isCompleted)
     }
     private var workoutWorkLabel: String {
@@ -411,7 +411,7 @@ struct WorkoutDetailView: View {
             VStack(alignment: .leading, spacing: 0) {
                 effortRow
                 Divider()
-                detailRow("Saved Workout", value: workout.workoutRoutine?.displayTitle ?? "One-Off Workout")
+                detailRow("Saved Workout", value: workout.plan?.displayTitle ?? "One-Off Workout")
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     appleHealthRow
@@ -703,7 +703,7 @@ struct WorkoutDetailView: View {
     }
 
     private func workoutSets(for workoutExercise: WorkoutExercise) -> [WorkoutSet] {
-        workoutExercise.workoutSets?.array as? [WorkoutSet] ?? []
+        workoutExercise.sets
     }
 
     private func addExercises(_ selection: [Exercise]) {
@@ -794,7 +794,7 @@ private struct PastWorkoutExerciseCard: View {
     }
 
     private var sets: [WorkoutSet] {
-        workoutExercise.workoutSets?.array as? [WorkoutSet] ?? []
+        workoutExercise.sets
     }
 
     private var trackingType: SetTrackingType { sets.first?.trackingType ?? workoutExercise.setTrackingType }

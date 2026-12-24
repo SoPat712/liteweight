@@ -62,7 +62,7 @@ struct WorkoutExerciseDetailView: View {
     }
 
     private var workoutSets: [WorkoutSet] {
-        workoutExercise.workoutSets?.array as? [WorkoutSet] ?? []
+        workoutExercise.sets
     }
 
     private var previousSessions: [WorkoutExercise] {
@@ -314,7 +314,7 @@ struct WorkoutExerciseDetailView: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         let work = sessionWorkDisplay
         return layout {
-            summaryMetric("Sets", value: "\(workoutExercise.numberOfCompletedSets ?? 0) of \(workoutSets.count)")
+            summaryMetric("Sets", value: "\(workoutExercise.numberOfCompletedSets) of \(workoutSets.count)")
             summaryMetric(sessionWorkLabel.capitalized, value: work.value, unit: work.unit)
         }
     }
@@ -369,7 +369,7 @@ struct WorkoutExerciseDetailView: View {
             return WeightUnit.format(weight: volume, from: .metric, to: settingsStore.weightUnit)
         }
 
-        let repetitions = workoutExercise.numberOfCompletedRepetitions ?? 0
+        let repetitions = workoutExercise.numberOfCompletedRepetitions
         return repetitions > 0 ? "\(repetitions)" : "—"
     }
 
@@ -540,7 +540,7 @@ struct WorkoutExerciseDetailView: View {
     }
 
     private func previousSessionRow(_ session: WorkoutExercise) -> some View {
-        let sets = session.workoutSets?.array as? [WorkoutSet] ?? []
+        let sets = session.sets
 
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
@@ -605,7 +605,7 @@ struct WorkoutExerciseDetailView: View {
     }
 
     private func previousSessionResult(_ session: WorkoutExercise) -> String {
-        let sets = (session.workoutSets?.array as? [WorkoutSet] ?? []).filter(\.isCompleted)
+        let sets = session.sets.filter(\.isCompleted)
         let totalDistance = sets.compactMap(\.distanceValue).reduce(0, +)
         if totalDistance > 0 { return formatDistance(totalDistance) }
 
@@ -617,7 +617,7 @@ struct WorkoutExerciseDetailView: View {
             return WeightUnit.format(weight: volume, from: .metric, to: settingsStore.weightUnit)
         }
 
-        let repetitions = session.numberOfCompletedRepetitions ?? 0
+        let repetitions = session.numberOfCompletedRepetitions
         return repetitions > 0 ? "\(repetitions) \(repetitions == 1 ? "rep" : "reps")" : "—"
     }
 
@@ -1111,7 +1111,7 @@ private struct HistoryWorkoutSetRow: View {
 
                 let metricValue = min(
                     max(WeightUnit.convert(weight: displayValue, from: settingsStore.weightUnit, to: .metric), 0),
-                    WorkoutSet.MAX_WEIGHT
+                    WorkoutSet.maximumWeight
                 )
                 if abs(set.weightValue - metricValue) > 0.000_001 {
                     set.weightValue = metricValue
@@ -1152,7 +1152,7 @@ private struct HistoryWorkoutSetRow: View {
 
                 let value = min(
                     max(Int(sanitizedValue) ?? 0, 0),
-                    Int(WorkoutSet.MAX_REPETITIONS)
+                    Int(WorkoutSet.maximumRepetitions)
                 )
                 if set.repetitionsValue != Int16(value) {
                     set.repetitionsValue = Int16(value)
@@ -1567,7 +1567,7 @@ private struct HistoryWorkoutSetRow: View {
 
         if let value = weightFormatter.number(from: result)?.doubleValue {
             let maximumDisplayWeight = WeightUnit.convert(
-                weight: WorkoutSet.MAX_WEIGHT,
+                weight: WorkoutSet.maximumWeight,
                 from: .metric,
                 to: settingsStore.weightUnit
             )
@@ -1581,7 +1581,7 @@ private struct HistoryWorkoutSetRow: View {
     private func sanitizedIntegerInput(_ proposedValue: String) -> String {
         let digits = proposedValue.compactMap(\.wholeNumberValue).map(String.init).joined()
         guard let value = Int(digits) else { return "" }
-        return String(min(value, Int(WorkoutSet.MAX_REPETITIONS)))
+        return String(min(value, Int(WorkoutSet.maximumRepetitions)))
     }
 
     private func openPlateCalculator() {

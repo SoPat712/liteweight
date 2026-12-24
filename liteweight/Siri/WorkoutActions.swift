@@ -98,7 +98,7 @@ enum WorkoutStarter {
     static func startEmptyWorkout() throws -> Bool {
         guard try runningWorkout() == nil else { return false }
 
-        let context = try WorkoutDataStorage.shared.contextForSiri()
+        let context = try WorkoutStore.shared.contextForSiri()
         let workout = Workout.create(context: context)
         do {
             try workout.start(startWatchCompanionErrorHandler: { error in
@@ -136,7 +136,7 @@ enum WorkoutStarter {
 
 @MainActor
 private func runningWorkout() throws -> Workout? {
-    let context = try WorkoutDataStorage.shared.contextForSiri()
+    let context = try WorkoutStore.shared.contextForSiri()
     return try context.fetchForSiri(Workout.currentWorkoutFetchRequest).first
 }
 

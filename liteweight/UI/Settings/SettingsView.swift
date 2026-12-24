@@ -956,7 +956,7 @@ struct CalendarWorkoutRow: View {
             Text(timestampText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("\(durationText) · \(workout.numberOfCompletedSets ?? 0) sets · \(volumeText)")
+            Text("\(durationText) · \(workout.numberOfCompletedSets) sets · \(volumeText)")
                 .font(.liteweightMetric(.caption, weight: .semibold))
                 .foregroundStyle(LiteweightTheme.secondaryText)
         }

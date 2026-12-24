@@ -200,7 +200,7 @@ public struct ExerciseCatalogMetadata {
             guard let art = byID[exercise.uuid],
                   exercise.imageFilename == nil, exercise.animationFilename == nil else { return exercise }
             return Exercise(
-                uuid: exercise.uuid, everkineticId: exercise.everkineticId,
+                uuid: exercise.uuid, catalogNumber: exercise.catalogNumber,
                 title: exercise.title, alias: exercise.alias, description: exercise.description,
                 primaryMuscle: exercise.primaryMuscle, secondaryMuscle: exercise.secondaryMuscle,
                 equipment: exercise.equipment, steps: exercise.steps, tips: exercise.tips,
@@ -223,7 +223,7 @@ public struct ExerciseCatalogMetadata {
               exercise.equipment.allSatisfy({ Set(template.equipment.map(Self.nameKey)).contains(Self.nameKey($0)) })
         else { return Self.namingMuscle(exercise) }
         return Exercise(
-            uuid: exercise.uuid, everkineticId: exercise.everkineticId,
+            uuid: exercise.uuid, catalogNumber: exercise.catalogNumber,
             title: exercise.title, alias: exercise.alias,
             description: exercise.description ?? template.description,
             primaryMuscle: template.primaryMuscle, secondaryMuscle: template.secondaryMuscle,
@@ -243,7 +243,7 @@ public struct ExerciseCatalogMetadata {
     static func namingMuscle(_ exercise: Exercise) -> Exercise {
         guard let muscle = inferredPrimaryMuscle(for: exercise.title) else { return exercise }
         return Exercise(
-            uuid: exercise.uuid, everkineticId: exercise.everkineticId,
+            uuid: exercise.uuid, catalogNumber: exercise.catalogNumber,
             title: exercise.title, alias: exercise.alias, description: exercise.description,
             primaryMuscle: [muscle], secondaryMuscle: [],
             equipment: exercise.equipment, steps: exercise.steps, tips: exercise.tips,
@@ -315,7 +315,7 @@ public struct ExerciseCatalogMetadata {
 
     private static func copy(_ exercise: Exercise, title: String? = nil, aliases: [String]) -> Exercise {
         Exercise(
-            uuid: exercise.uuid, everkineticId: exercise.everkineticId,
+            uuid: exercise.uuid, catalogNumber: exercise.catalogNumber,
             title: title ?? exercise.title, alias: aliases, description: exercise.description,
             primaryMuscle: exercise.primaryMuscle, secondaryMuscle: exercise.secondaryMuscle,
             equipment: exercise.equipment, steps: exercise.steps, tips: exercise.tips,

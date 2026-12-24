@@ -17,7 +17,7 @@ private func makeExercise(
 ) -> Exercise {
     Exercise(
         uuid: uuid,
-        everkineticId: 0,
+        catalogNumber: 0,
         title: title,
         alias: [],
         description: description,
@@ -343,18 +343,11 @@ final class ReadableJSONTests: XCTestCase {
     }
 
     func testFormat() throws {
-        let data = try JSONEncoder.readable(exercises: []).encode(Sample())
+        let data = try JSONEncoder.readable.encode(Sample())
         let text = String(decoding: data, as: UTF8.self)
         XCTAssertTrue(text.contains("\n  \""), "Not indented: \(text)")
         XCTAssertTrue(text.contains("\"a/b\""), text)
         XCTAssertTrue(text.contains("\"1970-01-01T00:00:00Z\""), text)
-    }
-
-    func testCarriesTheExercises() throws {
-        let exercise = makeExercise()
-        let key = try XCTUnwrap(CodingUserInfoKey.exercisesKey)
-        let exercises = JSONEncoder.readable(exercises: [exercise]).userInfo[key] as? [Exercise]
-        XCTAssertEqual(exercises?.map(\.uuid), [exercise.uuid])
     }
 }
 

@@ -15,7 +15,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     ) -> Bool {
         // Without a database the app shows its recovery screen, and nothing below may touch the storage.
         guard DatabaseRecovery.openDatabase() else { return true }
-        let mainContext = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let mainContext = WorkoutStore.shared.viewContext
 
         SettingsStore.resetHealthTestModeForRealUseIfNeeded()
         // It has to be the notification delegate before a tapped alert is delivered.
@@ -55,10 +55,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     private static func setsWithEditedPlanWeight(in context: NSManagedObjectContext) -> [UUID] {
         let inserted = context.insertedObjects
-            .compactMap { $0 as? WorkoutRoutineSet }
+            .compactMap { $0 as? PlanSet }
             .filter { $0.weightValue != nil }
         let updated = context.updatedObjects
-            .compactMap { $0 as? WorkoutRoutineSet }
+            .compactMap { $0 as? PlanSet }
             .filter { $0.changedValues().keys.contains("weight") }
         return (inserted + updated).compactMap(\.uuid)
     }

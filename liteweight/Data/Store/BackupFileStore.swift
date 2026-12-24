@@ -14,15 +14,6 @@ struct BackupFile: Identifiable {
 
     var id: URL { url }
 
-    /// "Today at 9:41 AM"
-    static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        formatter.doesRelativeDateFormatting = true
-        return formatter
-    }()
-
     static let byteCountFormatter = ByteCountFormatter()
 }
 

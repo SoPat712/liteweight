@@ -13,7 +13,7 @@ final class WatchCompanionSyncTests: XCTestCase {
         super.setUp()
         previousHealthTestMode = UserDefaults.appGroup.object(forKey: UserDefaults.SettingsKeys.healthTestMode.rawValue)
         SettingsStore.shared.healthTestMode = false
-        container = setUpInMemoryNSPersistentContainer()
+        container = makeTestContainer()
     }
 
     override func tearDown() {
@@ -439,8 +439,8 @@ final class WatchCompanionSyncTests: XCTestCase {
         WatchConnectionManager.recordPhoneFinalization(workoutID, at: end, defaults: defaults)
         WatchConnectionManager.recordDroppedSets([bench.sets[0].id, bench.sets[1].id, row.sets[0].id],
                                                  workoutID: workoutID, defaults: defaults)
-        workout.deleteExercisesWhereAllSetsAreUncompleted()
-        workout.deleteUncompletedSets()
+        workout.removeUntouchedExercises()
+        workout.removeUncompletedSets()
         workout.end = end
         workout.isCurrentWorkout = false
         workout.healthExportState = "watch"
@@ -462,8 +462,8 @@ final class WatchCompanionSyncTests: XCTestCase {
             try context.save()
         }
         func rows() -> [[UUID?]] {
-            (workout.workoutExercises?.array as? [WorkoutExercise] ?? []).map {
-                ($0.workoutSets?.array as? [WorkoutSet] ?? []).map(\.uuid)
+            workout.exercises.map {
+                $0.sets.map(\.uuid)
             }
         }
         let curlSet = onWatch.exercises[2].sets[0].id
@@ -545,7 +545,7 @@ final class WatchCompanionSyncTests: XCTestCase {
         manager.applyComplete(onWatch, to: workout, in: context)
         let sets = onWatch.exercises[0].sets
         let end = onWatch.startDate.addingTimeInterval(600), inTime = end.addingTimeInterval(-60)
-        workout.deleteUncompletedSets()
+        workout.removeUncompletedSets()
         workout.end = end
         workout.isCurrentWorkout = false
         workout.healthExportState = "watch"
@@ -887,7 +887,7 @@ final class WatchCompanionSyncTests: XCTestCase {
 
         XCTAssertFalse(phoneExercise.isDeleted)
         XCTAssertFalse(set.isDeleted)
-        XCTAssertTrue((phone.workoutExercises?.array as? [WorkoutExercise] ?? []).contains(phoneExercise))
+        XCTAssertTrue(phone.exercises.contains(phoneExercise))
     }
     #endif
 
@@ -912,12 +912,11 @@ final class WatchCompanionSyncTests: XCTestCase {
         _ = try manager.applySavedWorkoutEvent(upsert, in: context)
         try context.save()
 
-        let request: NSFetchRequest<WorkoutRoutine> = WorkoutRoutine.fetchRequest()
+        let request: NSFetchRequest<TrainingPlan> = TrainingPlan.fetchRequest()
         request.predicate = NSPredicate(format: "uuid == %@", routineID as NSUUID)
         let routine = try XCTUnwrap(context.fetch(request).first)
-        let storedExercise = try XCTUnwrap(routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)
-        let storedSet = try XCTUnwrap(storedExercise.workoutRoutineSets?.firstObject as? WorkoutRoutineSet)
-        XCTAssertNotNil(routine.workoutPlan)
+        let storedExercise = try XCTUnwrap(routine.planExercises?.firstObject as? PlanExercise)
+        let storedSet = try XCTUnwrap(storedExercise.planSets?.firstObject as? PlanSet)
         XCTAssertEqual(routine.comment, "Template note")
         XCTAssertEqual(storedExercise.supersetUuid, groupID)
         XCTAssertEqual(storedExercise.restTimerDurationValue, 120)
@@ -1320,7 +1319,7 @@ final class WatchCompanionSyncRegressionTests: XCTestCase {
     }
 
     func testPhoneOwnedStructureDeletionSurvivesWhileUnrelatedPhoneExerciseRemains() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
@@ -1358,19 +1357,19 @@ final class WatchCompanionSyncRegressionTests: XCTestCase {
         _ = try manager.applyWatchEventModelMutation(event, to: workout, in: context)
         context.processPendingChanges()
 
-        let originalSetIDs = (original.workoutSets?.array as? [WorkoutSet] ?? []).compactMap(\.uuid)
+        let originalSetIDs = original.sets.compactMap(\.uuid)
         XCTAssertFalse(originalSetIDs.contains(removedID))
         let remainingRemoved = try context.fetch(WorkoutSet.fetchRequest()).filter { $0.uuid == removedID }
         XCTAssertTrue(remainingRemoved.isEmpty)
         XCTAssertEqual(originalSetIDs, [kept.uuid!])
-        let workoutExerciseIDs = (workout.workoutExercises?.array as? [WorkoutExercise] ?? []).compactMap(\.uuid)
+        let workoutExerciseIDs = workout.exercises.compactMap(\.uuid)
         XCTAssertEqual(Set(workoutExerciseIDs), Set([original.uuid!, phoneAdded.uuid!]))
         XCTAssertFalse(phoneAdded.isDeleted)
         XCTAssertEqual((phoneAdded.workoutSets?.firstObject as? WorkoutSet)?.uuid, phoneAddedSet.uuid)
     }
 
     func testMaskedStructuralDeletionStillRemovesExplicitSet() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
@@ -1402,7 +1401,7 @@ final class WatchCompanionSyncRegressionTests: XCTestCase {
     }
 
     func testMaskedUnrelatedEditDoesNotResurrectPhoneDeletedExerciseOrSet() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
@@ -1446,7 +1445,7 @@ final class WatchCompanionSyncRegressionTests: XCTestCase {
     }
 
     func testMaskedExplicitWatchExerciseAndSetAdditionsAreCreated() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
@@ -1481,9 +1480,9 @@ final class WatchCompanionSyncRegressionTests: XCTestCase {
         _ = try manager.applyWatchEventModelMutation(event, to: workout, in: context)
         context.processPendingChanges()
 
-        let exercises = workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+        let exercises = workout.exercises
         XCTAssertEqual(exercises.compactMap(\.uuid), [exercise.uuid!, addedExercise.id])
-        let existingSets = exercise.workoutSets?.array as? [WorkoutSet] ?? []
+        let existingSets = exercise.sets
         XCTAssertEqual(existingSets.compactMap(\.uuid), [set.uuid!, addedSet.id])
         XCTAssertEqual(existingSets.last?.comment, "Added set")
         let createdExercise = try XCTUnwrap(exercises.last)
@@ -1493,7 +1492,7 @@ final class WatchCompanionSyncRegressionTests: XCTestCase {
     }
 
     func testMaskedUnrelatedEditPreservesConcurrentPhoneSetValuesAndNotes() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
@@ -1548,7 +1547,7 @@ final class WatchCompanionSyncRegressionTests: XCTestCase {
         let changes = WatchWorkoutFieldChanges.between(previous: kilograms, next: pounds)
         XCTAssertFalse(changes.sets[setID.uuidString]?.contains("weight") == true)
 
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
@@ -1573,7 +1572,7 @@ final class WatchCompanionSyncRegressionTests: XCTestCase {
     }
 
     func testModernFinishPreservesKnownConcurrentPhoneGraphAndMetadata() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let workout = Workout.create(context: context)
         let originalStart = Date(timeIntervalSince1970: 1_700_000_000)
@@ -1620,7 +1619,7 @@ final class WatchCompanionSyncRegressionTests: XCTestCase {
     }
 
     func testFixedDisplayEndDateMarkedActiveDoesNotDisplacePhoneCurrent() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let phone = Workout.create(context: context)
         phone.isCurrentWorkout = true
@@ -1650,7 +1649,7 @@ final class WatchCompanionSyncRegressionTests: XCTestCase {
     }
 
     func testFinishedWatchEventLeavesImportedWorkoutUntouched() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let imported = Workout.create(context: context)
         imported.importSource = "hevy"

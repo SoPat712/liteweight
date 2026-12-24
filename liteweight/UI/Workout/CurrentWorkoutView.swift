@@ -195,7 +195,7 @@ struct WorkoutSummaryMuscleFigure: View {
         var primary: [Muscle] = []
         var secondary: [Muscle] = []
         for workoutExercise in workoutExercises {
-            let sets = workoutExercise.workoutSets?.array as? [WorkoutSet] ?? []
+            let sets = workoutExercise.sets
             guard sets.contains(where: \.isCompleted),
                   let exercise = workoutExercise.exercise(in: catalog) else { continue }
             for muscle in exercise.primaryMuscle.compactMap(liteweightMapMuscle) where !primary.contains(muscle) {
@@ -529,7 +529,7 @@ struct CurrentWorkoutView: View {
     @ObservedObject private var prefillPreferences = SetTrackingPreferences.cache
     @State private var historySetsByExercise: [NSManagedObjectID: [WorkoutSet]] = [:]
     @State private var prefillHistorySetsByExercise: [NSManagedObjectID: [WorkoutSet]] = [:]
-    @State private var routineNoteSourcesByExercise: [NSManagedObjectID: WorkoutRoutineExercise] = [:]
+    @State private var routineNoteSourcesByExercise: [NSManagedObjectID: PlanExercise] = [:]
     @State private var loggerHistoryNeedsRefresh = false
     @State private var openSwipeSetID: NSManagedObjectID?
     /// Finished or upcoming exercises the person opened by hand; cleared when the open set
@@ -633,7 +633,7 @@ struct CurrentWorkoutView: View {
     }
 
     private var workoutExercises: [WorkoutExercise] {
-        workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+        workout.exercises
     }
 
     /// Presentation only: preserve the model's order and superset focus behavior.
@@ -1140,7 +1140,7 @@ struct CurrentWorkoutView: View {
             // dependent on an animation callback to reach durable storage.
             flushDeferredLoggerChanges()
         }
-        .onReceive(managedObjectContext.publisher) { changes in
+        .onReceive(managedObjectContext.changesPublisher) { changes in
             // Child-set edits (including Watch events) do not always invalidate
             // an observed Workout. Refresh aggregates on edits, not clock ticks.
             let changed = changes.inserted.union(changes.updated).union(changes.deleted)
@@ -2063,7 +2063,7 @@ struct CurrentWorkoutView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Collapse workout summary")
-                .accessibilityValue("\(workout.numberOfCompletedSets ?? 0) sets")
+                .accessibilityValue("\(workout.numberOfCompletedSets) sets")
             }
         }
     }
@@ -2072,7 +2072,7 @@ struct CurrentWorkoutView: View {
         Group {
             if usesAccessibilityHeaderLayout {
                 HStack(spacing: 6) {
-                    accessibleSummaryRow("Sets", value: "\(workout.numberOfCompletedSets ?? 0)", tint: LiteweightTheme.metricSets)
+                    accessibleSummaryRow("Sets", value: "\(workout.numberOfCompletedSets)", tint: LiteweightTheme.metricSets)
                     if !showsWatchSyncBanner {
                         Image(systemName: "chevron.up")
                             .font(.caption.weight(.semibold))
@@ -2082,9 +2082,9 @@ struct CurrentWorkoutView: View {
                 }
             } else {
                 summaryValue(
-                    "Sets", "\(workout.numberOfCompletedSets ?? 0)", tint: LiteweightTheme.metricSets,
+                    "Sets", "\(workout.numberOfCompletedSets)", tint: LiteweightTheme.metricSets,
                     systemImage: showsWatchSyncBanner ? nil : "chevron.up",
-                    numericValue: Double(workout.numberOfCompletedSets ?? 0)
+                    numericValue: Double(workout.numberOfCompletedSets)
                 )
                 .frame(minHeight: LiteweightTheme.controlHeight)
                 .contentShape(Rectangle())
@@ -2121,7 +2121,7 @@ struct CurrentWorkoutView: View {
         let volume = collapsedVolume(work)
         let sets = collapsedSets
         let volumeTitle = work.title
-        let setCount = workout.numberOfCompletedSets ?? 0
+        let setCount = workout.numberOfCompletedSets
         return Button(action: { activeSheet = .workoutTime }) {
             HStack(spacing: 10) {
                 collapsedSummaryContent(volume: volume, sets: sets)
@@ -2321,7 +2321,7 @@ struct CurrentWorkoutView: View {
     }
 
     private var collapsedSets: LiteweightMetricValue {
-        let setCount = workout.numberOfCompletedSets ?? 0
+        let setCount = workout.numberOfCompletedSets
         return LiteweightMetricValue(
             value: "\(setCount)", unit: setCount == 1 ? "set" : "sets",
             style: .subheadline, weight: .semibold, unitStyle: .caption,
@@ -2608,7 +2608,7 @@ struct CurrentWorkoutView: View {
         let planNote = plan?.comment?.trimmingCharacters(in: .whitespacesAndNewlines)
         let sets = workoutSets(for: workoutExercise).map { set in
             let entry = set.uuid.flatMap { preferences.loggerFields?[$0.uuidString] }
-            let targets = entry?.targets ?? .init(repetitions: workout.workoutRoutine == nil ? nil
+            let targets = entry?.targets ?? .init(repetitions: workout.plan == nil ? nil
                 : (set.maxTargetRepetitionsValue.map(Int.init) ?? set.minTargetRepetitionsValue.map(Int.init)))
             return LoggerSetSnapshot(set, fields: entry?.fields ?? [], targets: targets)
         }
@@ -3267,7 +3267,7 @@ struct CurrentWorkoutView: View {
             .tint(LiteweightTheme.accent)
 
             Toggle("Update Linked Workout", isOn: $updateLinkedRoutine)
-                .disabled(workout.workoutRoutine == nil)
+                .disabled(workout.plan == nil)
                 .tint(LiteweightTheme.accent)
 
             Button {
@@ -3279,10 +3279,10 @@ struct CurrentWorkoutView: View {
         } header: {
             Text("Saving")
         } footer: {
-            Text(workout.workoutRoutine == nil
+            Text(workout.plan == nil
                  ? "This session was not started from a saved workout."
                  : (updateLinkedRoutine ? "Completed weights and reps are written back to " : "Update Linked Workout writes completed weights and reps back to ")
-                    + "\(workout.workoutRoutine?.displayTitle ?? "the linked workout").")
+                    + "\(workout.plan?.displayTitle ?? "the linked workout").")
         }
     }
 
@@ -3306,12 +3306,12 @@ struct CurrentWorkoutView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Text("\(workoutExercise.numberOfCompletedSets ?? 0)")
+                    Text("\(workoutExercise.numberOfCompletedSets)")
                         .font(.liteweightMetric(.body))
                         .foregroundStyle(LiteweightTheme.metricSets)
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(exercise?.title ?? "Unknown exercise"), \(workoutExercise.numberOfCompletedSets ?? 0) completed sets")
+                .accessibilityLabel("\(exercise?.title ?? "Unknown exercise"), \(workoutExercise.numberOfCompletedSets) completed sets")
             }
         }
     }
@@ -3411,7 +3411,7 @@ struct CurrentWorkoutView: View {
     }
 
     private func workoutSets(for workoutExercise: WorkoutExercise) -> [WorkoutSet] {
-        workoutExercise.workoutSets?.array as? [WorkoutSet] ?? []
+        workoutExercise.sets
     }
 
     private func exerciseCommentBinding(for workoutExercise: WorkoutExercise) -> Binding<String> {
@@ -3464,7 +3464,7 @@ struct CurrentWorkoutView: View {
             }
             if saved {
                 for set in openSets {
-                    let plannedReps = workout.workoutRoutine == nil ? nil
+                    let plannedReps = workout.plan == nil ? nil
                         : (set.maxTargetRepetitionsValue ?? set.minTargetRepetitionsValue).map(Int.init)
                     SetTrackingPreferences.resetLoggerFields(for: set.uuid, targets: .init(repetitions: plannedReps))
                 }
@@ -3872,7 +3872,7 @@ struct CurrentWorkoutView: View {
         historySetsByExercise[workoutExercise.objectID] ?? []
     }
 
-    private func cachedRoutineNoteSource(for exercise: WorkoutExercise) -> WorkoutRoutineExercise? {
+    private func cachedRoutineNoteSource(for exercise: WorkoutExercise) -> PlanExercise? {
         guard let source = routineNoteSourcesByExercise[exercise.objectID], !source.isDeleted else { return nil }
         return source
     }
@@ -3887,7 +3887,7 @@ struct CurrentWorkoutView: View {
         SetTrackingPreferences.beginLoggerSession(workoutID: workout.uuid, startedAt: workout.start)
         var history: [NSManagedObjectID: [WorkoutSet]] = [:]
         var prefillHistory: [NSManagedObjectID: [WorkoutSet]] = [:]
-        var noteSources: [NSManagedObjectID: WorkoutRoutineExercise] = [:]
+        var noteSources: [NSManagedObjectID: PlanExercise] = [:]
         for exercise in workoutExercises {
             noteSources[exercise.objectID] = exercise.routineNoteSource()
             let request = exercise.historyFetchRequest
@@ -3906,7 +3906,7 @@ struct CurrentWorkoutView: View {
                 prefillHistory[exercise.objectID] = workoutSets(for: previousExercise)
             }
             registerExistingSetFields(in: exercise, previous: history[exercise.objectID] ?? [],
-                                      plan: workout.workoutRoutine == nil ? nil : noteSources[exercise.objectID])
+                                      plan: workout.plan == nil ? nil : noteSources[exercise.objectID])
         }
         historySetsByExercise = history
         prefillHistorySetsByExercise = prefillHistory
@@ -3917,8 +3917,8 @@ struct CurrentWorkoutView: View {
     /// Existing sessions predate field provenance. Preserve measurements that
     /// differ from their old automatic defaults, and freeze this launch's plan
     /// targets by set UUID before warm-up insertion can shift row positions.
-    private func registerExistingSetFields(in exercise: WorkoutExercise, previous: [WorkoutSet], plan: WorkoutRoutineExercise?) {
-        let plans = plan?.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
+    private func registerExistingSetFields(in exercise: WorkoutExercise, previous: [WorkoutSet], plan: PlanExercise?) {
+        let plans = plan?.planSets?.array as? [PlanSet] ?? []
         let weights = plan.map { PlanWeightPrefill.weights(for: $0, type: $0.setTrackingType, excluding: workout) } ?? []
         let isBarbell = exercise.exercise(in: exerciseStore.exercises)?.type == .barbell
         let defaultWeight = isBarbell
@@ -3938,7 +3938,7 @@ struct CurrentWorkoutView: View {
             // The legacy Repeat creator turns historical reps into target
             // attributes, even for timed sets. Those copied results were not
             // typed into a saved workout or this session.
-            let copiedRepeat = workout.workoutRoutine == nil &&
+            let copiedRepeat = workout.plan == nil &&
                 (set.minTargetRepetitionsValue != nil || set.maxTargetRepetitionsValue != nil)
             for column in exercise.setTrackingType.columns {
                 guard let value = values[column] else { continue }
@@ -3980,8 +3980,8 @@ struct CurrentWorkoutView: View {
         }
         guard let suggestion = LoggerAssist.suggestion(
             previousWorkingSets: previous, workingSetIndex: index, increment: settingsStore.weightUnit.barbellIncrement
-        ), suggestion.repetitions <= Int(WorkoutSet.MAX_REPETITIONS),
-           WeightUnit.convert(weight: suggestion.weight, from: settingsStore.weightUnit, to: .metric) <= WorkoutSet.MAX_WEIGHT
+        ), suggestion.repetitions <= Int(WorkoutSet.maximumRepetitions),
+           WeightUnit.convert(weight: suggestion.weight, from: settingsStore.weightUnit, to: .metric) <= WorkoutSet.maximumWeight
         else { return nil }
         return suggestion
     }
@@ -4045,7 +4045,7 @@ struct CurrentWorkoutView: View {
 
     private func prepareFinishEditor() {
         let title: String
-        if let named = workout.title ?? workout.workoutPlanAndRoutineTitle(),
+        if let named = workout.title ?? workout.plan?.displayTitle,
            !named.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             title = named
         } else {
@@ -4127,9 +4127,9 @@ struct CurrentWorkoutView: View {
     }
 
     private func updateLinkedRoutineFromCompletedSets() -> [(UUID, Double?)] {
-        guard let routine = workout.workoutRoutine else { return [] }
+        guard let routine = workout.plan else { return [] }
         var distanceChanges: [(UUID, Double?)] = []
-        var routineExercises = routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
+        var routineExercises = routine.exercises
 
         for workoutExercise in workoutExercises {
             // An exercise can be in the plan twice, so each entry is used once, in order.
@@ -4142,7 +4142,7 @@ struct CurrentWorkoutView: View {
             let loggedSets = workoutSets(for: workoutExercise)
             guard loggedSets.contains(where: \.isCompleted) else { continue }
 
-            var routineSets = routineExercise.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
+            var routineSets = routineExercise.sets
             // By position among the warm-ups or the working sets: a skipped set keeps its own plan values, and
             // warm-ups added in the logger don't shift the working sets.
             let planned = Dictionary(grouping: routineSets) { $0.tagValue == .warmUp }
@@ -4152,12 +4152,12 @@ struct CurrentWorkoutView: View {
                 let position = positions[isWarmUp, default: 0]
                 positions[isWarmUp] = position + 1
                 guard completedSet.isCompleted else { continue }
-                let routineSet: WorkoutRoutineSet
+                let routineSet: PlanSet
                 if let sets = planned[isWarmUp], sets.indices.contains(position) {
                     routineSet = sets[position]
                 } else {
-                    routineSet = WorkoutRoutineSet.create(context: managedObjectContext)
-                    routineSet.workoutRoutineExercise = routineExercise
+                    routineSet = PlanSet.create(context: managedObjectContext)
+                    routineSet.planExercise = routineExercise
                     let firstWorkingSet = routineSets.firstIndex { $0.tagValue != .warmUp } ?? routineSets.endIndex
                     routineSets.insert(routineSet, at: isWarmUp ? firstWorkingSet : routineSets.endIndex)
                 }
@@ -4172,7 +4172,7 @@ struct CurrentWorkoutView: View {
                 }
                 routineSet.tagValue = completedSet.tagValue
             }
-            routineExercise.workoutRoutineSets = NSOrderedSet(array: routineSets)
+            routineExercise.planSets = NSOrderedSet(array: routineSets)
         }
         return distanceChanges
     }
@@ -5276,10 +5276,10 @@ private struct FinishWorkoutRecap {
     init() {}
 
     init(workout: Workout, exercises: [Exercise], weightUnit: WeightUnit) {
-        let workoutExercises = workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+        let workoutExercises = workout.exercises
         var entries: [(set: WorkoutSet, exercise: WorkoutExercise, order: Int)] = []
         for exercise in workoutExercises {
-            let sets = exercise.workoutSets?.array as? [WorkoutSet] ?? []
+            let sets = exercise.sets
             if sets.contains(where: \.isCompleted) { exerciseCount += 1 }
             for set in sets where set.isCompleted {
                 entries.append((set, exercise, entries.count))
@@ -5331,7 +5331,7 @@ private struct FinishWorkoutRecap {
                 if historyByExercise[id] == nil, let context = workout.managedObjectContext,
                    let history = try? context.fetch(entry.exercise.historyFetchRequest) {
                     historyByExercise[id] = history.flatMap {
-                        ($0.workoutSets?.array as? [WorkoutSet] ?? []).filter(\.isCompleted)
+                        $0.sets.filter(\.isCompleted)
                     }
                 }
                 let precedingSets = entries.filter {
@@ -5597,13 +5597,13 @@ private struct WorkoutSessionProgressBar: View {
     let focusedExerciseID: NSManagedObjectID?
     let onSelect: (NSManagedObjectID) -> Void
     private var exercises: [WorkoutExercise] {
-        workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+        workout.exercises
     }
     @State private var selectedExerciseID: NSManagedObjectID?
     @State private var selectionFeedback = 0
 
     private func sets(for exercise: WorkoutExercise) -> [WorkoutSet] {
-        exercise.workoutSets?.array as? [WorkoutSet] ?? []
+        exercise.sets
     }
 
     private var totalCount: Int { exercises.reduce(0) { $0 + sets(for: $1).count } }
@@ -6054,7 +6054,7 @@ struct InlineWorkoutSetRow: View, Equatable {
             guard proposedValue.isEmpty || !sanitized.isEmpty else { return }
             weightText = sanitized
             let value = weightFormatter.number(from: sanitized).map {
-                min(max(WeightUnit.convert(weight: $0.doubleValue, from: settingsStore.weightUnit, to: .metric), 0), WorkoutSet.MAX_WEIGHT)
+                min(max(WeightUnit.convert(weight: $0.doubleValue, from: settingsStore.weightUnit, to: .metric), 0), WorkoutSet.maximumWeight)
             }
             set.weight = value.map { NSNumber(value: $0) }
             onValueEdited?(.weight)
@@ -6067,7 +6067,7 @@ struct InlineWorkoutSetRow: View, Equatable {
             let sanitized = sanitizedIntegerInput(proposedValue)
             guard proposedValue.isEmpty || !sanitized.isEmpty else { return }
             repetitionsText = sanitized
-            set.repetitions = Int(sanitized).map { NSNumber(value: min(max($0, 0), Int(WorkoutSet.MAX_REPETITIONS))) }
+            set.repetitions = Int(sanitized).map { NSNumber(value: min(max($0, 0), Int(WorkoutSet.maximumRepetitions))) }
             onValueEdited?(.reps)
             _ = onChanged()
         })
@@ -6638,13 +6638,13 @@ struct InlineWorkoutSetRow: View, Equatable {
             let base = WeightUnit.convert(
                 weight: displayedValues.weight ?? 0, from: .metric, to: settingsStore.weightUnit
             )
-            let maximum = WeightUnit.convert(weight: WorkoutSet.MAX_WEIGHT, from: .metric, to: settingsStore.weightUnit)
+            let maximum = WeightUnit.convert(weight: WorkoutSet.maximumWeight, from: .metric, to: settingsStore.weightUnit)
             let next = ValueStep.next(from: base, direction: Double(direction), step: settingsStore.weightUnit.adjustmentStep)
             let value = min(max(next, 0), maximum)
             weightTextBinding.wrappedValue = weightFormatter.string(from: NSNumber(value: value)) ?? "0"
         } else {
             let base = displayedValues.repetitions ?? 0
-            let value = min(max(base + direction, 0), Int(WorkoutSet.MAX_REPETITIONS))
+            let value = min(max(base + direction, 0), Int(WorkoutSet.maximumRepetitions))
             repetitionsTextBinding.wrappedValue = String(value)
         }
         if set.weightValue != oldWeight || set.repetitionsValue != oldRepetitions {
@@ -7189,7 +7189,7 @@ struct InlineWorkoutSetRow: View, Equatable {
 
         if let value = weightFormatter.number(from: result)?.doubleValue {
             let maximumDisplayWeight = WeightUnit.convert(
-                weight: WorkoutSet.MAX_WEIGHT,
+                weight: WorkoutSet.maximumWeight,
                 from: .metric,
                 to: settingsStore.weightUnit
             )
@@ -7203,7 +7203,7 @@ struct InlineWorkoutSetRow: View, Equatable {
     private func sanitizedIntegerInput(_ proposedValue: String) -> String {
         let digits = proposedValue.compactMap(\.wholeNumberValue).map(String.init).joined()
         guard let value = Int(digits) else { return "" }
-        return String(min(value, Int(WorkoutSet.MAX_REPETITIONS)))
+        return String(min(value, Int(WorkoutSet.maximumRepetitions)))
     }
 
     private func openPlateCalculator() {

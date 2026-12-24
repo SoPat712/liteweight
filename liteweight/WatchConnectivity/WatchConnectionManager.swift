@@ -169,7 +169,7 @@ class WatchConnectionManager: NSObject, ObservableObject {
     private func persistActiveTestProvenance() {
         do {
             try Workout.markCurrentWorkoutAsHealthTestWorkout(
-                in: WorkoutDataStorage.shared.persistentContainer.viewContext)
+                in: WorkoutStore.shared.viewContext)
         } catch {
             os_log("Could not persist active test workout provenance: %@", log: .watch, type: .error, error.localizedDescription)
         }
@@ -256,7 +256,7 @@ class WatchConnectionManager: NSObject, ObservableObject {
             return deleted || exercise.workout?.isCurrentWorkout != true
         case let set as WorkoutSet:
             return deleted || set.workoutExercise?.workout?.isCurrentWorkout != true
-        case is WorkoutPlan, is WorkoutRoutine, is WorkoutRoutineExercise, is WorkoutRoutineSet:
+        case is TrainingPlan, is PlanExercise, is PlanSet:
             return true
         default:
             return false
@@ -267,7 +267,7 @@ class WatchConnectionManager: NSObject, ObservableObject {
         librarySaveObserver = NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave)
             .filter { notification in
                 guard let savedContext = notification.object as? NSManagedObjectContext,
-                      savedContext.persistentStoreCoordinator === WorkoutDataStorage.shared.persistentContainer.persistentStoreCoordinator else {
+                      savedContext.persistentStoreCoordinator === WorkoutStore.shared.persistentContainer.persistentStoreCoordinator else {
                     return false
                 }
                 return [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey].contains { key in
@@ -512,7 +512,7 @@ extension WatchConnectionManager {
             // The record of which values were typed can arrive after the edit itself, and the Live Activity
             // shows an edit only once it is there.
             DispatchQueue.main.async {
-                let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+                let context = WorkoutStore.shared.viewContext
                 guard let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first else { return }
                 WorkoutLiveActivityManager.shared.startOrUpdate(for: workout)
             }
@@ -526,7 +526,7 @@ extension WatchConnectionManager {
         } else if let data = message[PayloadKey.workoutMetrics] as? Data,
            let metrics = WatchWorkoutWire.decode(WatchWorkoutMetrics.self, from: data) {
             DispatchQueue.main.async {
-                let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+                let context = WorkoutStore.shared.viewContext
                 guard let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first,
                       workout.isCurrentWorkout, !workout.isImported,
                       workout.uuid == metrics.workoutID else { return }
@@ -580,9 +580,9 @@ extension WatchConnectionManager {
         guard let id = workout.uuid, !workout.isImported,
               phoneFinalizationDate(id, defaults: defaults) == nil else { return }
         var values: [String: [String: String]] = [:]
-        for exercise in workout.workoutExercises?.array as? [WorkoutExercise] ?? [] {
+        for exercise in workout.exercises {
             if let exerciseID = exercise.uuid { values[exerciseID.uuidString] = finalizationValues(for: exercise) }
-            for set in exercise.workoutSets?.array as? [WorkoutSet] ?? [] where set.isCompleted {
+            for set in exercise.sets where set.isCompleted {
                 if let setID = set.uuid { values[setID.uuidString] = finalizationValues(for: set) }
             }
         }
@@ -745,7 +745,7 @@ extension WatchConnectionManager {
             return
         }
 
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         context.perform {
             // Both devices advance the same logical clock. After an offline
             // Watch burst, a phone response must be newer than that projection.
@@ -943,7 +943,7 @@ extension WatchConnectionManager {
     func canReplaceEmptyPhoneWorkout(_ workout: Workout?) -> Bool {
         guard let workout else { return true }
         guard !workout.isImported else { return false }
-        return (workout.workoutExercises?.count ?? 0) == 0 && workout.workoutRoutine == nil &&
+        return (workout.workoutExercises?.count ?? 0) == 0 && workout.plan == nil &&
             (workout.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) &&
             (workout.comment?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     }
@@ -1001,7 +1001,7 @@ extension WatchConnectionManager {
                       let exercise = logged[source.id],
                       let exerciseID = exercise.exerciseUuid,
                       exerciseID == source.exerciseUuid else { continue }
-                let request: NSFetchRequest<WorkoutRoutineExercise> = WorkoutRoutineExercise.fetchRequest()
+                let request: NSFetchRequest<PlanExercise> = PlanExercise.fetchRequest()
                 request.fetchLimit = 1
                 request.predicate = NSPredicate(format: "uuid == %@ AND exerciseUuid == %@",
                                                 sourceID as NSUUID, exerciseID as NSUUID)
@@ -1111,8 +1111,8 @@ extension WatchConnectionManager {
             guard acceptsWatchEdits(workout) else { return .none }
             let wasCurrent = workout.isCurrentWorkout
             // Discarded on the Watch while it was out of reach, but the training went on here. Those sets win.
-            if wasCurrent, (workout.workoutExercises?.array as? [WorkoutExercise] ?? [])
-                .flatMap({ $0.workoutSets?.array as? [WorkoutSet] ?? [] })
+            if wasCurrent, workout.exercises
+                .flatMap({ $0.sets })
                 .contains(where: { $0.isCompleted && ($0.completedAt ?? .distantPast) > event.createdAt }) {
                 return DeferredWatchEventEffects { [weak self] in
                     // The Watch won't record this workout again, so the iPhone has to save it to Health.
@@ -1324,7 +1324,7 @@ extension WatchConnectionManager {
             for exercise in orderedExercises(in: workout) {
                 if let id = exercise.uuid, removedExercises.contains(id) { context.delete(exercise) }
                 else {
-                    for set in exercise.workoutSets?.array as? [WorkoutSet] ?? [] {
+                    for set in exercise.sets {
                         if let id = set.uuid, removedSets.contains(id) { context.delete(set) }
                     }
                 }
@@ -1413,7 +1413,7 @@ extension WatchConnectionManager {
             }
             let target = exercise ?? restoreExercise(watchExercise, id: row == nil ? watchExercise.id : UUID(),
                                                      order: snapshot.exercises, to: workout, in: context)
-            var sets = (target.workoutSets?.array as? [WorkoutSet] ?? []).filter { !$0.isDeleted }
+            var sets = target.sets.filter { !$0.isDeleted }
             let set = WorkoutSet.create(context: context)
             set.uuid = setID
             apply(watchSet, unit: snapshot.weightUnit, updatedAt: event.createdAt, to: set)
@@ -1474,7 +1474,7 @@ extension WatchConnectionManager {
         let onWatch = Set(watchExercise.sets.map(\.id))
         let weight = watchSet.weight ?? 0
         let kilograms = unit == .pound ? WeightUnit.convert(weight: weight, from: .imperial, to: .metric) : weight
-        return (exercise.workoutSets?.array as? [WorkoutSet] ?? []).first { set in
+        return exercise.sets.first { set in
             guard !set.isDeleted, set.isCompleted, let id = set.uuid, !onWatch.contains(id),
                   baselines[id.uuidString] == nil else { return false }
             return abs(set.weightValue - kilograms) < 0.05 && Int(set.repetitionsValue) == (watchSet.reps ?? 0)
@@ -1626,10 +1626,10 @@ extension WatchConnectionManager {
         workout.end = snapshot.endDate
         workout.sessionEffortValue = snapshot.sessionEffort
         if let routineID = snapshot.sourceSavedWorkoutID {
-            let request: NSFetchRequest<WorkoutRoutine> = WorkoutRoutine.fetchRequest()
+            let request: NSFetchRequest<TrainingPlan> = TrainingPlan.fetchRequest()
             request.fetchLimit = 1
             request.predicate = NSPredicate(format: "uuid == %@", routineID as NSUUID)
-            workout.workoutRoutine = try? context.fetch(request).first
+            workout.plan = try? context.fetch(request).first
         }
 
         let existing = orderedExercises(in: workout)
@@ -1681,12 +1681,12 @@ extension WatchConnectionManager {
         if workoutFields.contains("comment") { workout.comment = snapshot.comment }
         if workoutFields.contains("sourceSavedWorkoutID") {
             if let routineID = snapshot.sourceSavedWorkoutID {
-                let request: NSFetchRequest<WorkoutRoutine> = WorkoutRoutine.fetchRequest()
+                let request: NSFetchRequest<TrainingPlan> = TrainingPlan.fetchRequest()
                 request.fetchLimit = 1
                 request.predicate = NSPredicate(format: "uuid == %@", routineID as NSUUID)
-                workout.workoutRoutine = try? context.fetch(request).first
+                workout.plan = try? context.fetch(request).first
             } else {
-                workout.workoutRoutine = nil
+                workout.plan = nil
             }
         }
 
@@ -1743,7 +1743,7 @@ extension WatchConnectionManager {
         if fields.contains("supersetID") { exercise.supersetUuid = watchExercise.supersetID }
         if fields.contains("comment") { exercise.comment = watchExercise.comment }
 
-        let existing = (exercise.workoutSets?.array as? [WorkoutSet] ?? []).filter { !$0.isDeleted }
+        let existing = exercise.sets.filter { !$0.isDeleted }
         var byID = Dictionary(uniqueKeysWithValues: existing.compactMap { set in
             set.uuid.map { ($0, set) }
         })
@@ -1843,7 +1843,7 @@ extension WatchConnectionManager {
 
     func applySavedWorkoutEvent(_ event: WatchWorkoutEvent,
                                 in context: NSManagedObjectContext) throws -> DeferredWatchEventEffects {
-        let request: NSFetchRequest<WorkoutRoutine> = WorkoutRoutine.fetchRequest()
+        let request: NSFetchRequest<TrainingPlan> = TrainingPlan.fetchRequest()
         request.fetchLimit = 1
         request.predicate = NSPredicate(format: "uuid == %@", event.workoutID as NSUUID)
         let existing = try context.fetch(request).first
@@ -1854,32 +1854,26 @@ extension WatchConnectionManager {
         guard let saved = event.savedWorkout, saved.id == event.workoutID else {
             throw CocoaError(.validationMissingMandatoryProperty)
         }
-        let routine = existing ?? WorkoutRoutine.create(context: context)
+        let routine = existing ?? TrainingPlan.create(context: context)
         routine.uuid = saved.id
         routine.title = saved.title
         routine.comment = saved.comment
-        if routine.workoutPlan == nil {
-            let planRequest: NSFetchRequest<WorkoutPlan> = WorkoutPlan.fetchRequest()
-            planRequest.fetchLimit = 1
-            let plan = try context.fetch(planRequest).first ?? WorkoutPlan.create(context: context)
-            plan.addToWorkoutRoutines(routine)
-        }
-        (routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise])?.forEach(context.delete)
+        (routine.planExercises?.array as? [PlanExercise])?.forEach(context.delete)
         var tracking = SetTrackingPreferences()
         let updatedAt = event.createdAt.timeIntervalSince1970
-        let exercises = saved.exercises.sorted(by: { $0.order < $1.order }).map { watchExercise -> WorkoutRoutineExercise in
+        let exercises = saved.exercises.sorted(by: { $0.order < $1.order }).map { watchExercise -> PlanExercise in
             if let id = watchExercise.exerciseUuid,
                let type = watchExercise.trackingType.flatMap(SetTrackingType.init(rawValue:)) {
                 tracking.overrides[id.uuidString] = .init(type: type, updatedAt: updatedAt)
             }
-            let exercise = WorkoutRoutineExercise.create(context: context)
+            let exercise = PlanExercise.create(context: context)
             exercise.uuid = watchExercise.id
             exercise.exerciseUuid = watchExercise.exerciseUuid
             exercise.comment = watchExercise.routineNote ?? watchExercise.comment
             exercise.restTimerDurationValue = watchExercise.restTimerDuration
             exercise.supersetUuid = watchExercise.supersetID
-            let sets = watchExercise.sets.sorted(by: { $0.order < $1.order }).map { watchSet -> WorkoutRoutineSet in
-                let set = WorkoutRoutineSet.create(context: context)
+            let sets = watchExercise.sets.sorted(by: { $0.order < $1.order }).map { watchSet -> PlanSet in
+                let set = PlanSet.create(context: context)
                 set.uuid = watchSet.id
                 set.weightValue = watchSet.weight.map { canonicalWeight($0, unit: saved.weightUnit) }
                 set.minRepetitionsValue = (watchSet.minTargetReps ?? watchSet.reps).map { Int16(clamping: $0) }
@@ -1892,10 +1886,10 @@ extension WatchConnectionManager {
                 tracking.routineDistances[watchSet.id.uuidString] = .init(meters: distance, updatedAt: updatedAt)
                 return set
             }
-            exercise.workoutRoutineSets = NSOrderedSet(array: sets)
+            exercise.planSets = NSOrderedSet(array: sets)
             return exercise
         }
-        routine.workoutRoutineExercises = NSOrderedSet(array: exercises)
+        routine.planExercises = NSOrderedSet(array: exercises)
         // UserDefaults isn't part of the Core Data undo transaction. Publish
         // targets only after the durable event save, before acknowledging it.
         return DeferredWatchEventEffects {
@@ -1917,7 +1911,7 @@ extension WatchConnectionManager {
             set.weight = weight.map { NSNumber(value: canonicalWeight($0, unit: unit)) }
         }
         if fields.contains("reps") {
-            set.repetitions = reps.map { NSNumber(value: min(max($0, 0), Int(WorkoutSet.MAX_REPETITIONS))) }
+            set.repetitions = reps.map { NSNumber(value: min(max($0, 0), Int(WorkoutSet.maximumRepetitions))) }
         }
         if fields.contains("rpe") { set.rpeValue = rpe }
     }
@@ -1969,8 +1963,8 @@ extension WatchConnectionManager {
         if let effort = event.sessionEffort ?? event.snapshot?.sessionEffort {
             workout.sessionEffortValue = effort
         }
-        workout.deleteExercisesWhereAllSetsAreUncompleted()
-        workout.deleteUncompletedSets()
+        workout.removeUntouchedExercises()
+        workout.removeUncompletedSets()
         workout.isCurrentWorkout = false
         workout.healthExportState = watchCompletionExportState(event, workout: workout, fallback: state)
     }
@@ -1982,8 +1976,8 @@ extension WatchConnectionManager {
         if let effort = event.sessionEffort ?? event.snapshot?.sessionEffort {
             workout.sessionEffortValue = effort
         }
-        workout.deleteExercisesWhereAllSetsAreUncompleted()
-        workout.deleteUncompletedSets()
+        workout.removeUntouchedExercises()
+        workout.removeUncompletedSets()
         workout.isCurrentWorkout = false
         workout.healthExportState = watchCompletionExportState(event, workout: workout, fallback: state)
     }
@@ -2122,7 +2116,7 @@ extension WatchConnectionManager {
             // unrelated phone current-workout application context.
             return
         }
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         context.perform {
             do {
                 guard let workout = try context.fetch(Workout.currentWorkoutFetchRequest).first,
@@ -2197,7 +2191,7 @@ extension WatchConnectionManager {
         let allSets = watchExercises.flatMap(\.sets)
         let focusedSetID = WorkoutSetFocus.next(in: workout).flatMap { focus in
             orderedExercises(in: workout)
-                .flatMap { $0.workoutSets?.array as? [WorkoutSet] ?? [] }
+                .flatMap { $0.sets }
                 .first { $0.objectID == focus.setID }?.uuid
         }
         let selectedID = selectedWatchSetUuid.flatMap { selected in
@@ -2224,7 +2218,7 @@ extension WatchConnectionManager {
             revision: lastSnapshotRevision,
             updatedAt: now,
             comment: workout.comment,
-            sourceSavedWorkoutID: workout.workoutRoutine?.uuid,
+            sourceSavedWorkoutID: workout.plan?.uuid,
             pausedRestRemaining: RestTimerStore.shared.isPaused
                 ? RestTimerStore.shared.restTimerRemainingTime
                 : nil,
@@ -2285,7 +2279,7 @@ extension WatchConnectionManager {
     }
 
     private static var isWorkoutRunning: Bool {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         return (try? context.count(for: Workout.currentWorkoutFetchRequest)) ?? 0 > 0
     }
 
@@ -2298,7 +2292,7 @@ extension WatchConnectionManager {
         // the main thread. Logging a set updates last-performed dates, which reschedules this, and
         // sorting ~900 exercises here blocked the main thread mid-animation.
         let listing = ExerciseStore.shared.listingSnapshot
-        let context = WorkoutDataStorage.shared.persistentContainer.newBackgroundContext()
+        let context = WorkoutStore.shared.persistentContainer.newBackgroundContext()
         context.undoManager = nil
         context.perform { [weak self] in
             guard let self else { return }
@@ -2309,7 +2303,7 @@ extension WatchConnectionManager {
                                   aliases: Array(Set($0.alias + [$0.originalTitle])).sorted())
             }
             do {
-                let routineRequest: NSFetchRequest<WorkoutRoutine> = WorkoutRoutine.fetchRequest()
+                let routineRequest: NSFetchRequest<TrainingPlan> = TrainingPlan.fetchRequest()
                 let routines = try context.fetch(routineRequest)
                 var saved: [WatchSavedWorkout] = []
                 saved.reserveCapacity(routines.count)
@@ -2347,14 +2341,14 @@ extension WatchConnectionManager {
         }
     }
 
-    private func makeSavedWorkout(_ routine: WorkoutRoutine, weightUnit: WatchWorkoutWeightUnit,
+    private func makeSavedWorkout(_ routine: TrainingPlan, weightUnit: WatchWorkoutWeightUnit,
                                   appUnit: WeightUnit, catalog: [Exercise]) -> WatchSavedWorkout {
-        let sourceExercises = routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
+        let sourceExercises = routine.exercises
         var exercises: [WatchWorkoutExercise] = []
         exercises.reserveCapacity(sourceExercises.count)
         for (index, source) in sourceExercises.enumerated() {
             let exercise = source.exercise(in: catalog)
-            let sourceSets = source.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
+            let sourceSets = source.sets
             let weights = PlanWeightPrefill.weights(for: source, type: source.trackingType(catalogExercise: exercise))
             var sets: [WatchWorkoutSet] = []
             sets.reserveCapacity(sourceSets.count)
@@ -2388,12 +2382,12 @@ extension WatchConnectionManager {
 
     private func makeLibrarySnapshot(_ workout: Workout, weightUnit: WatchWorkoutWeightUnit,
                                      appUnit: WeightUnit, catalog: [Exercise]) -> WatchWorkoutSnapshot {
-        let sourceExercises = workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+        let sourceExercises = workout.exercises
         var exercises: [WatchWorkoutExercise] = []
         exercises.reserveCapacity(sourceExercises.count)
         for (index, source) in sourceExercises.enumerated() {
             let exercise = source.exercise(in: catalog)
-            let sourceSets = source.workoutSets?.array as? [WorkoutSet] ?? []
+            let sourceSets = source.sets
             var sets: [WatchWorkoutSet] = []
             sets.reserveCapacity(sourceSets.count)
             for (setIndex, set) in sourceSets.enumerated() {
@@ -2426,7 +2420,7 @@ extension WatchConnectionManager {
             exercises: exercises, weightUnit: weightUnit,
             sessionEffort: workout.sessionEffortValue, library: nil,
             revision: 0, updatedAt: workout.end ?? workout.start ?? Date(),
-            comment: workout.comment, sourceSavedWorkoutID: workout.workoutRoutine?.uuid)
+            comment: workout.comment, sourceSavedWorkoutID: workout.plan?.uuid)
     }
 
     private func transferWorkoutLibrary(_ data: Data) {
@@ -2494,7 +2488,7 @@ extension WatchConnectionManager {
     private enum WatchExerciseThumbnailEncoder {
         static func jpeg(for exercise: Exercise) -> Data? {
             guard let path = exercise.pdfPaths.first else { return nil }
-            let url = ExerciseStore.defaultBuiltInExercisesResourceURL.appendingPathComponent(path)
+            let url = ExerciseFiles.folder.appendingPathComponent(path)
             guard let image = DiagramImage.render(url, fitting: CGSize(width: 120, height: 120), background: .white) else { return nil }
             return image.jpegData(compressionQuality: 0.72)
         }
@@ -2516,7 +2510,7 @@ extension WatchConnectionManager {
             var snapshot = snapshot
             // History lookups and PDF/JPEG rendering must not run on the view
             // context/main queue for each workout message.
-            let historyContext = WorkoutDataStorage.shared.persistentContainer.newBackgroundContext()
+            let historyContext = WorkoutStore.shared.persistentContainer.newBackgroundContext()
             historyContext.performAndWait {
                 let unit: WeightUnit = snapshot.weightUnit == .pound ? .imperial : .metric
                 for index in snapshot.exercises.indices {

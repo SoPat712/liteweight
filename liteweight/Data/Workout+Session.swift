@@ -35,7 +35,7 @@ extension Workout {
         // Rest alerts need the permission, and at this moment it is clear what it is for.
         NotificationManager.shared.requestAuthorization()
         // Siri's own action can only start an empty workout, so only those are worth suggesting.
-        if let uuid, workoutRoutine == nil, exercisesInOrder.isEmpty {
+        if let uuid, plan == nil, exercisesInOrder.isEmpty {
             SiriShortcuts.workoutStarted(id: uuid)
         }
     }
@@ -169,8 +169,8 @@ extension Workout {
             .flatMap(\.setsInOrder)
             .filter { !$0.isCompleted }
             .compactMap(\.uuid)
-        deleteExercisesWhereAllSetsAreUncompleted()
-        deleteUncompletedSets()
+        removeUntouchedExercises()
+        removeUncompletedSets()
         return droppedSetIDs
     }
 

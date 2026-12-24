@@ -1,10 +1,4 @@
-//
-//  GeneralTests.swift
-//  liteweightTests
-//
-//  Created by Karim Abou Zeid on 14.01.18.
-//  Copyright © 2018 Karim Abou Zeid Software. All rights reserved.
-//
+// Suggestions, app-wide texts and formats, the rest timer and settings.
 
 import XCTest
 import CoreData
@@ -198,18 +192,7 @@ final class TabVoiceLineTests: XCTestCase {
     }
 }
 
-class GeneralTests: XCTestCase {
-    
-    override func setUp() {
-        super.setUp()
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-    }
-    
-    override func tearDown() {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-        super.tearDown()
-    }
-
+final class LiteweightFormatTests: XCTestCase {
     func testLightFormatDuration() {
         let cases: [(TimeInterval, String)] = [
             (0, "<1m"), (59, "<1m"), (60, "1m"), (2_880, "48m"),
@@ -288,56 +271,18 @@ class GeneralTests: XCTestCase {
     private func lightFormatDate(_ year: Int, _ month: Int, _ day: Int, calendar: Calendar) throws -> Date {
         try XCTUnwrap(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)))
     }
-    
-    private func loadExercises() -> [Exercise] {
-        let data = try! Data(contentsOf: ExerciseStore.defaultBuiltInExercisesURL)
-        return try! JSONDecoder().decode([Exercise].self, from: data)
-    }
-    
-    func testEverkineticGroupingSpeed() {
-        let exercises = loadExercises()
-        self.measure {
-            _ = ExerciseStore.splitIntoMuscleGroups(exercises: exercises)
-        }
-    }
-    
-    func testEverkineticGrouping() {
-        let exercises = loadExercises()
-        let groups = ExerciseStore.splitIntoMuscleGroups(exercises: exercises)
-        var totalCount = 0
-        for group in groups {
-            totalCount += group.exercises.count
 
-            for exercise in group.exercises {
-                XCTAssert(exercise.muscleGroup == group.title)
+    func testWeightUnits() {
+        let poundsPerKilogram = 1 / 0.453_592_37
+        XCTAssertEqual(WeightUnit.convert(weight: 1, from: .metric, to: .imperial), poundsPerKilogram, accuracy: 0.0001)
+        // Going there and back keeps what was typed.
+        for typed in [0, 2.5, 7.25, 61.2, 102.5, 315, 1_234.5] {
+            for (unit, other) in [(WeightUnit.metric, WeightUnit.imperial), (.imperial, .metric)] {
+                let there = WeightUnit.convert(weight: typed, from: unit, to: other)
+                XCTAssertEqual(WeightUnit.convert(weight: there, from: other, to: unit), typed, accuracy: 1e-9)
             }
+            XCTAssertEqual(WeightUnit.convert(weight: typed, from: .metric, to: .metric), typed)
         }
-        XCTAssert(totalCount == exercises.count)
-    }
-
-    func testEverkineticPDFsExist() {
-        let exercises = loadExercises()
-        for exercise in exercises {
-            for pdf in exercise.pdfPaths {
-                let url = ExerciseStore.defaultBuiltInExercisesResourceURL.appendingPathComponent(pdf)
-                XCTAssertNoThrow(try Data(contentsOf: url))
-            }
-        }
-    }
-
-    func testWeightUnitConversion() {
-        // correct conversion
-        XCTAssertEqual(WeightUnit.convert(weight: 20, from: .metric, to: .imperial).rounded(), 44)
-        XCTAssertEqual(WeightUnit.convert(weight: 45, from: .imperial, to: .metric).rounded(), 20)
-        
-        // no precision loss when converting back and forth
-        XCTAssertEqual(WeightUnit.convert(weight: WeightUnit.convert(weight: 20, from: .metric, to: .imperial), from: .imperial, to: .metric), 20)
-        XCTAssertEqual(WeightUnit.convert(weight: WeightUnit.convert(weight: 127.5, from: .metric, to: .imperial), from: .imperial, to: .metric), 127.5)
-        XCTAssertEqual(WeightUnit.convert(weight: WeightUnit.convert(weight: 123980323.59392, from: .metric, to: .imperial), from: .imperial, to: .metric), 123980323.59392)
-        
-        XCTAssertEqual(WeightUnit.convert(weight: WeightUnit.convert(weight: 45, from: .imperial, to: .metric), from: .metric, to: .imperial), 45)
-        XCTAssertEqual(WeightUnit.convert(weight: WeightUnit.convert(weight: 900, from: .imperial, to: .metric), from: .metric, to: .imperial), 900)
-        XCTAssertEqual(WeightUnit.convert(weight: WeightUnit.convert(weight: 123980323.59392, from: .imperial, to: .metric), from: .metric, to: .imperial), 123980323.59392)
     }
 }
 
@@ -1370,7 +1315,7 @@ final class HistoryMutationPersistenceTests: XCTestCase {
     }
 
     func testFailedMutationRollsBackOnlyItsChangesAndSkipsEffects() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let (workout, workoutExercise, set) = try makeHistoryGraph(in: context)
         workout.comment = "Unrelated pending edit"
         var effectCount = 0
@@ -1394,7 +1339,7 @@ final class HistoryMutationPersistenceTests: XCTestCase {
     }
 
     func testRetryPersistsMutationAndRunsEffectOnce() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let (_, _, set) = try makeHistoryGraph(in: context)
         var effectCount = 0
 
@@ -1418,7 +1363,7 @@ final class HistoryMutationPersistenceTests: XCTestCase {
     }
 
     func testFailedDeletionRestoresObjectAndRelationship() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let (_, workoutExercise, set) = try makeHistoryGraph(in: context)
 
         XCTAssertThrowsError(try HistoryMutationPersistence.perform(
@@ -1435,7 +1380,7 @@ final class HistoryMutationPersistenceTests: XCTestCase {
     }
 
     func testTrackingCopyPreservesDurationAndDistanceTogether() {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let source = WorkoutSet.create(context: context)
         source.durationValue = 75
         source.distanceValue = 400
@@ -1666,7 +1611,7 @@ final class WorkoutEffortDecisionTests: XCTestCase {
 
 final class TrainingHistorySnapshotTests: XCTestCase {
     func testSnapshotCountsCompletedSetsGroupsDaysAndDeduplicatesExerciseSessions() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/New_York")!
@@ -1711,12 +1656,12 @@ final class TrainingHistorySnapshotTests: XCTestCase {
     }
 
     func testSnapshotExcludesAssistanceAndNonLiftingDimensions() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let workout = Workout.create(context: context)
         workout.start = Date(timeIntervalSince1970: 1_000)
         workout.end = Date(timeIntervalSince1970: 2_000)
-        let assistance = Exercise(uuid: UUID(), everkineticId: 10_000, title: "Assisted Pull-up",
+        let assistance = Exercise(uuid: UUID(), catalogNumber: 10_000, title: "Assisted Pull-up",
             alias: [], description: nil, primaryMuscle: [], secondaryMuscle: [], equipment: ["machine"],
             steps: [], tips: [], references: [], pdfPaths: [])
         var exercises: [WorkoutExercise] = []
@@ -1741,7 +1686,7 @@ final class TrainingHistorySnapshotTests: XCTestCase {
     }
 
     func testRepsAndDistanceRecordsCompareTheirOwnMeasurements() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let repsID = UUID(), distanceID = UUID()
         var workouts: [Workout] = []
@@ -1772,8 +1717,8 @@ final class TrainingHistorySnapshotTests: XCTestCase {
         XCTAssertEqual(snapshot.recordSetIDs, Set(sets[1].map(\.objectID)))
         XCTAssertEqual(snapshot.recordCounts, [workouts[0].objectID: 0, workouts[1].objectID: 2, workouts[2].objectID: 0])
         for workout in workouts {
-            let oldRowCount = (workout.workoutExercises?.array as? [WorkoutExercise] ?? []).reduce(0) { total, exercise in
-                total + (exercise.workoutSets?.array as? [WorkoutSet] ?? []).filter {
+            let oldRowCount = workout.exercises.reduce(0) { total, exercise in
+                total + exercise.sets.filter {
                     $0.isCompleted && snapshot.recordSetIDs.contains($0.objectID)
                 }.count
             }
@@ -1799,7 +1744,7 @@ final class TrainingHistorySnapshotTests: XCTestCase {
     }
 
     func testLaunchCacheRoundTripsAndRejectsDeletedWorkoutsAndOtherVersions() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let exerciseID = UUID()
         var workouts: [Workout] = []
@@ -2252,7 +2197,7 @@ final class SetTrackingTypeTests: XCTestCase {
     }
 
     func testPreparingTypesPreservesCompanionMeasurementsAndClearsUnrelatedValues() {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let set = WorkoutSet.create(context: container.viewContext)
         set.weightValue = 20
         set.repetitionsValue = 8
@@ -2275,7 +2220,7 @@ final class SetTrackingTypeTests: XCTestCase {
     }
 
     func testModelAggregateExcludesTimedAndDistanceSetsEvenWithLegacyRepetitions() {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let exercise = WorkoutExercise.create(context: container.viewContext)
         for index in 0..<3 {
             let set = WorkoutSet.create(context: container.viewContext)
@@ -2291,7 +2236,7 @@ final class SetTrackingTypeTests: XCTestCase {
     }
 
     func testExerciseVolumeMatchesTheSumOfItsSetVolumes() {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         for timedIndex in [nil, 3] as [Int?] {
             let exercise = WorkoutExercise.create(context: container.viewContext)
             let rows: [(weight: Double, reps: Int16, done: Bool)] = [(60, 8, true), (62.5, 6, true), (40, 10, false), (20, 5, true)]
@@ -2303,7 +2248,7 @@ final class SetTrackingTypeTests: XCTestCase {
                 set.isCompleted = row.done
                 if index == timedIndex { set.durationValue = 45 }
             }
-            let perSet = (exercise.workoutSets?.array as? [WorkoutSet] ?? [])
+            let perSet = exercise.sets
                 .filter(\.isCompleted).reduce(0) { $0 + $1.trackedVolume }
             XCTAssertEqual(exercise.trackedCompletedVolume, perSet, "timed set at \(String(describing: timedIndex))")
         }

@@ -9,7 +9,7 @@ How liteweight's code fits together. [CONTRIBUTING.md](../CONTRIBUTING.md) cover
 | `liteweight` | The iPhone app (SwiftUI, iOS 17 and later) |
 | `liteweight Watch App`, `liteweight Watch Extension` | The Apple Watch app (watchOS 10 and later) |
 | `liteweightWidgetExtension` | Home Screen and Lock Screen widgets, and the Live Activity |
-| `WorkoutDataKit` | A framework with the Core Data model, its migrations and the exercise catalog |
+| `WorkoutDataKit` | A framework with the workout database and the exercise catalog |
 | `liteweightTests` | Unit tests |
 
 `Shared/` is compiled into several of these targets rather than being a framework of its own.
@@ -19,12 +19,17 @@ One package: MuscleMap for the body maps, kept in `Packages/MuscleMap` with lite
 ## Data
 
 **Workouts** are Core Data objects: a `Workout` has `WorkoutExercise`s, which have `WorkoutSet`s. Saved workouts are
-`WorkoutPlan` → `WorkoutRoutine` → `WorkoutRoutineExercise` → `WorkoutRoutineSet`. The store lives in the app group, so
-the widgets read the same file. The workout being logged is an ordinary `Workout` with
-`isCurrentWorkout` set.
+`TrainingPlan` → `PlanExercise` → `PlanSet`, in one list ordered by `position`. The workout being logged is an ordinary
+`Workout` with `isCurrentWorkout` set.
 
-The model has six versions. Versions 1 to 3 migrate to 4 with custom mappings, and later ones are lightweight.
-Never edit a version that has shipped: add a new one, and add a test to `WorkoutDataMigrationTests`.
+`WorkoutStore` opens the database, `TrainingLog.sqlite` in the app group, so the widgets read the same file. Never edit a
+version of the model that has shipped: add a new one that Core Data can migrate to by itself, and a test for it.
+
+Earlier builds kept workouts in `WorkoutData.sqlite` with another model. The first launch brings them over:
+`OldWorkoutDatabase` reads a copy of the old file with SQLite, and `WorkoutImport` writes the new one, reads it back,
+compares everything and only then puts it in place. The old file is never changed or removed.
+
+`WorkoutRecord` and `PlanRecord` are the same data as plain values, for backups, exports and the import.
 
 **Weights** are always stored in kilograms, and measurements in metric units. The unit only matters on screen.
 
@@ -36,9 +41,9 @@ isn't in this repository.
 **Settings** are in `UserDefaults`, through `SettingsStore`. Notes and set types are small JSON values next to
 them. Body measurements and progress photos are a file in the app group, `BodyMeasurements.json`.
 
-**Backups** (`Shared/Data/Model/LiteweightBackup.swift`) are one JSON file with all of it. The ones for iCloud Drive leave
-out body measurements and progress photos, since Apple doesn't allow personal health information there. The version
-history is at the top of the type. Backups from Iron still restore.
+**Backups** (`Shared/Data/Model/LiteweightBackup.swift`, with the file format in `BackupArchive.swift`) are one JSON file
+with all of it. The ones for iCloud Drive leave out body measurements and progress photos, since Apple doesn't allow
+personal health information there. The version history is at the top of `BackupArchive`. Backups from Iron still restore.
 
 ## Logging a workout
 

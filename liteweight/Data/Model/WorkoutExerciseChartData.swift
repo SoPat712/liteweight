@@ -96,15 +96,15 @@ enum WorkoutExerciseChartData {
         switch type {
         case .oneRM:
             return { workoutExercise in
-                let sets = workoutExercise.workoutSets?.array as? [WorkoutSet] ?? []
+                let sets = workoutExercise.sets
                 return sets.compactMap { $0.estimatedOneRepMax() }.max().map(converted)
             }
         case .totalWeight:
-            return { $0.totalCompletedWeight.map(converted) }
+            return { converted($0.totalCompletedWeight) }
         case .totalSets:
-            return { exercise in exercise.numberOfCompletedSets.map(Double.init) }
+            return { Double($0.numberOfCompletedSets) }
         case .totalRepetitions:
-            return { exercise in exercise.numberOfCompletedRepetitions.map(Double.init) }
+            return { Double($0.numberOfCompletedRepetitions) }
         }
     }
 }

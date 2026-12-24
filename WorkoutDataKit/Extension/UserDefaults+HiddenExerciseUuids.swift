@@ -1,27 +1,13 @@
-//
-//  UserDefaults+HiddenExerciseUuids.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 15.10.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
+// Which built-in exercises are hidden, kept in the defaults with a copy in memory.
 
 import Foundation
 
 extension UserDefaults {
     static let hiddenExercisesDidChangeNotification = Notification.Name("hiddenExercisesDidChange")
-    enum HiddenExerciseUuidsKeys: String {
-        case hiddenExerciseIds // TODO: previous name, remove in future
-        case hiddenExerciseUuids
-    }
-    
+
     var hiddenExerciseUuids: [UUID] {
-        set {
-            HiddenExerciseUUIDCache.shared.store(newValue, defaults: self)
-        }
-        get {
-            HiddenExerciseUUIDCache.shared.load(defaults: self)
-        }
+        get { HiddenExerciseUUIDCache.shared.load(defaults: self) }
+        set { HiddenExerciseUUIDCache.shared.store(newValue, defaults: self) }
     }
 
     /// Refresh once at a catalog request boundary. didChangeNotification only
@@ -36,7 +22,7 @@ extension UserDefaults {
 private final class HiddenExerciseUUIDCache {
     static let shared = HiddenExerciseUUIDCache()
     private let lock = NSRecursiveLock()
-    private let key = UserDefaults.HiddenExerciseUuidsKeys.hiddenExerciseUuids.rawValue
+    private let key = "hiddenExerciseUuids"
     private var entries: [ObjectIdentifier: Entry] = [:]
     private var observer: NSObjectProtocol?
 

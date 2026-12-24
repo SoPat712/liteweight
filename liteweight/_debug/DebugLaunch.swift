@@ -44,7 +44,7 @@ enum DebugLaunch {
     /// Logs every set of the active workout, to look at the logger, the bar and the Live Activity with
     /// nothing left to do.
     private static func logAllActiveSets() {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         guard let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first else { return }
         for case let exercise as WorkoutExercise in workout.workoutExercises ?? [] {
             for case let set as WorkoutSet in exercise.workoutSets ?? [] where !set.isCompleted {
@@ -61,7 +61,7 @@ enum DebugLaunch {
     /// Makes the active workout's first exercise end on a set heavier than its history,
     /// so the logger's PR badge can be screenshotted (build 121).
     private static func seedActiveRecordSet() {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         guard let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first,
               let exercise = workout.workoutExercises?.firstObject as? WorkoutExercise,
               let set = (exercise.workoutSets?.array as? [WorkoutSet])?.last(where: \.isCompleted) else { return }
@@ -70,21 +70,21 @@ enum DebugLaunch {
     }
 
     private static func seedActiveWorkoutNotes() {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         guard let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first,
               let exercise = workout.workoutExercises?.firstObject as? WorkoutExercise,
               let exerciseID = exercise.exerciseUuid, let loggedID = exercise.uuid else { return }
 
         // Use a real saved-plan row so the existing pinned-note resolver and
         // Watch snapshot include the plan cue and its stable source identity.
-        let request: NSFetchRequest<WorkoutRoutine> = WorkoutRoutine.fetchRequest()
+        let request: NSFetchRequest<TrainingPlan> = TrainingPlan.fetchRequest()
         let routines = (try? context.fetch(request)) ?? []
         guard let source = routines.compactMap({ routine in
-            (routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise])?
+            (routine.planExercises?.array as? [PlanExercise])?
                 .first(where: { $0.exerciseUuid == exerciseID })
         }).first, let sourceID = source.uuid else { return }
         source.comment = "Superset with lateral raises"
-        workout.workoutRoutine = source.workoutRoutine
+        workout.plan = source.plan
         exercise.comment = "Controlled tempo today"
         context.saveOrCrash()
         WorkoutRoutineNoteLinks.setRoutineExerciseID(sourceID, for: loggedID)

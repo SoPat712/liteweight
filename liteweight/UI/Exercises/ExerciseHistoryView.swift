@@ -30,7 +30,7 @@ struct ExerciseHistoryView: View {
     }
 
     private var completedHistory: [WorkoutExercise] {
-        history.filter { ($0.numberOfCompletedSets ?? 0) > 0 }
+        history.filter { $0.numberOfCompletedSets > 0 }
     }
 
     var body: some View {
@@ -68,7 +68,7 @@ struct ExerciseHistoryView: View {
     }
 
     private func sessionSection(_ workoutExercise: WorkoutExercise) -> some View {
-        let sets = workoutExercise.workoutSets?.array as? [WorkoutSet] ?? []
+        let sets = workoutExercise.sets
         let completedCount = sets.filter(\.isCompleted).count
         let isFullyCompleted = !sets.isEmpty && completedCount == sets.count
 
@@ -100,7 +100,7 @@ struct ExerciseHistoryView: View {
                 ExerciseHistorySetRow(set: set, index: index)
             }
         } header: {
-            Text(workoutExercise.workout?.start.map { Workout.dateFormatter.string(from: $0) } ?? "Unknown date")
+            Text(workoutExercise.workout?.start.map { DateFormatter.relativeDateAndTime.string(from: $0) } ?? "Unknown date")
         } footer: {
             (Text("\(completedCount)").font(.liteweightMetric(.footnote, weight: .semibold)).foregroundColor(LiteweightTheme.metricSets)
                 + Text(" of ")
@@ -221,7 +221,7 @@ struct ExerciseHistorySessionRow: View {
     let onOpenWorkout: (Workout) -> Void
 
     private var sets: [WorkoutSet] {
-        (session.workoutSets?.array as? [WorkoutSet] ?? []).filter(\.isCompleted)
+        session.sets.filter(\.isCompleted)
     }
 
     private var recordSetID: NSManagedObjectID? {

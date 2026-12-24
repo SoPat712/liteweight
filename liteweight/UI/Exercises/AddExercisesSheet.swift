@@ -19,7 +19,7 @@ final class AddExerciseCatalog {
     /// Copy its fields rather than sending the store or any managed objects.
     struct ExerciseSnapshot: Sendable {
         let uuid: UUID
-        let everkineticId: Int
+        let catalogNumber: Int
         let title: String
         let originalTitle: String
         let alias: [String]
@@ -36,7 +36,7 @@ final class AddExerciseCatalog {
 
         init(_ exercise: Exercise) {
             uuid = exercise.uuid
-            everkineticId = exercise.everkineticId
+            catalogNumber = exercise.catalogNumber
             title = exercise.title
             originalTitle = exercise.originalTitle
             alias = exercise.alias
@@ -53,7 +53,7 @@ final class AddExerciseCatalog {
         }
 
         var exercise: Exercise {
-            Exercise(uuid: uuid, everkineticId: everkineticId, title: title, alias: alias,
+            Exercise(uuid: uuid, catalogNumber: catalogNumber, title: title, alias: alias,
                      description: description, primaryMuscle: primaryMuscle, secondaryMuscle: secondaryMuscle,
                      equipment: equipment, steps: steps, tips: tips, references: references, pdfPaths: pdfPaths,
                      imageFilename: imageFilename, animationFilename: animationFilename, originalTitle: originalTitle)

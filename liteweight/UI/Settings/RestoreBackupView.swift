@@ -229,7 +229,7 @@ struct RestoreBackupView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isRestoring && restoringURL == backup.url
                          ? "Preparing…"
-                         : BackupFile.dateFormatter.string(from: backup.creationDate))
+                         : DateFormatter.relativeDateAndTime.string(from: backup.creationDate))
                         .font(.body)
                         .foregroundStyle(isRestoring && restoringURL == backup.url ? LiteweightTheme.secondaryText : LiteweightTheme.primaryText)
                     if !(isRestoring && restoringURL == backup.url) {
@@ -251,8 +251,8 @@ struct RestoreBackupView: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel(isRestoring && restoringURL == backup.url
-                            ? "Preparing Restore Backup, \(BackupFile.dateFormatter.string(from: backup.creationDate))"
-                            : "\(BackupFile.dateFormatter.string(from: backup.creationDate)), \(backup.deviceName), \(BackupFile.byteCountFormatter.string(fromByteCount: Int64(backup.fileSize)))")
+                            ? "Preparing Restore Backup, \(DateFormatter.relativeDateAndTime.string(from: backup.creationDate))"
+                            : "\(DateFormatter.relativeDateAndTime.string(from: backup.creationDate)), \(backup.deviceName), \(BackupFile.byteCountFormatter.string(fromByteCount: Int64(backup.fileSize)))")
         .swipeActions(edge: .trailing) {
             Button("Delete", systemImage: "trash", role: .destructive) {
                 activeModal = BackupModal(kind: .deleteConfirmation(backup.url))

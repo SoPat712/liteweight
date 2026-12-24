@@ -13,6 +13,15 @@ extension SettingsStore {
 
 extension Workout {
     func logText(in exercises: [Exercise], weightUnit: WeightUnit) -> String? {
-        logText(in: exercises, unit: weightUnit.unit, formatter: weightUnit.formatter)
+        let weight = { WeightUnit.format(weight: $0, from: .metric, to: weightUnit) }
+        return summaryText(
+            in: exercises,
+            dateAndTime: { $0.formatted(date: .long, time: .shortened) },
+            weight: weight,
+            set: { set in
+                let title = set.title(weight: weight)
+                return set.tagValue.map { "\(title) (\($0.title.capitalized))" } ?? title
+            }
+        )
     }
 }

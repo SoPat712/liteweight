@@ -28,7 +28,7 @@ account, server or social feed.
 | `liteweight/` | The iPhone app: `UI/` (Home, History, Workout, Exercises, Settings), `Data/` stores, `HealthKit/`, `WatchConnectivity/`, `Siri/` |
 | `liteweight Watch Extension/`, `liteweight Watch App/` | The Watch app |
 | `Shared/` | Code built into both apps: models, settings, sync payloads, theme, sounds |
-| `WorkoutDataKit/` | Core Data model and migrations, the bundled exercise catalog and its data files |
+| `WorkoutDataKit/` | The workout database, the bundled exercise catalog and its data files |
 | `liteweightWidget/` | Widgets and Live Activities |
 | `liteweightTests/` | Unit tests |
 | `Packages/MuscleMap/` | Vendored body-map package, with its license and `LITEWEIGHT_CHANGES.md` |

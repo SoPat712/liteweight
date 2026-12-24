@@ -1,29 +1,15 @@
-//
-//  ExerciseStore.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 17.09.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
+// The exercises the app knows: the bundled catalog and the person's own, which of them lists show, and search.
 
-import Foundation
-import CoreData
 import Combine
-import os.log
+import CoreData
+import Foundation
+import os
 
-public class ExerciseStore: ObservableObject {
-    public static var defaultBuiltInExercisesResourceURL: URL {
-        Bundle(for: Self.self).bundleURL.appendingPathComponent("everkinetic-data")
-    }
-    
-    public static var defaultBuiltInExercisesURL: URL {
-        defaultBuiltInExercisesResourceURL.appendingPathComponent("exercises.json")
-    }
-    
+public final class ExerciseStore: ObservableObject {
     public let builtInExercises: [Exercise]
     private let catalogMetadata: ExerciseCatalogMetadata
     private let catalogSecondaryIDs: Set<UUID>
-    
+
     @Published private(set) public var customExercises: [Exercise] {
         didSet { rebuildExerciseLookup() }
     }
@@ -52,11 +38,11 @@ public class ExerciseStore: ObservableObject {
     private var recencyObserver: AnyCancellable?
     private var recencyRefreshRunning = false
     private var recencyRefreshPending = false
-    
+
     public var exercises: [Exercise] {
         cachedExercises
     }
-    
+
     public var shownExercises: [Exercise] {
         listingSnapshot.shownExercises
     }
@@ -85,7 +71,7 @@ public class ExerciseStore: ObservableObject {
                         lastPerformedDates: lastPerformedDates, secondaryIDs: catalogSecondaryIDs,
                         referencedIDs: workoutReferencedExerciseIDs)
     }
-    
+
     public var hiddenExercises: [Exercise] {
         let hidden = Set(userDefaults.refreshedHiddenExerciseUuids())
         return exercises.filter { hidden.contains($0.uuid) }
@@ -110,13 +96,13 @@ public class ExerciseStore: ObservableObject {
         guard showingAll else { return browsable.isEmpty ? matches : browsable }
         return browsable + matches.filter { !isBrowsable($0) }
     }
-    
-    private let customExercisesURL: URL?
-    
-    private let userDefaults: UserDefaults
+
+    let customExercisesURL: URL?
+
+    let userDefaults: UserDefaults
     private var hiddenExercisesObserver: AnyCancellable?
-    
-    public init(builtInExercisesURL: URL = ExerciseStore.defaultBuiltInExercisesURL, customExercisesURL: URL?, userDefaults: UserDefaults = UserDefaults.standard) {
+
+    public init(builtInExercisesURL: URL = ExerciseFiles.catalog, customExercisesURL: URL?, userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
         self.customExercisesURL = customExercisesURL
         let files = Self.loadBundledFiles(builtInExercisesURL: builtInExercisesURL)
@@ -126,15 +112,15 @@ public class ExerciseStore: ObservableObject {
         let preferredAliases = files.aliases
         let metadata = ExerciseCatalogMetadata(exercises: catalog, preferredAliases: preferredAliases)
         catalogMetadata = metadata
-        customExercises = Self.loadCustomExercises(customExercisesURL: customExercisesURL).map(metadata.enriching)
-        assert(!customExercises.contains { !$0.isCustom }, "Decoded custom exercise that is not custom.")
+        customExercises = ExerciseFiles.readOwn(customExercisesURL).map(metadata.enriching)
+        assert(customExercises.allSatisfy(\.isCustom), "The file of the person's own exercises has a built-in one.")
         rebuildExerciseLookup()
         hiddenExercisesObserver = NotificationCenter.default.publisher(
             for: UserDefaults.hiddenExercisesDidChangeNotification, object: userDefaults)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.objectWillChange.send() }
     }
-    
+
     /// The bundled catalog files, decoded once each.
     private struct BundledFiles {
         var legacy: Result<[Exercise], Error> = .success([])
@@ -173,29 +159,20 @@ public class ExerciseStore: ObservableObject {
     }
 
     private static func loadBuiltInExercises(_ files: BundledFiles) -> [Exercise] {
-        do {
-            let exercises = ExerciseCatalogMetadata.updatingCatalog(try files.legacy.get(), with: files.templates)
-            let illustrated = ExerciseCatalogMetadata.addingLegacyArt(files.art, to: exercises)
-            return ExerciseCatalogMetadata.usingDisplayTitles(
-                ExerciseCatalogMetadata.addingAliases(files.aliases, to: illustrated)
-            )
-        } catch {
-            fatalError("Error decoding built in exercises: \(error.localizedDescription)")
+        guard case .success(let legacy) = files.legacy else {
+            // Part of the app itself, so there is nothing to fall back to.
+            fatalError("The bundled exercises can't be read: \(files.legacy)")
         }
+        let illustrated = ExerciseCatalogMetadata.addingLegacyArt(
+            files.art, to: ExerciseCatalogMetadata.updatingCatalog(legacy, with: files.templates))
+        return ExerciseCatalogMetadata.usingDisplayTitles(
+            ExerciseCatalogMetadata.addingAliases(files.aliases, to: illustrated))
     }
-    
-    private static func loadCustomExercises(customExercisesURL: URL?) -> [Exercise] {
-        guard let url = customExercisesURL else { return [] }
-        do {
-            return try JSONDecoder().decode([Exercise].self, from: Data(contentsOf: url))
-        } catch {
-            // try to migrate the exercises to the new UUID format
-            let success = Self.migrateCustomExercises(customExercisesURL: url)
-            guard success else { return [] }
-            os_log("Successfully migrated custom exercises", log: .migration, type: .info)
-            return (try? JSONDecoder().decode([Exercise].self, from: Data(contentsOf: url))) ?? []
-        }
-    }
+
+    /// Own exercises get the same details as the catalog's, and are changed here only.
+    func enriched(_ exercise: Exercise) -> Exercise { catalogMetadata.enriching(exercise) }
+
+    func setCustomExercises(_ exercises: [Exercise]) { customExercises = exercises }
 
     /// OpenGym text updates the main library while retained legacy definitions
     /// and the converter's stable UUIDs preserve all workout relationships.
@@ -259,7 +236,7 @@ extension ExerciseStore {
                       savedContext.persistentStoreCoordinator === coordinator else { return false }
                 return [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey].contains { key in
                     (notification.userInfo?[key] as? Set<NSManagedObject>)?.contains {
-                        $0 is Workout || $0 is WorkoutExercise || $0 is WorkoutSet || $0 is WorkoutRoutineExercise
+                        $0 is Workout || $0 is WorkoutExercise || $0 is WorkoutSet || $0 is PlanExercise
                     } == true
                 }
             }
@@ -344,7 +321,7 @@ public enum ExerciseRecency {
     /// catalog cleanup can never take one of them out of a default list.
     public static func workoutReferencedIDs(in context: NSManagedObjectContext) throws -> Set<UUID> {
         var ids = Set<UUID>()
-        for entity in ["WorkoutExercise", "WorkoutRoutineExercise"] {
+        for entity in ["WorkoutExercise", "PlanExercise"] {
             let request = NSFetchRequest<NSDictionary>(entityName: entity)
             request.resultType = .dictionaryResultType
             request.includesPendingChanges = false
@@ -375,64 +352,10 @@ public enum ExerciseRecency {
     }
 }
 
-// MARK: - Hidden Exercises
-extension ExerciseStore {
-    public func show(exercise: Exercise) {
-        assert(!exercise.isCustom, "Makes no sense to show custom exercise.")
-        self.objectWillChange.send()
-        userDefaults.hiddenExerciseUuids.removeAll { $0 == exercise.uuid }
-    }
-    
-    public func hide(exercise: Exercise) {
-        assert(!exercise.isCustom, "Makes no sense to hide custom exercise.")
-        guard !isHidden(exercise: exercise) else { return }
-        self.objectWillChange.send()
-        userDefaults.hiddenExerciseUuids.append(exercise.uuid)
-    }
-    
-    public func isHidden(exercise: Exercise) -> Bool {
-        userDefaults.hiddenExerciseUuids.contains(exercise.uuid)
-    }
-}
-
-// MARK: - Split
-extension ExerciseStore {
-    public static func splitIntoMuscleGroups(exercises: [Exercise]) -> [ExerciseGroup] {
-        var groups = [ExerciseGroup]()
-        var nextIndex = 0
-        let exercises = exercises.sorted { (a, b) -> Bool in
-            a.muscleGroup < b.muscleGroup
-        }
-        while (exercises.count > nextIndex) {
-            let groupName = exercises[nextIndex].muscleGroup
-            var muscleGroup = exercises.filter({ (exercise) -> Bool in
-                exercise.muscleGroup == groupName
-            })
-            
-            nextIndex = exercises.firstIndex(where: { (exercise) -> Bool in
-                exercise.uuid == muscleGroup.last!.uuid
-            })! + 1
-            
-            // do this after nextIndex is set
-            muscleGroup = muscleGroup.sorted(by: { (a, b) -> Bool in
-                a.title < b.title
-            })
-            groups.append(ExerciseGroup(title: groupName, exercises: muscleGroup))
-        }
-        return groups
-    }
-}
-
 // MARK: - Find
 extension ExerciseStore {
-    public func find(with uuid: UUID) -> Exercise? {
-        firstExercisesByUUID[uuid]
-    }
-    
-    public static func find(in exercises: [Exercise], with uuid: UUID?) -> Exercise? {
-        guard let uuid = uuid else { return nil }
-        return exercises.first { $0.uuid == uuid }
-    }
+    /// The first exercise with this identifier, from an index.
+    public func find(with uuid: UUID) -> Exercise? { firstExercisesByUUID[uuid] }
 }
 
 // MARK: - Filter
@@ -482,7 +405,7 @@ extension ExerciseStore {
         return ExerciseSearch.ranked(searchPreparationCache.prepare(exercises), prepared: \.prepared,
                                      matching: query, lastPerformedDates: lastPerformedDates).map(\.exercise)
     }
-    
+
     public static func filter(
         exerciseGroups: [ExerciseGroup], using filter: String, lastPerformedDates: [UUID: Date] = [:]
     ) -> [ExerciseGroup] {
@@ -586,7 +509,7 @@ extension ExerciseStore {
             }
             let exercise = Exercise(
                 uuid: UUID(),
-                everkineticId: Exercise.customEverkineticId,
+                catalogNumber: Exercise.customCatalogNumber,
                 title: title,
                 alias: [],
                 description: nil,
@@ -660,16 +583,16 @@ extension ExerciseStore {
         }) else {
             throw CustomExerciseMutationError.duplicateTitle(title)
         }
-        
+
         var description = description?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let d = description, d.isEmpty {
             description = nil
         }
-        
+
         var customExercises = try loadCustomExercisesForMutation()
         let createdExercise = Exercise(
             uuid: UUID(),
-            everkineticId: Exercise.customEverkineticId,
+            catalogNumber: Exercise.customCatalogNumber,
             title: title,
             alias: [],
             description: description,
@@ -704,12 +627,12 @@ extension ExerciseStore {
         }) else {
             throw CustomExerciseMutationError.duplicateTitle(title)
         }
-        
+
         var description = description?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let d = description, d.isEmpty {
             description = nil
         }
-        
+
         var customExercises = try loadCustomExercisesForMutation()
         guard let index = customExercises.firstIndex(where: { $0.uuid == uuid }) else {
             throw CustomExerciseMutationError.exerciseNotFound
@@ -717,7 +640,7 @@ extension ExerciseStore {
         let existingExercise = customExercises[index]
         let updatedExercise = Exercise(
             uuid: uuid,
-            everkineticId: existingExercise.everkineticId,
+            catalogNumber: existingExercise.catalogNumber,
             title: title,
             alias: existingExercise.alias,
             description: description,
@@ -765,7 +688,7 @@ extension ExerciseStore {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
     }
-    
+
     @discardableResult
     public func deleteCustomExercise(with uuid: UUID) throws -> Exercise {
         var customExercises = try loadCustomExercisesForMutation()
@@ -775,45 +698,5 @@ extension ExerciseStore {
         let deletedExercise = customExercises.remove(at: index)
         try persistCustomExercises(customExercises)
         return deletedExercise
-    }
-}
-
-// MARK: - Custom Exercise Migration
-extension ExerciseStore {
-    private static func migrateCustomExercises(customExercisesURL: URL) -> Bool { // returns true if a migration was made successfully
-        do { _ = try JSONDecoder().decode([Exercise].self, from: Data(contentsOf: customExercisesURL)) } catch {
-            let oldExercises: [ExerciseWithOldId]
-            do { oldExercises = try JSONDecoder().decode([ExerciseWithOldId].self, from: Data(contentsOf: customExercisesURL)) } catch { return false }
-            let newExercises = oldExercises
-                .map {
-                    // NOTE: don't overwrite id here, because we still need it in the Core Data migration
-                    Exercise(uuid: UUID(), everkineticId: $0.id, title: $0.title, alias: [], description: $0.primer, primaryMuscle: $0.primary, secondaryMuscle: $0.secondary, equipment: $0.equipment, steps: [], tips: [], references: [], pdfPaths: [])
-                }
-            do { try JSONEncoder().encode(newExercises).write(to: customExercisesURL, options: .atomic) } catch { return false }
-            return true
-        }
-        // no migration needed
-        return false
-    }
-    
-    struct ExerciseWithOldId: Codable {
-        let id: Int // the old id (before we switched to UUID)
-        let title: String
-        let primer: String?
-        let primary: [String]
-        let secondary: [String]
-        let equipment: [String]
-    }
-}
-
-// MARK: - Custom Exercise Restore
-extension ExerciseStore {
-    enum RestoreError: Error {
-        case customExerciseURLIsNil
-    }
-    public func replaceCustomExercises(with customExercises: [Exercise]) throws {
-        guard let url = customExercisesURL else { throw RestoreError.customExerciseURLIsNil }
-        try JSONEncoder().encode(customExercises).write(to: url, options: .atomic)
-        self.customExercises = try JSONDecoder().decode([Exercise].self, from: Data(contentsOf: url)).map(catalogMetadata.enriching)
     }
 }

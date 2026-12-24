@@ -116,7 +116,7 @@ final class WorkoutLiveActivityManager {
     }
 
     func refreshCurrentWorkoutRestTimer() {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         guard let workout = (try? context.fetch(Workout.currentWorkoutFetchRequest))?.first else { return }
         refreshRestTimer(for: workout)
     }
@@ -841,7 +841,7 @@ enum WorkoutLiveActivityIntentHandler {
     }
 
     private static func matchingCurrentWorkout(workoutID: String) -> Workout? {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         guard let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first else {
             return nil
         }

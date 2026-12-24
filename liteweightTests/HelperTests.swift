@@ -24,7 +24,8 @@ final class HelperTests: XCTestCase {
     func testAppGroupPaths() {
         let container = AppGroup.containerURL.path
         XCTAssertEqual(AppGroup.supportURL.path, container + "/Library/Application Support")
-        XCTAssertEqual(AppGroup.workoutStoreURL.path, container + "/Library/Application Support/WorkoutData.sqlite")
+        XCTAssertEqual(AppGroup.workoutStoreURL.path, container + "/Library/Application Support/TrainingLog.sqlite")
+        XCTAssertEqual(AppGroup.oldWorkoutStoreURL.path, container + "/Library/Application Support/WorkoutData.sqlite")
         XCTAssertEqual(
             AppGroup.customExercisesURL.path,
             container + "/Library/Application Support/custom_exercises.json"
@@ -37,19 +38,6 @@ final class HelperTests: XCTestCase {
     func testUniqedKeepsTheFirstOfEach() {
         XCTAssertEqual([3, 1, 3, 2, 1].uniqed(), [3, 1, 2])
         XCTAssertEqual([Int]().uniqed(), [])
-    }
-
-    func testSortedByFrequencyPutsTheRarestFirst() {
-        XCTAssertEqual(
-            ["Hello", "Me", "That", "Me", "Hello", "Me"].sortedByFrequency(),
-            ["That", "Hello", "Hello", "Me", "Me", "Me"]
-        )
-    }
-
-    func testSortedByFrequencyKeepsTheOrderOfEquallyFrequentElements() {
-        XCTAssertEqual([2, 1, 2, 1, 3].sortedByFrequency(), [3, 2, 1, 2, 1])
-        let numbers = (0..<200).map { ($0 * 37) % 200 }
-        XCTAssertEqual(numbers.sortedByFrequency(), numbers)
     }
 
     // MARK: Rest timer
@@ -216,7 +204,7 @@ final class HelperTests: XCTestCase {
 
     private static func exercise(_ title: String) -> Exercise {
         Exercise(
-            uuid: UUID(), everkineticId: 10_000, title: title, alias: [], description: nil, primaryMuscle: [],
+            uuid: UUID(), catalogNumber: 10_000, title: title, alias: [], description: nil, primaryMuscle: [],
             secondaryMuscle: [], equipment: [], steps: [], tips: [], references: [], pdfPaths: []
         )
     }

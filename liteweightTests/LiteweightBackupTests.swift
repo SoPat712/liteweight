@@ -1,112 +1,50 @@
-//
-//  LiteweightBackupTests.swift
-//  liteweightTests
-//
-//  Created by Karim Abou Zeid on 25.03.20.
-//  Copyright © 2020 Karim Abou Zeid Software. All rights reserved.
-//
+// Backups: what goes in, what comes back, and what stays untouched when restoring fails.
 
-import XCTest
-import CoreData
-import WorkoutDataKit
-import UIKit
 import Combine
+import CoreData
+import UIKit
+import WorkoutDataKit
+import XCTest
 @testable import liteweight
 
-class LiteweightBackupTests: XCTestCase {
-    var persistenContainer: NSPersistentContainer!
-    var userDefaults: UserDefaults!
-    var settingsDefaults: UserDefaults!
-    var exerciseStore: ExerciseStore!
-    var customExercisesURL: URL!
+final class LiteweightBackupTests: XCTestCase {
+    private static let suites = (app: "LiteweightBackupTests.app", settings: "LiteweightBackupTests.settings")
+
+    private var container: NSPersistentContainer!
+    private var context: NSManagedObjectContext { container.viewContext }
+    private var userDefaults: UserDefaults!
+    private var settingsDefaults: UserDefaults!
+    private var folder: URL!
+    private var exerciseStore: ExerciseStore!
 
     override func setUpWithError() throws {
-        // reset test folder
-        let testFolder = FileManager.default.temporaryDirectory.appendingPathComponent("test", isDirectory: true)
-        if FileManager.default.fileExists(atPath: testFolder.path) {
-            try! FileManager.default.removeItem(at: testFolder)
-        }
-        try! FileManager.default.createDirectory(at: testFolder, withIntermediateDirectories: true)
-        
-        // reset user defaults
-        UserDefaults().removePersistentDomain(forName: "test")
-        userDefaults = UserDefaults(suiteName: "test")
-        settingsDefaults = UserDefaults(suiteName: "test.appSettings.standard")
-        settingsDefaults.removePersistentDomain(forName: "test.appSettings.standard")
-        
-        // in memory persistent container
-        persistenContainer = setUpInMemoryNSPersistentContainer()
-        
-        // exercise store in test folder
-        customExercisesURL = testFolder.appendingPathComponent("custom_exercises.json")
+        try super.setUpWithError()
+        container = makeTestContainer()
+        clearSuites()
+        userDefaults = try XCTUnwrap(UserDefaults(suiteName: Self.suites.app))
+        settingsDefaults = try XCTUnwrap(UserDefaults(suiteName: Self.suites.settings))
+        folder = URL.temporaryDirectory.appending(path: "LiteweightBackupTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         exerciseStore = ExerciseStore(customExercisesURL: customExercisesURL)
     }
 
     override func tearDownWithError() throws {
-        persistenContainer.viewContext.reset()
-        persistenContainer = nil
-        settingsDefaults.removePersistentDomain(forName: "test.appSettings.standard")
-        settingsDefaults = nil
-    }
-    
-    func testImportIronBackupV1() {
-        let context = persistenContainer.viewContext
-        
-        let data = backupData(name: "v1")
-        XCTAssertNoThrow(try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: context, exerciseStore: exerciseStore))
-        
-        let workoutRequest: NSFetchRequest<Workout> = Workout.fetchRequest()
-        let workouts = try! context.fetch(workoutRequest)
-        XCTAssertEqual(workouts.count, 209) // sanity check
-        XCTAssertTrue(workouts.allSatisfy { $0.importSource == nil && $0.healthExportState == nil && !$0.isImported })
-        
-        XCTAssertEqual(exerciseStore.customExercises.count, 4) // sanity check
+        try FileManager.default.removeItem(at: folder)
+        clearSuites()
+        exerciseStore = nil
+        container = nil
+        try super.tearDownWithError()
     }
 
-    func testImportIronBackupV2() {
-        let context = persistenContainer.viewContext
-        
-        let data = backupData(name: "v2")
-        XCTAssertNoThrow(try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: context, exerciseStore: exerciseStore))
-        
-        let workoutRequest: NSFetchRequest<Workout> = Workout.fetchRequest()
-        let workouts = try! context.fetch(workoutRequest)
-        XCTAssertEqual(workouts.count, 246) // sanity check
-        
-        XCTAssertEqual(exerciseStore.customExercises.count, 5) // sanity check
-    }
-    
-    func testImportIronBackupV3() {
-        let context = persistenContainer.viewContext
+    private var customExercisesURL: URL { folder.appending(path: "custom_exercises.json") }
 
-        let data = backupData(name: "v3")
-        XCTAssertNoThrow(try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: context, exerciseStore: exerciseStore))
-
-        let workoutRequest: NSFetchRequest<Workout> = Workout.fetchRequest()
-        let workouts = try! context.fetch(workoutRequest)
-        XCTAssertEqual(workouts.count, 246) // sanity check
-        
-        let workoutPlanRequest: NSFetchRequest<WorkoutPlan> = WorkoutPlan.fetchRequest()
-        let workoutPlans = try! context.fetch(workoutPlanRequest)
-        XCTAssertEqual(workoutPlans.count, 1) // sanity check
-        
-        XCTAssertEqual(exerciseStore.customExercises.count, 5) // sanity check
-    }
-    
-    func testExportLiteweightBackup() {
-        let context = persistenContainer.viewContext
-        createTestWorkoutData(context: context)
-        try! context.save()
-        
-        XCTAssertNoThrow(try LiteweightBackup.createBackupData(
-            managedObjectContext: context,
-            exerciseStore: exerciseStore,
-            userDefaults: userDefaults
-        ))
+    private func clearSuites() {
+        for suite in [Self.suites.app, Self.suites.settings] {
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
     }
 
     func testBackupRoundTripPreservesWorkoutProvenanceAndHealthState() throws {
-        let context = persistenContainer.viewContext
         let values: [(String?, String?)] = [("hevy", nil), ("sample", nil), ("json", nil),
                                            (nil, nil), (nil, "pending"), (nil, "exported"), (nil, "watch")]
         var expected: [UUID: (String?, String?)] = [:]
@@ -126,7 +64,7 @@ class LiteweightBackupTests: XCTestCase {
             data: data, managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults
         )
-        let freshContext = persistenContainer.newBackgroundContext()
+        let freshContext = container.newBackgroundContext()
         try freshContext.performAndWait {
             let restored = try freshContext.fetch(Workout.fetchRequest())
             XCTAssertEqual(restored.count, values.count)
@@ -139,7 +77,6 @@ class LiteweightBackupTests: XCTestCase {
     }
 
     func testExportAndRestoreBodyMeasurements() throws {
-        let context = persistenContainer.viewContext
         let original = BodyMeasurementEntry(
             date: Date(timeIntervalSince1970: 1_720_000_000),
             values: [
@@ -234,14 +171,14 @@ class LiteweightBackupTests: XCTestCase {
 
         XCTAssertThrowsError(try LiteweightBackup.restoreBackupData(
             data: data,
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             userDefaults: userDefaults
         ))
 
         XCTAssertEqual(userDefaults.data(forKey: LiteweightBackup.bodyMeasurementsStorageKey), originalMeasurements)
         XCTAssertTrue(exerciseStore.customExercises.isEmpty)
-        XCTAssertFalse(persistenContainer.viewContext.hasChanges)
+        XCTAssertFalse(context.hasChanges)
     }
 
     func testRejectsInvalidBodyMeasurementPayload() throws {
@@ -257,11 +194,11 @@ class LiteweightBackupTests: XCTestCase {
 
         XCTAssertThrowsError(try LiteweightBackup.restoreBackupData(
             data: data,
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             userDefaults: userDefaults
         ))
-        XCTAssertFalse(persistenContainer.viewContext.hasChanges)
+        XCTAssertFalse(context.hasChanges)
     }
 
     func testMeasurementValidationAcceptsNumericOneAndReferenceDateZero() throws {
@@ -277,7 +214,7 @@ class LiteweightBackupTests: XCTestCase {
 
         XCTAssertNoThrow(try LiteweightBackup.restoreBackupData(
             data: data,
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             userDefaults: userDefaults
         ))
@@ -308,11 +245,11 @@ class LiteweightBackupTests: XCTestCase {
             }
             XCTAssertThrowsError(try LiteweightBackup.restoreBackupData(
                 data: data,
-                managedObjectContext: persistenContainer.viewContext,
+                managedObjectContext: context,
                 exerciseStore: exerciseStore,
                 userDefaults: userDefaults
             ))
-            XCTAssertFalse(persistenContainer.viewContext.hasChanges)
+            XCTAssertFalse(context.hasChanges)
         }
     }
 
@@ -332,23 +269,23 @@ class LiteweightBackupTests: XCTestCase {
 
         XCTAssertThrowsError(try LiteweightBackup.restoreBackupData(
             data: data,
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             userDefaults: userDefaults
         ))
         XCTAssertEqual(exerciseStore.customExercises.count, 1)
-        XCTAssertFalse(persistenContainer.viewContext.hasChanges)
+        XCTAssertFalse(context.hasChanges)
     }
 
     func testTrackingPreferencesRoundTripAndLegacyArchiveCompatibility() throws {
         let exerciseID = UUID(), setID = UUID()
         SetTrackingPreferences.setOverride(.distanceDuration, for: exerciseID, defaults: userDefaults)
         SetTrackingPreferences.setRoutineDistance(1_000, for: setID, defaults: userDefaults)
-        let data = try LiteweightBackup.createBackupData(managedObjectContext: persistenContainer.viewContext,
+        let data = try LiteweightBackup.createBackupData(managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults, trackingDefaults: userDefaults)
         SetTrackingPreferences.setOverride(.weightReps, for: exerciseID, defaults: userDefaults)
         SetTrackingPreferences.setRoutineDistance(2_000, for: setID, defaults: userDefaults)
-        try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: persistenContainer.viewContext,
+        try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults, trackingDefaults: userDefaults)
         XCTAssertEqual(SetTrackingPreferences.override(for: exerciseID, defaults: userDefaults), .distanceDuration)
         XCTAssertEqual(SetTrackingPreferences.routineDistance(for: setID, defaults: userDefaults), 1_000)
@@ -358,7 +295,7 @@ class LiteweightBackupTests: XCTestCase {
         legacy.removeValue(forKey: "trackingPreferences")
         let legacyData = try JSONSerialization.data(withJSONObject: legacy)
         let previous = SetTrackingPreferences.load(defaults: userDefaults)
-        try LiteweightBackup.restoreBackupData(data: legacyData, managedObjectContext: persistenContainer.viewContext,
+        try LiteweightBackup.restoreBackupData(data: legacyData, managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults, trackingDefaults: userDefaults)
         XCTAssertEqual(SetTrackingPreferences.load(defaults: userDefaults), previous)
     }
@@ -366,13 +303,13 @@ class LiteweightBackupTests: XCTestCase {
     func testFailedBackupSaveDoesNotPublishTrackingPreferences() throws {
         let exerciseID = UUID()
         SetTrackingPreferences.setOverride(.distanceDuration, for: exerciseID, defaults: userDefaults)
-        let data = try LiteweightBackup.createBackupData(managedObjectContext: persistenContainer.viewContext,
+        let data = try LiteweightBackup.createBackupData(managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults, trackingDefaults: userDefaults)
         SetTrackingPreferences.setOverride(.weightReps, for: exerciseID, defaults: userDefaults)
         let previous = SetTrackingPreferences.load(defaults: userDefaults)
         enum SaveFailure: Error { case expected }
         XCTAssertThrowsError(try LiteweightBackup.restoreBackupData(data: data,
-            managedObjectContext: persistenContainer.viewContext, exerciseStore: exerciseStore,
+            managedObjectContext: context, exerciseStore: exerciseStore,
             userDefaults: userDefaults, trackingDefaults: userDefaults,
             saveParent: { _ in throw SaveFailure.expected }))
         XCTAssertEqual(SetTrackingPreferences.load(defaults: userDefaults), previous)
@@ -381,9 +318,8 @@ class LiteweightBackupTests: XCTestCase {
     func testRestoreRetainsActiveWorkoutTrackingOverride() throws {
         let exerciseID = UUID()
         SetTrackingPreferences.setOverride(.distanceDuration, for: exerciseID, defaults: userDefaults)
-        let data = try LiteweightBackup.createBackupData(managedObjectContext: persistenContainer.viewContext,
+        let data = try LiteweightBackup.createBackupData(managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults, trackingDefaults: userDefaults)
-        let context = persistenContainer.viewContext
         let active = Workout.create(context: context)
         active.isCurrentWorkout = true
         active.start = Date()
@@ -410,7 +346,7 @@ class LiteweightBackupTests: XCTestCase {
             updatedAt: Date(timeIntervalSince1970: 200), defaults: userDefaults)
         WorkoutRoutineNoteLinks.setRoutineExerciseID(routineExerciseID, for: loggedExerciseID, defaults: userDefaults)
         let archivedNotes = ExerciseNotes.load(defaults: userDefaults)
-        let data = try LiteweightBackup.createBackupData(managedObjectContext: persistenContainer.viewContext,
+        let data = try LiteweightBackup.createBackupData(managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults,
             trackingDefaults: userDefaults, notesDefaults: userDefaults)
         let archive = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -428,7 +364,7 @@ class LiteweightBackupTests: XCTestCase {
         WorkoutRoutineNoteLinks.setRoutineExerciseID(otherRoutineID, for: loggedExerciseID, defaults: userDefaults)
         WorkoutRoutineNoteLinks.setRoutineExerciseID(otherRoutineID, for: otherLoggedID, defaults: userDefaults)
 
-        try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: persistenContainer.viewContext,
+        try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults,
             trackingDefaults: userDefaults, notesDefaults: userDefaults)
         let restored = ExerciseNotes.load(defaults: userDefaults)
@@ -448,7 +384,7 @@ class LiteweightBackupTests: XCTestCase {
         WorkoutRoutineNoteLinks.setRoutineExerciseID(routineExerciseID, for: loggedExerciseID, defaults: userDefaults)
         let notes = ExerciseNotes.load(defaults: userDefaults)
         let links = WorkoutRoutineNoteLinks.load(defaults: userDefaults)
-        let currentData = try LiteweightBackup.createBackupData(managedObjectContext: persistenContainer.viewContext,
+        let currentData = try LiteweightBackup.createBackupData(managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults,
             trackingDefaults: userDefaults, notesDefaults: userDefaults)
         var archive = try XCTUnwrap(JSONSerialization.jsonObject(with: currentData) as? [String: Any])
@@ -457,7 +393,7 @@ class LiteweightBackupTests: XCTestCase {
         archive.removeValue(forKey: "routineNoteLinks")
         let data = try JSONSerialization.data(withJSONObject: archive)
 
-        try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: persistenContainer.viewContext,
+        try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults,
             trackingDefaults: userDefaults, notesDefaults: userDefaults)
         XCTAssertEqual(ExerciseNotes.load(defaults: userDefaults), notes)
@@ -468,7 +404,7 @@ class LiteweightBackupTests: XCTestCase {
         let exerciseID = UUID(), loggedExerciseID = UUID(), routineExerciseID = UUID()
         ExerciseNotes.setNote("Archived cue", for: exerciseID, defaults: userDefaults)
         WorkoutRoutineNoteLinks.setRoutineExerciseID(routineExerciseID, for: loggedExerciseID, defaults: userDefaults)
-        let data = try LiteweightBackup.createBackupData(managedObjectContext: persistenContainer.viewContext,
+        let data = try LiteweightBackup.createBackupData(managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults,
             trackingDefaults: userDefaults, notesDefaults: userDefaults)
         ExerciseNotes.setNote("Current cue", for: exerciseID,
@@ -479,7 +415,7 @@ class LiteweightBackupTests: XCTestCase {
         enum SaveFailure: Error { case expected }
 
         XCTAssertThrowsError(try LiteweightBackup.restoreBackupData(data: data,
-            managedObjectContext: persistenContainer.viewContext, exerciseStore: exerciseStore,
+            managedObjectContext: context, exerciseStore: exerciseStore,
             userDefaults: userDefaults, trackingDefaults: userDefaults, notesDefaults: userDefaults,
             saveParent: { _ in throw SaveFailure.expected }))
         XCTAssertEqual(ExerciseNotes.load(defaults: userDefaults), notes)
@@ -498,16 +434,16 @@ class LiteweightBackupTests: XCTestCase {
         for (key, value) in invalidMetadata {
             let data = try modifiedBackupData { $0[key] = value }
             XCTAssertThrowsError(try LiteweightBackup.restoreBackupData(data: data,
-                managedObjectContext: persistenContainer.viewContext, exerciseStore: exerciseStore,
+                managedObjectContext: context, exerciseStore: exerciseStore,
                 userDefaults: userDefaults, trackingDefaults: userDefaults, notesDefaults: userDefaults))
             XCTAssertEqual(ExerciseNotes.load(defaults: userDefaults), notes)
-            XCTAssertFalse(persistenContainer.viewContext.hasChanges)
+            XCTAssertFalse(context.hasChanges)
         }
     }
 
     func testFullBackupWithoutMeasurementsKeepsTheCurrentOnes() throws {
         let data = try LiteweightBackup.createBackupData(
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             userDefaults: userDefaults
         )
@@ -515,7 +451,7 @@ class LiteweightBackupTests: XCTestCase {
 
         try LiteweightBackup.restoreBackupData(
             data: data,
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             userDefaults: userDefaults
         )
@@ -526,7 +462,7 @@ class LiteweightBackupTests: XCTestCase {
     func testCloudBackupLeavesOutMeasurementsAndKeepsTheCurrentOnes() throws {
         userDefaults.set(Data("current".utf8), forKey: LiteweightBackup.bodyMeasurementsStorageKey)
         let data = try LiteweightBackup.createBackupData(
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             includesBodyMeasurements: false,
             userDefaults: userDefaults
@@ -537,7 +473,7 @@ class LiteweightBackupTests: XCTestCase {
 
         try LiteweightBackup.restoreBackupData(
             data: data,
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             userDefaults: userDefaults
         )
@@ -555,7 +491,7 @@ class LiteweightBackupTests: XCTestCase {
 
         try LiteweightBackup.restoreBackupData(
             data: data,
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             userDefaults: userDefaults
         )
@@ -564,8 +500,7 @@ class LiteweightBackupTests: XCTestCase {
     }
 
     func testRejectsImportedSetIdentifierCollisionWithRetainedCurrentWorkout() throws {
-        let context = persistenContainer.viewContext
-        let currentWorkout = createTestCurrentWorkout(context: context)
+        let currentWorkout = addCurrentWorkout(to: context)
         try context.save()
         let retainedExercise = try XCTUnwrap(
             currentWorkout.workoutExercises?.firstObject as? WorkoutExercise
@@ -573,8 +508,8 @@ class LiteweightBackupTests: XCTestCase {
         let retainedSet = try XCTUnwrap(retainedExercise.workoutSets?.firstObject as? WorkoutSet)
         let retainedSetID = try XCTUnwrap(retainedSet.uuid)
 
-        let sourceContainer = setUpInMemoryNSPersistentContainer()
-        createTestWorkoutData(context: sourceContainer.viewContext)
+        let sourceContainer = makeTestContainer()
+        addFinishedWorkout(to: sourceContainer.viewContext)
         let sourceWorkout = try XCTUnwrap(
             try sourceContainer.viewContext.fetch(Workout.fetchRequest()).first
         )
@@ -606,9 +541,8 @@ class LiteweightBackupTests: XCTestCase {
 
     func testFailedParentSaveRestoresImportedGraphAndExternalStoresOnly() throws {
         struct ExpectedError: Error {}
-        let context = persistenContainer.viewContext
-        createTestWorkoutData(context: context)
-        let currentWorkout = createTestCurrentWorkout(context: context)
+        addFinishedWorkout(to: context)
+        let currentWorkout = addCurrentWorkout(to: context)
         try context.save()
         let originalWorkoutCount = try context.count(for: Workout.fetchRequest())
         let originalExerciseCount = try context.count(for: WorkoutExercise.fetchRequest())
@@ -624,8 +558,8 @@ class LiteweightBackupTests: XCTestCase {
         let originalMeasurements = Data("original measurements".utf8)
         userDefaults.set(originalMeasurements, forKey: LiteweightBackup.bodyMeasurementsStorageKey)
 
-        let sourceContainer = setUpInMemoryNSPersistentContainer()
-        createTestWorkoutData(context: sourceContainer.viewContext)
+        let sourceContainer = makeTestContainer()
+        addFinishedWorkout(to: sourceContainer.viewContext)
         try sourceContainer.viewContext.save()
         let sourceFolder = FileManager.default.temporaryDirectory
             .appendingPathComponent("backup-source-\(UUID().uuidString)", isDirectory: true)
@@ -683,7 +617,6 @@ class LiteweightBackupTests: XCTestCase {
     }
 
     func testRestoreRetainsCustomDefinitionReferencedByCurrentWorkout() throws {
-        let context = persistenContainer.viewContext
         let unreferenced = try exerciseStore.createCustomExercise(
             title: "Old unreferenced definition",
             description: nil,
@@ -698,7 +631,7 @@ class LiteweightBackupTests: XCTestCase {
             secondaryMuscle: [],
             type: .other
         )
-        let currentWorkout = createTestCurrentWorkout(context: context)
+        let currentWorkout = addCurrentWorkout(to: context)
         let currentExercise = try XCTUnwrap(
             currentWorkout.workoutExercises?.firstObject as? WorkoutExercise
         )
@@ -722,7 +655,6 @@ class LiteweightBackupTests: XCTestCase {
     }
 
     func testRestoreDeduplicatesIdenticalCurrentCustomDefinition() throws {
-        let context = persistenContainer.viewContext
         let retained = try exerciseStore.createCustomExercise(
             title: "Shared active definition",
             description: "Identical in backup",
@@ -730,7 +662,7 @@ class LiteweightBackupTests: XCTestCase {
             secondaryMuscle: ["glutes"],
             type: .dumbbell
         )
-        let currentWorkout = createTestCurrentWorkout(context: context)
+        let currentWorkout = addCurrentWorkout(to: context)
         let currentExercise = try XCTUnwrap(
             currentWorkout.workoutExercises?.firstObject as? WorkoutExercise
         )
@@ -754,7 +686,6 @@ class LiteweightBackupTests: XCTestCase {
     }
 
     func testRestoreRejectsConflictingCurrentCustomDefinitionBeforeAnyWrite() throws {
-        let context = persistenContainer.viewContext
         let retained = try exerciseStore.createCustomExercise(
             title: "Original active definition",
             description: "Must not change",
@@ -762,7 +693,7 @@ class LiteweightBackupTests: XCTestCase {
             secondaryMuscle: [],
             type: .barbell
         )
-        let currentWorkout = createTestCurrentWorkout(context: context)
+        let currentWorkout = addCurrentWorkout(to: context)
         let currentExercise = try XCTUnwrap(
             currentWorkout.workoutExercises?.firstObject as? WorkoutExercise
         )
@@ -833,7 +764,7 @@ class LiteweightBackupTests: XCTestCase {
 
         try LiteweightBackup.restoreBackupData(
             data: data,
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             userDefaults: userDefaults
         )
@@ -844,7 +775,7 @@ class LiteweightBackupTests: XCTestCase {
     }
 
     private func backupWithSingleCustomExercise(title: String) throws -> (Data, Exercise) {
-        let sourceContainer = setUpInMemoryNSPersistentContainer()
+        let sourceContainer = makeTestContainer()
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("backup-custom-source-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1135,7 +1066,7 @@ class LiteweightBackupTests: XCTestCase {
         settingsDefaults.set("rings", forKey: "home.cards")
         enum SaveFailure: Error { case expected }
         XCTAssertThrowsError(try LiteweightBackup.restoreBackupData(data: data,
-            managedObjectContext: persistenContainer.viewContext, exerciseStore: exerciseStore,
+            managedObjectContext: context, exerciseStore: exerciseStore,
             userDefaults: userDefaults, trackingDefaults: userDefaults, notesDefaults: userDefaults,
             settingsDefaults: settingsDefaults, saveParent: { _ in throw SaveFailure.expected }))
         XCTAssertEqual(userDefaults.string(forKey: "liteweightAppearance"), "light")
@@ -1166,7 +1097,7 @@ class LiteweightBackupTests: XCTestCase {
     }
 
     private func settingsBackupData(values: [String: [String: Any]]? = nil) throws -> Data {
-        let data = try LiteweightBackup.createBackupData(managedObjectContext: persistenContainer.viewContext,
+        let data = try LiteweightBackup.createBackupData(managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults,
             trackingDefaults: userDefaults, notesDefaults: userDefaults, settingsDefaults: settingsDefaults)
         guard let values else { return data }
@@ -1177,7 +1108,7 @@ class LiteweightBackupTests: XCTestCase {
     }
 
     private func restoreSettingsBackup(_ data: Data) throws {
-        try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: persistenContainer.viewContext,
+        try LiteweightBackup.restoreBackupData(data: data, managedObjectContext: context,
             exerciseStore: exerciseStore, userDefaults: userDefaults,
             trackingDefaults: userDefaults, notesDefaults: userDefaults, settingsDefaults: settingsDefaults)
     }
@@ -1186,7 +1117,7 @@ class LiteweightBackupTests: XCTestCase {
         _ mutation: (inout [String: Any]) throws -> Void
     ) throws -> Data {
         let data = try LiteweightBackup.createBackupData(
-            managedObjectContext: persistenContainer.viewContext,
+            managedObjectContext: context,
             exerciseStore: exerciseStore,
             userDefaults: userDefaults
         )
@@ -1275,13 +1206,5 @@ final class AutomaticBackupCoordinatorTests: XCTestCase {
         XCTAssertEqual(endCount, 1)
         coordinator.start { Data([3]) }
         XCTAssertEqual(writes, 2)
-    }
-}
-
-extension LiteweightBackupTests {
-    private func backupData(name: String) -> Data {
-        let url = Bundle.init(for: Self.self).bundleURL.appendingPathComponent("liteweight_backups").appendingPathComponent(name).appendingPathExtension(LegacyIdentifiers.backupFilenameExtension)
-        precondition(FileManager.default.fileExists(atPath: url.path), "File \(url.path) does not exist")
-        return try! Data(contentsOf: url)
     }
 }

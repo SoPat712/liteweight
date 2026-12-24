@@ -74,6 +74,6 @@ enum WorkoutOrganization {
     private static func activeExercises(in workout: Workout) throws -> [WorkoutExercise] {
         guard workout.isCurrentWorkout, !workout.isDeleted,
               workout.managedObjectContext != nil else { throw Failure.inactiveWorkout }
-        return (workout.workoutExercises?.array as? [WorkoutExercise] ?? []).filter { !$0.isDeleted }
+        return workout.exercises.filter { !$0.isDeleted }
     }
 }

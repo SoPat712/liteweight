@@ -544,7 +544,7 @@ struct SetTrackingPreferences: Codable, Equatable {
         }
     }
     var overrides: [String: Override] = [:]
-    // WorkoutRoutineSet has no distance attribute. Keep its target by stable set UUID.
+    // PlanSet has no distance attribute. Keep its target by stable set UUID.
     var routineDistances: [String: DistanceTarget] = [:]
     // Optional for archives written before logger provenance was tracked.
     // Sync field ownership and frozen plan targets. Logged measurements stay

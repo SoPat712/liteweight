@@ -13,20 +13,23 @@ enum DatabaseRecovery {
 
     /// Opens the database before anything else uses it. False means only `DatabaseRecoveryView` may run.
     static func openDatabase() -> Bool {
-        WorkoutDataStorage.onLoadFailure = { error in
+        WorkoutStore.onLoadFailure = { error in
             // Before the first unlock after a restart no file can be read. Ending that background launch lets
             // the next one start normally.
             guard UIApplication.shared.isProtectedDataAvailable else { return false }
             Self.error = error
             return true
         }
-        return WorkoutDataStorage.shared.isLoaded
+        return WorkoutStore.shared.isLoaded
     }
 
-    /// The database, the two files SQLite keeps next to it, and what is stored in files of its own.
+    /// The database and the one it was made from, each with the two files SQLite keeps next to it, and what is
+    /// stored in files of its own.
     static var files: [URL] {
-        let url = AppGroup.workoutStoreURL
-        return (["", "-wal", "-shm"].map { URL(fileURLWithPath: url.path + $0) }
+        let databases = [AppGroup.workoutStoreURL, AppGroup.oldWorkoutStoreURL].flatMap { url in
+            ["", "-wal", "-shm"].map { URL(fileURLWithPath: url.path + $0) }
+        }
+        return (databases
             + [LiteweightBackup.BodyMeasurementStorage.fileURL(for: .appGroup), AppGroup.customExercisesURL]
             .compactMap { $0 })
             .filter { FileManager.default.fileExists(atPath: $0.path) }

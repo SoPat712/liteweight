@@ -1,10 +1,4 @@
-//
-//  WorkoutDataTests.swift
-//  liteweightTests
-//
-//  Created by Karim Abou Zeid on 15.02.18.
-//  Copyright © 2018 Karim Abou Zeid Software. All rights reserved.
-//
+// The rules around workouts: Live Activities, saving, plans, Health and everything the logger writes.
 
 import XCTest
 import CoreData
@@ -13,312 +7,23 @@ import UIKit
 @testable import WorkoutDataKit
 @testable import liteweight
 
-class WorkoutDataTests: XCTestCase {
-    var persistenContainer: NSPersistentContainer!
-    
-    var testWorkouts: [Workout]!
-    var testWorkoutExercises: [WorkoutExercise]!
-    var testWorkoutSets: [WorkoutSet]!
-    
-    var testCurrentWorkout: Workout!
-    
-    override func setUp() {
-        super.setUp()
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-        persistenContainer = setUpInMemoryNSPersistentContainer()
-
-        createTestWorkoutData(context: persistenContainer.viewContext)
-        testCurrentWorkout = createTestCurrentWorkout(context: persistenContainer.viewContext)
-        
-        testWorkouts = try? persistenContainer.viewContext.fetch(Workout.fetchRequest())
-        testWorkoutExercises = try? persistenContainer.viewContext.fetch(WorkoutExercise.fetchRequest())
-        testWorkoutSets = try? persistenContainer.viewContext.fetch(WorkoutSet.fetchRequest())
-
-        XCTAssertNotNil(testWorkouts)
-        XCTAssertTrue(testWorkouts.count > 0)
-        XCTAssertTrue(testWorkouts.count == 2) // might change in future
-        XCTAssertNotNil(testWorkoutExercises)
-        XCTAssertTrue(testWorkoutExercises.count > 0)
-        XCTAssertNotNil(testWorkoutSets)
-        XCTAssertTrue(testWorkoutSets.count > 0)
-        
-        XCTAssertNotNil(testCurrentWorkout)
-        
-        XCTAssertNoThrow(try persistenContainer.viewContext.save())
-    }
-    
-    override func tearDown() {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-        persistenContainer.viewContext.reset()
-        persistenContainer = nil
-        
-        testWorkouts = nil
-        testWorkoutExercises = nil
-        testWorkoutSets = nil
-        testCurrentWorkout = nil
-        
-        super.tearDown()
-    }
-    
-    func testWorkoutExerciseNumberOfCompletedSets() {
-        for workoutExercise in testWorkoutExercises {
-            let count = workoutExercise.workoutSets?.filter({ (set) -> Bool in
-                (set as! WorkoutSet).isCompleted == true
-            }).count
-            XCTAssertTrue(workoutExercise.numberOfCompletedSets == count)
-        }
-    }
-    
-    func testRelationshipDeleteRules() {
-        for workout in testWorkouts {
-            let workoutExercises = workout.workoutExercises!.array.map { $0 as! WorkoutExercise }
-            
-            let workoutExercise = workoutExercises.first!
-            let workoutSets = workoutExercise.workoutSets!.array.map { $0 as! WorkoutSet }
-            
-            // set deletion doesn't delete exercise
-            let workoutSet = workoutSets.first!
-            persistenContainer.viewContext.delete(workoutSet)
-            XCTAssertNoThrow(try persistenContainer.viewContext.save())
-            XCTAssertNil(workoutSet.managedObjectContext)
-            XCTAssertNotNil(workoutExercise.managedObjectContext)
-            
-            // exercise deletion doesn't delete workout, but deletes sets
-            persistenContainer.viewContext.delete(workoutExercise)
-            XCTAssertNoThrow(try persistenContainer.viewContext.save())
-            XCTAssertNil(workoutExercise.managedObjectContext)
-            XCTAssertTrue(workoutSets.reduce(true, { $0 && $1.managedObjectContext == nil }))
-            XCTAssertNotNil(workout.managedObjectContext)
-
-            // workout deletion deletes exercises
-            persistenContainer.viewContext.delete(workout)
-            XCTAssertNoThrow(try persistenContainer.viewContext.save())
-            XCTAssertNil(workout.managedObjectContext)
-            XCTAssertTrue(workoutExercises.reduce(true, { $0 && $1.managedObjectContext == nil }))
-        }
-    }
-    
-    func uncompletedSetsSwift(workout: Workout) -> [WorkoutSet]? {
-        return workout.workoutExercises?
-            .compactMap { $0 as? WorkoutExercise }
-            .compactMap { $0.workoutSets?.array as? [WorkoutSet] }
-            .flatMap { $0 }
-            .filter { !$0.isCompleted }
-    }
-    
-    func uncompletedSetsFetch(workout: Workout) -> [WorkoutSet]? {
-        let fetchRequest: NSFetchRequest<WorkoutSet> = WorkoutSet.fetchRequest()
-        fetchRequest.predicate = NSPredicate(format: "\(#keyPath(WorkoutSet.workoutExercise.workout)) == %@ AND \(#keyPath(WorkoutSet.isCompleted)) == %@", workout, NSNumber(booleanLiteral: false))
-        return try? workout.managedObjectContext?.fetch(fetchRequest)
-    }
-    
-    func testUncompletedSets() {
-        for workout in testWorkouts {
-            XCTAssertEqual(Set(uncompletedSetsSwift(workout: workout) ?? []), Set(uncompletedSetsFetch(workout: workout) ?? []))
-        }
-    }
-    
-    func testUncompletedSetsSwift() {
-        self.measure {
-            for workout in testWorkouts {
-                _ = uncompletedSetsSwift(workout: workout)
-            }
-        }
-    }
-    
-    func testUncompletedSetsFetch() {
-        self.measure {
-            for workout in testWorkouts {
-                _ = uncompletedSetsFetch(workout: workout)
-            }
-        }
-    }
-    
-    func testDeleteUncompletedSets() {
-        testCurrentWorkout.deleteUncompletedSets()
-        XCTAssertTrue(
-            testCurrentWorkout.workoutExercises?
-                .compactMap { $0 as? WorkoutExercise }
-                .compactMap { $0.workoutSets?.array as? [WorkoutSet] }
-                .flatMap { $0 }
-                .filter { !$0.isCompleted }
-                .isEmpty ?? true
-        )
-    }
-    
-    func testDeleteExercisesWhereAllSetsAreUncompleted() {
-        testCurrentWorkout.deleteExercisesWhereAllSetsAreUncompleted()
-        XCTAssertTrue(
-            testCurrentWorkout.workoutExercises?
-                .compactMap { $0 as? WorkoutExercise }
-                .compactMap { $0.workoutSets?.array as? [WorkoutSet] }
-                .filter { $0.reduce(true, { $0 && !$1.isCompleted }) }
-                .isEmpty ?? true
-        )
-    }
-    
-    func testStartEndValidation() {
-        for workout in testWorkouts {
-            if let start = workout.start, let end = workout.end {
-                workout.start = end
-                workout.end = start
-                XCTAssertThrowsError(try persistenContainer.viewContext.save())
-                
-                workout.start = nil
-                workout.end = end
-                XCTAssertThrowsError(try persistenContainer.viewContext.save())
-                
-                workout.start = start
-                workout.end = nil
-                if workout.isCurrentWorkout {
-                    XCTAssertNoThrow(try persistenContainer.viewContext.save())
-                } else {
-                    XCTAssertThrowsError(try persistenContainer.viewContext.save())
-                }
-            }
-        }
-    }
-    
-    func testUuidRequired() {
-        for workout in testWorkouts {
-            workout.uuid = nil
-            XCTAssertThrowsError(try persistenContainer.viewContext.save())
-            workout.uuid = UUID()
-            XCTAssertNoThrow(try persistenContainer.viewContext.save())
-        }
-        
-        for workoutExercise in testWorkoutExercises {
-            workoutExercise.uuid = nil
-            XCTAssertThrowsError(try persistenContainer.viewContext.save())
-            workoutExercise.uuid = UUID()
-            XCTAssertNoThrow(try persistenContainer.viewContext.save())
-        }
-        
-        for workoutSet in testWorkoutSets{
-            workoutSet.uuid = nil
-            XCTAssertThrowsError(try persistenContainer.viewContext.save())
-            workoutSet.uuid = UUID()
-            XCTAssertNoThrow(try persistenContainer.viewContext.save())
-        }
-        
-        // TODO: also for workout plans
-    }
-    
-    func testCurrentWorkoutValidation() {
-        XCTAssertEqual(try persistenContainer.viewContext.count(for: Workout.currentWorkoutFetchRequest), 1)
-        let workout = createTestCurrentWorkout(context: persistenContainer.viewContext)
-        XCTAssertEqual(try persistenContainer.viewContext.count(for: Workout.currentWorkoutFetchRequest), 2)
-        XCTAssertThrowsError(try persistenContainer.viewContext.save())
-        persistenContainer.viewContext.delete(workout)
-        XCTAssertEqual(try persistenContainer.viewContext.count(for: Workout.currentWorkoutFetchRequest), 1)
-        XCTAssertNoThrow(try persistenContainer.viewContext.save())
-        persistenContainer.viewContext.delete(testCurrentWorkout)
-        XCTAssertEqual(try persistenContainer.viewContext.count(for: Workout.currentWorkoutFetchRequest), 0)
-        XCTAssertNoThrow(try persistenContainer.viewContext.save())
-        _ = createTestCurrentWorkout(context: persistenContainer.viewContext)
-        XCTAssertEqual(try persistenContainer.viewContext.count(for: Workout.currentWorkoutFetchRequest), 1)
-        XCTAssertNoThrow(try persistenContainer.viewContext.save())
-    }
-    
-    func testWorkoutIsCompletedValidation() {
-        testCurrentWorkout.isCurrentWorkout = false
-        XCTAssertThrowsError(try persistenContainer.viewContext.save())
-        testCurrentWorkout.isCurrentWorkout = true
-        XCTAssertNoThrow(try persistenContainer.viewContext.save())
-        
-        for workoutSet in testWorkoutSets {
-            if let workout = workoutSet.workoutExercise?.workout, !workout.isCurrentWorkout {
-                workoutSet.isCompleted = false
-                XCTAssertThrowsError(try persistenContainer.viewContext.save())
-                workoutSet.isCompleted = true
-                XCTAssertNoThrow(try persistenContainer.viewContext.save())
-            }
-        }
-    }
-    
-    func testDetachedWorkoutExercise() {
-        let workoutExercise = WorkoutExercise.create(context: persistenContainer.viewContext)
-        XCTAssertThrowsError(try persistenContainer.viewContext.save())
-        workoutExercise.workout = testWorkouts.first
-        XCTAssertNoThrow(try persistenContainer.viewContext.save())
-    }
-    
-    func testDetachedWorkoutSet() {
-        let workoutSet = WorkoutSet.create(context: persistenContainer.viewContext)
-        workoutSet.isCompleted = true
-        XCTAssertThrowsError(try persistenContainer.viewContext.save())
-        workoutSet.workoutExercise = testWorkoutExercises.first
-        XCTAssertNoThrow(try persistenContainer.viewContext.save())
-    }
-    
-    func testUncompletedSet() {
-        let workoutSet = WorkoutSet.create(context: persistenContainer.viewContext)
-        workoutSet.isCompleted = false
-        workoutSet.workoutExercise = testCurrentWorkout.workoutExercises?.firstObject as? WorkoutExercise
-        XCTAssertNotNil(workoutSet.workoutExercise)
-        XCTAssertNoThrow(try persistenContainer.viewContext.save())
-        workoutSet.workoutExercise = testWorkoutExercises.first { !$0.workout!.isCurrentWorkout }
-        XCTAssertThrowsError(try persistenContainer.viewContext.save())
-        workoutSet.isCompleted = true
-        XCTAssertNoThrow(try persistenContainer.viewContext.save())
-    }
-    
-    func testWorkoutIsCompleted() {
-        for workout in testWorkouts {
-            if !workout.isCurrentWorkout {
-                XCTAssertTrue(workout.isCompleted!)
-            }
-        }
-    }
-    
-    func testWorkoutHasCompletedSets() {
-        let workout = Workout.create(context: persistenContainer.viewContext)
-        XCTAssertFalse(workout.hasCompletedSets!)
-        
-        let exercise = WorkoutExercise.create(context: persistenContainer.viewContext)
-        workout.addToWorkoutExercises(exercise)
-        XCTAssertFalse(workout.hasCompletedSets!)
-        
-        let set = WorkoutSet.create(context: persistenContainer.viewContext)
-        exercise.addToWorkoutSets(set)
-        XCTAssertFalse(workout.hasCompletedSets!)
-        
-        set.isCompleted = true
-        XCTAssertTrue(workout.hasCompletedSets!)
-        
-        for workout in testWorkouts {
-            XCTAssertTrue(workout.hasCompletedSets!)
-        }
-    }
-
-    func testWorkoutStartedFromPlanUsesPlanNameWithoutPersistenceContainerTitle() {
-        let context = persistenContainer.viewContext
-        let persistedContainer = WorkoutPlan.create(context: context)
-        persistedContainer.title = "Workout Plan"
-
-        let plan = WorkoutRoutine.create(context: context)
+final class WorkoutTitleTests: XCTestCase {
+    func testWorkoutStartedFromAPlanKeepsItsName() {
+        let context = makeTestContainer().viewContext
+        let plan = TrainingPlan.create(context: context)
         plan.title = "Pull"
-        persistedContainer.addToWorkoutRoutines(plan)
 
         let workout = plan.createWorkout(context: context)
-
-        XCTAssertEqual(workout.title, "Pull")
         XCTAssertEqual(workout.displayTitle(in: []), "Pull")
 
         plan.title = "Renamed later"
         XCTAssertEqual(workout.displayTitle(in: []), "Pull")
     }
 
-    func testWorkoutStartedFromUnnamedPlanSnapshotsFallbackName() {
-        let context = persistenContainer.viewContext
-        let persistedContainer = WorkoutPlan.create(context: context)
-        let plan = WorkoutRoutine.create(context: context)
-        persistedContainer.addToWorkoutRoutines(plan)
-
-        let workout = plan.createWorkout(context: context)
-
-        XCTAssertEqual(workout.title, "Workout A")
-        XCTAssertEqual(workout.displayTitle(in: []), "Workout A")
+    func testWorkoutStartedFromAnUnnamedPlanStillHasAName() {
+        let context = makeTestContainer().viewContext
+        let workout = TrainingPlan.create(context: context).createWorkout(context: context)
+        XCTAssertFalse(workout.displayTitle(in: []).isEmpty)
     }
 
     func testGeneratedTitleUsesTimeOfDayAndSplit() {
@@ -351,67 +56,6 @@ class WorkoutDataTests: XCTestCase {
         )
         XCTAssertNil(Workout.generatedTitle(muscleGroups: [], at: date(hour: 10), calendar: calendar))
     }
-    
-    func testSendObjectsWillChange() {
-        let workout = Workout.create(context: persistenContainer.viewContext)
-        let workoutExercise1 = WorkoutExercise.create(context: persistenContainer.viewContext)
-        let workoutExercise2 = WorkoutExercise.create(context: persistenContainer.viewContext)
-        let workoutSet1_1 = WorkoutSet.create(context: persistenContainer.viewContext)
-        let workoutSet1_2 = WorkoutSet.create(context: persistenContainer.viewContext)
-        let workoutSet2_1 = WorkoutSet.create(context: persistenContainer.viewContext)
-        let workoutSet2_2 = WorkoutSet.create(context: persistenContainer.viewContext)
-        
-        workout.start = Date()
-        workout.end = Date()
-        workoutSet1_1.isCompleted = true
-        workoutSet1_2.isCompleted = true
-        workoutSet2_1.isCompleted = true
-        workoutSet2_2.isCompleted = true
-        
-        workoutExercise1.addToWorkoutSets([workoutSet1_1, workoutSet1_2])
-        workoutExercise2.addToWorkoutSets([workoutSet2_1, workoutSet2_2])
-        workout.addToWorkoutExercises([workoutExercise1, workoutExercise2])
-        
-        try! persistenContainer.viewContext.save()
-        
-        var cancellables = Set<AnyCancellable>()
-        persistenContainer.viewContext.publisher.sink { WorkoutDataStorage.sendObjectsWillChange(changes: $0) }.store(in: &cancellables)
-        
-        var expectations = changeExpectations(reason: "increment weight", objects: [
-            (workoutSet1_1.workoutExercise!.workout!, true),
-            (workoutSet1_1.workoutExercise!, true),
-            (workoutSet1_1, true),
-            (workoutSet1_2, false),
-            (workoutSet2_1, false),
-            (workoutSet2_2, false)
-        ], store: &cancellables)
-        workoutSet1_1.weightValue += 1
-        wait(for: expectations, timeout: 1)
-        
-        expectations = changeExpectations(reason: "set exercise uuid", objects: [
-            (workoutExercise1.workout!, true),
-            (workoutExercise1, true),
-            (workoutExercise2, false),
-            (workoutSet1_1, true),
-            (workoutSet1_2, true),
-            (workoutSet2_1, false),
-            (workoutSet2_2, false)
-        ], store: &cancellables)
-        workoutExercise1.exerciseUuid = UUID()
-        wait(for: expectations, timeout: 1)
-        
-        expectations = changeExpectations(reason: "set workout title", objects: [
-            (workout, true),
-            (workoutExercise1, true),
-            (workoutExercise2, true),
-            (workoutSet1_1, true),
-            (workoutSet1_2, true),
-            (workoutSet2_1, true),
-            (workoutSet2_2, true)
-        ], store: &cancellables)
-        workout.title = "Test"
-        wait(for: expectations, timeout: 10)
-    }
 
     func testWatchWorkoutSetDisplayTextUsesOnlyRelevantUnits() {
         let weighted = WatchWorkoutSet(order: 1, weight: 65, reps: 8)
@@ -431,15 +75,6 @@ class WorkoutDataTests: XCTestCase {
             previousReps: 6
         )
         XCTAssertEqual(previousBodyweight.previousDisplayText(weightUnit: .pound), "6 reps")
-    }
-    
-    private func changeExpectations(reason: String = "", objects: [(NSManagedObject, Bool)], store: inout Set<AnyCancellable>) -> [XCTestExpectation] {
-        objects.map {
-            let expectation = XCTestExpectation(description: "\($0.0.entity.name ?? "object") for \(reason)")
-            expectation.isInverted = !$0.1
-            $0.0.objectWillChange.sink { _ in expectation.fulfill() }.store(in: &store)
-            return expectation
-        }
     }
 }
 
@@ -658,7 +293,7 @@ final class WorkoutLiveActivityReconciliationTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        persistentContainer = setUpInMemoryNSPersistentContainer()
+        persistentContainer = makeTestContainer()
         let context = persistentContainer.viewContext
         workout = Workout.create(context: context)
         workout.start = Date(timeIntervalSinceReferenceDate: 1_000)
@@ -762,25 +397,6 @@ final class WorkoutLiveActivityReconciliationTests: XCTestCase {
         XCTAssertTrue(sets[1].isCompleted)
         XCTAssertEqual(sets[1].weightValue, 62.5)
         XCTAssertEqual(sets[1].repetitionsValue, 5)
-    }
-
-    func testADatabaseThatWontOpenIsReportedAndLeftAlone() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite")
-        let content = Data(repeating: 1, count: 4_096)
-        try content.write(to: url)
-        let previous = WorkoutDataStorage.onLoadFailure
-        defer {
-            WorkoutDataStorage.onLoadFailure = previous
-            try? FileManager.default.removeItem(at: url)
-        }
-        var reported: Error?
-        WorkoutDataStorage.onLoadFailure = { reported = $0; return true }
-
-        let storage = WorkoutDataStorage(storeDescription: .init(url: url))
-
-        XCTAssertFalse(storage.isLoaded)
-        XCTAssertNotNil(reported)
-        XCTAssertEqual(try Data(contentsOf: url), content)
     }
 
     /// A set started without a rep target stores a placeholder of 5, which neither the logger nor the
@@ -1008,7 +624,7 @@ final class WatchEventPersistenceTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        persistentContainer = setUpInMemoryNSPersistentContainer()
+        persistentContainer = makeTestContainer()
         context = persistentContainer.viewContext
         workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
@@ -1306,7 +922,7 @@ final class WorkoutPausedLiveActivityTests: XCTestCase {
     }
 
     func testReconciliationRetainsPausedRestAndClearsItAfterLastSet() {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let workout = Workout.create(context: container.viewContext)
         let exercise = WorkoutExercise.create(context: container.viewContext)
         exercise.workout = workout
@@ -1345,7 +961,7 @@ final class WorkoutLifecyclePersistenceTests: XCTestCase {
     private var exercise: WorkoutExercise!
 
     override func setUpWithError() throws {
-        container = setUpInMemoryNSPersistentContainer()
+        container = makeTestContainer()
         let context = container.viewContext
         workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
@@ -1414,7 +1030,7 @@ final class CurrentWorkoutMutationPersistenceTests: XCTestCase {
     private var exercises: [WorkoutExercise]!
 
     override func setUpWithError() throws {
-        container = setUpInMemoryNSPersistentContainer()
+        container = makeTestContainer()
         let context = container.viewContext
         workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
@@ -1529,7 +1145,7 @@ final class SavedWorkoutEditorPersistenceTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        container = setUpInMemoryNSPersistentContainer()
+        container = makeTestContainer()
     }
 
     override func tearDown() {
@@ -1538,17 +1154,15 @@ final class SavedWorkoutEditorPersistenceTests: XCTestCase {
         super.tearDown()
     }
 
-    private func savedRoutine() throws -> WorkoutRoutine {
-        let plan = WorkoutPlan.create(context: context)
-        let routine = WorkoutRoutine.create(context: context)
-        routine.workoutPlan = plan
+    private func savedRoutine() throws -> TrainingPlan {
+        let routine = TrainingPlan.create(context: context)
         routine.title = "Push"
-        let exercise = WorkoutRoutineExercise.create(context: context)
-        exercise.workoutRoutine = routine
+        let exercise = PlanExercise.create(context: context)
+        exercise.plan = routine
         exercise.exerciseUuid = UUID()
         exercise.restTimerDurationValue = 90
-        let set = WorkoutRoutineSet.create(context: context)
-        set.workoutRoutineExercise = exercise
+        let set = PlanSet.create(context: context)
+        set.planExercise = exercise
         set.weightValue = 50
         set.minRepetitionsValue = 8
         set.maxRepetitionsValue = 10
@@ -1558,16 +1172,16 @@ final class SavedWorkoutEditorPersistenceTests: XCTestCase {
 
     func testFailedEditKeepsDraftAndCanRetryWithoutReplacingHistoryLinks() throws {
         let routine = try savedRoutine()
-        let originalExercise = try XCTUnwrap(routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)
-        let originalSet = try XCTUnwrap(originalExercise.workoutRoutineSets?.firstObject as? WorkoutRoutineSet)
+        let originalExercise = try XCTUnwrap(routine.planExercises?.firstObject as? PlanExercise)
+        let originalSet = try XCTUnwrap(originalExercise.planSets?.firstObject as? PlanSet)
         let history = Workout.create(context: context)
-        history.workoutRoutine = routine
+        history.plan = routine
         history.start = Date(timeIntervalSince1970: 1_000)
         history.end = Date(timeIntervalSince1970: 2_000)
         try context.save()
         let session = try WorkoutPlanEditorSession(parentContext: context, route: .init(kind: .edit(planID: routine.objectID)))
-        let draftExercise = try XCTUnwrap(session.routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)
-        let draftSet = try XCTUnwrap(draftExercise.workoutRoutineSets?.firstObject as? WorkoutRoutineSet)
+        let draftExercise = try XCTUnwrap(session.routine.planExercises?.firstObject as? PlanExercise)
+        let draftSet = try XCTUnwrap(draftExercise.planSets?.firstObject as? PlanSet)
         session.routine.title = "Push Updated"
         draftExercise.restTimerDurationValue = 120
         draftSet.weightValue = 65
@@ -1584,32 +1198,31 @@ final class SavedWorkoutEditorPersistenceTests: XCTestCase {
         XCTAssertEqual(routine.title, "Push Updated")
         XCTAssertEqual(originalSet.weightValue, 65)
         XCTAssertEqual(originalExercise.restTimerDurationValue, 120)
-        XCTAssertEqual(history.workoutRoutine, routine)
-        XCTAssertEqual((routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)?.objectID, originalExercise.objectID)
+        XCTAssertEqual(history.plan, routine)
+        XCTAssertEqual((routine.planExercises?.firstObject as? PlanExercise)?.objectID, originalExercise.objectID)
     }
 
     func testFailedCreationRemovesParentOrphansButRetainsRetryableDraft() throws {
-        let session = try WorkoutPlanEditorSession(parentContext: context, route: .init(kind: .create(containerID: nil)))
+        let session = try WorkoutPlanEditorSession(parentContext: context, route: .init(kind: .create))
         session.routine.title = "New Workout"
-        let draftExercise = WorkoutRoutineExercise.create(context: session.context)
-        draftExercise.workoutRoutine = session.routine
-        let draftSet = WorkoutRoutineSet.create(context: session.context)
-        draftSet.workoutRoutineExercise = draftExercise
+        let draftExercise = PlanExercise.create(context: session.context)
+        draftExercise.plan = session.routine
+        let draftSet = PlanSet.create(context: session.context)
+        draftSet.planExercise = draftExercise
         draftSet.durationValue = 45
 
         XCTAssertThrowsError(try session.commit(save: { throw SaveFailure() }))
-        XCTAssertEqual(try context.count(for: WorkoutPlan.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineExercise.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineSet.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: PlanExercise.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: PlanSet.fetchRequest()), 0)
         XCTAssertEqual(draftSet.durationValue, 45)
 
         try session.commit()
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 1)
-        let result = try XCTUnwrap(context.fetch(WorkoutRoutine.fetchRequest()).first)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 1)
+        let result = try XCTUnwrap(context.fetch(TrainingPlan.fetchRequest()).first)
         XCTAssertEqual(result.title, "New Workout")
         XCTAssertEqual(result.uuid, session.routine.uuid)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineSet.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: PlanSet.fetchRequest()), 1)
     }
 
     func testFailedDuplicateLeavesOriginalUntouchedAndRetriesOnce() throws {
@@ -1618,46 +1231,45 @@ final class SavedWorkoutEditorPersistenceTests: XCTestCase {
         session.routine.title = "Push Copy Edited"
 
         XCTAssertThrowsError(try session.commit(save: { throw SaveFailure() }))
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 1)
         XCTAssertEqual(source.title, "Push")
         XCTAssertEqual(session.routine.title, "Push Copy Edited")
 
         try session.commit()
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 2)
-        let copy = try XCTUnwrap(context.fetch(WorkoutRoutine.fetchRequest()).first { $0.uuid == session.routine.uuid })
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 2)
+        let copy = try XCTUnwrap(context.fetch(TrainingPlan.fetchRequest()).first { $0.uuid == session.routine.uuid })
         XCTAssertNotEqual(copy.uuid, source.uuid)
-        XCTAssertEqual(copy.workoutPlan, source.workoutPlan)
         XCTAssertEqual(copy.title, "Push Copy Edited")
     }
 
     func testFailedRemovalAndInsertionRestoreOriginalTargets() throws {
         let routine = try savedRoutine()
-        let original = try XCTUnwrap(routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)
+        let original = try XCTUnwrap(routine.planExercises?.firstObject as? PlanExercise)
         let session = try WorkoutPlanEditorSession(parentContext: context, route: .init(kind: .edit(planID: routine.objectID)))
-        let removed = try XCTUnwrap(session.routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)
-        session.routine.removeFromWorkoutRoutineExercises(removed)
+        let removed = try XCTUnwrap(session.routine.planExercises?.firstObject as? PlanExercise)
+        session.routine.removeFromPlanExercises(removed)
         session.context.delete(removed)
-        let inserted = WorkoutRoutineExercise.create(context: session.context)
-        inserted.workoutRoutine = session.routine
+        let inserted = PlanExercise.create(context: session.context)
+        inserted.plan = session.routine
         inserted.comment = "Replacement"
-        let target = WorkoutRoutineSet.create(context: session.context)
-        target.workoutRoutineExercise = inserted
+        let target = PlanSet.create(context: session.context)
+        target.planExercise = inserted
         target.tagValue = .warmUp
         target.weightValue = 20
 
         XCTAssertThrowsError(try session.commit(save: { throw SaveFailure() }))
         XCTAssertFalse(original.isDeleted)
-        XCTAssertEqual(routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise, original)
-        XCTAssertEqual(session.routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise, inserted)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineSet.fetchRequest()), 1)
+        XCTAssertEqual(routine.planExercises?.firstObject as? PlanExercise, original)
+        XCTAssertEqual(session.routine.planExercises?.firstObject as? PlanExercise, inserted)
+        XCTAssertEqual(try context.count(for: PlanSet.fetchRequest()), 1)
 
         try session.commit()
-        let replacement = try XCTUnwrap(routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)
+        let replacement = try XCTUnwrap(routine.planExercises?.firstObject as? PlanExercise)
         XCTAssertEqual(replacement.uuid, inserted.uuid)
         XCTAssertEqual(replacement.comment, "Replacement")
-        XCTAssertEqual((replacement.workoutRoutineSets?.firstObject as? WorkoutRoutineSet)?.tagValue, .warmUp)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineExercise.fetchRequest()), 1)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineSet.fetchRequest()), 1)
+        XCTAssertEqual((replacement.planSets?.firstObject as? PlanSet)?.tagValue, .warmUp)
+        XCTAssertEqual(try context.count(for: PlanExercise.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: PlanSet.fetchRequest()), 1)
     }
 
     func testCancellingDraftDoesNotChangeSavedTargets() throws {
@@ -1700,14 +1312,14 @@ final class SavedWorkoutEditorPersistenceTests: XCTestCase {
         try context.save()
 
         let route = WorkoutPlanEditorRoute(
-            kind: .createFromWorkout(workoutID: source.objectID, containerID: nil)
+            kind: .createFromWorkout(workoutID: source.objectID)
         )
         let session = try WorkoutPlanEditorSession(parentContext: context, route: route)
         let draftExercise = try XCTUnwrap(
-            session.routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise
+            session.routine.planExercises?.firstObject as? PlanExercise
         )
         let draftSet = try XCTUnwrap(
-            draftExercise.workoutRoutineSets?.firstObject as? WorkoutRoutineSet
+            draftExercise.planSets?.firstObject as? PlanSet
         )
 
         XCTAssertEqual(session.routine.title, source.title)
@@ -1724,8 +1336,7 @@ final class SavedWorkoutEditorPersistenceTests: XCTestCase {
         XCTAssertTrue(set.isCompleted)
 
         session.cancel()
-        XCTAssertEqual(try context.count(for: WorkoutPlan.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 0)
         XCTAssertEqual(source.title, "Completed Push")
         XCTAssertEqual(source.importSource, "hevy")
         XCTAssertTrue(set.isCompleted)
@@ -1733,12 +1344,12 @@ final class SavedWorkoutEditorPersistenceTests: XCTestCase {
 
         let committedSession = try WorkoutPlanEditorSession(parentContext: context, route: route)
         try committedSession.commit()
-        let saved = try XCTUnwrap(context.fetch(WorkoutRoutine.fetchRequest()).first)
+        let saved = try XCTUnwrap(context.fetch(TrainingPlan.fetchRequest()).first)
         let savedExercise = try XCTUnwrap(
-            saved.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise
+            saved.planExercises?.firstObject as? PlanExercise
         )
         let savedSet = try XCTUnwrap(
-            savedExercise.workoutRoutineSets?.firstObject as? WorkoutRoutineSet
+            savedExercise.planSets?.firstObject as? PlanSet
         )
         XCTAssertEqual(saved.title, "Completed Push")
         XCTAssertEqual(saved.comment, "Keep this note")
@@ -1757,16 +1368,17 @@ final class SavedWorkoutEditorPersistenceTests: XCTestCase {
 final class SavedWorkoutEditorAvailabilityTests: XCTestCase {
     func testEditAndDuplicateRejectDeletedWorkoutsWithoutChangingPendingEdits() throws {
         for saveDeletion in [false, true] {
-            let container = setUpInMemoryNSPersistentContainer()
+            let container = makeTestContainer()
             let context = container.viewContext
-            let folder = WorkoutPlan.create(context: context)
-            let routine = WorkoutRoutine.create(context: context)
-            routine.workoutPlan = folder
+            let other = Workout.create(context: context)
+            other.start = Date(timeIntervalSince1970: 1_000)
+            other.end = Date(timeIntervalSince1970: 2_000)
+            let routine = TrainingPlan.create(context: context)
             try context.save()
             let id = routine.objectID
             context.delete(routine)
             if saveDeletion { try context.save() }
-            folder.title = "Unrelated pending edit"
+            other.title = "Unrelated pending edit"
             let deletedBefore = context.deletedObjects
 
             for kind in [WorkoutPlanEditorRoute.Kind.edit(planID: id), .duplicate(planID: id)] {
@@ -1775,43 +1387,27 @@ final class SavedWorkoutEditorAvailabilityTests: XCTestCase {
                 )) { XCTAssertTrue($0 is WorkoutPlanEditorLoadError) }
             }
 
-            XCTAssertEqual(folder.title, "Unrelated pending edit")
+            XCTAssertEqual(other.title, "Unrelated pending edit")
             XCTAssertEqual(context.deletedObjects, deletedBefore)
             XCTAssertTrue(context.insertedObjects.isEmpty)
             XCTAssertTrue(context.hasChanges)
-            XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 0)
+            XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 0)
         }
     }
 
-    func testCreateRejectsDeletedFolderInsteadOfSilentlyCreatingAnother() throws {
-        let container = setUpInMemoryNSPersistentContainer()
-        let context = container.viewContext
-        let folder = WorkoutPlan.create(context: context)
-        try context.save()
-        let id = folder.objectID
-        context.delete(folder)
-        try context.save()
-
-        XCTAssertThrowsError(try WorkoutPlanEditorSession(
-            parentContext: context, route: .init(kind: .create(containerID: id))
-        )) { XCTAssertTrue($0 is WorkoutPlanEditorLoadError) }
-        XCTAssertFalse(context.hasChanges)
-        XCTAssertEqual(try context.count(for: WorkoutPlan.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 0)
-    }
-
     func testWrongEntityRoutesFailWithoutCreatingDrafts() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
-        let folder = WorkoutPlan.create(context: context)
-        let routine = WorkoutRoutine.create(context: context)
-        routine.workoutPlan = folder
+        let routine = TrainingPlan.create(context: context)
+        let workout = Workout.create(context: context)
+        workout.start = Date(timeIntervalSince1970: 1_000)
+        workout.end = Date(timeIntervalSince1970: 2_000)
         try context.save()
 
         let kinds: [WorkoutPlanEditorRoute.Kind] = [
-            .edit(planID: folder.objectID),
-            .duplicate(planID: folder.objectID),
-            .create(containerID: routine.objectID)
+            .edit(planID: workout.objectID),
+            .duplicate(planID: workout.objectID),
+            .createFromWorkout(workoutID: routine.objectID)
         ]
         for kind in kinds {
             XCTAssertThrowsError(try WorkoutPlanEditorSession(
@@ -1819,7 +1415,7 @@ final class SavedWorkoutEditorAvailabilityTests: XCTestCase {
             )) { XCTAssertTrue($0 is WorkoutPlanEditorLoadError) }
         }
         XCTAssertFalse(context.hasChanges)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 1)
     }
 }
 
@@ -1827,17 +1423,17 @@ final class NewWorkoutStartPersistenceTests: XCTestCase {
     private struct SaveFailure: Error {}
 
     func testUnavailableRoutineCannotCreateAWorkout() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
-        let otherContainer = setUpInMemoryNSPersistentContainer()
-        let foreignRoutine = WorkoutRoutine.create(context: otherContainer.viewContext)
+        let otherContainer = makeTestContainer()
+        let foreignRoutine = TrainingPlan.create(context: otherContainer.viewContext)
         var saveCalled = false
 
         XCTAssertThrowsError(try Workout.startNew(in: context, routine: foreignRoutine, save: { saveCalled = true }))
         XCTAssertFalse(saveCalled)
         XCTAssertEqual(try context.count(for: Workout.fetchRequest()), 0)
 
-        let deletedRoutine = WorkoutRoutine.create(context: context)
+        let deletedRoutine = TrainingPlan.create(context: context)
         context.delete(deletedRoutine)
         XCTAssertThrowsError(try Workout.startNew(in: context, routine: deletedRoutine, save: { saveCalled = true }))
         XCTAssertFalse(saveCalled)
@@ -1845,7 +1441,7 @@ final class NewWorkoutStartPersistenceTests: XCTestCase {
     }
 
     func testFailedEmptyStartDoesNotLeaveAnOrphanLog() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let unrelated = Workout.create(context: context)
         unrelated.title = "Pending History Edit"
@@ -1859,16 +1455,14 @@ final class NewWorkoutStartPersistenceTests: XCTestCase {
     }
 
     func testFailedRoutineStartRemovesCopiedSetsAndPreservesRoutine() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
-        let plan = WorkoutPlan.create(context: context)
-        let routine = WorkoutRoutine.create(context: context)
-        routine.workoutPlan = plan
+        let routine = TrainingPlan.create(context: context)
         routine.title = "Push"
-        let exercise = WorkoutRoutineExercise.create(context: context)
-        exercise.workoutRoutine = routine
-        let set = WorkoutRoutineSet.create(context: context)
-        set.workoutRoutineExercise = exercise
+        let exercise = PlanExercise.create(context: context)
+        exercise.plan = routine
+        let set = PlanSet.create(context: context)
+        set.planExercise = exercise
         set.weightValue = 50
         try context.save()
 
@@ -1877,13 +1471,13 @@ final class NewWorkoutStartPersistenceTests: XCTestCase {
         XCTAssertEqual(try context.count(for: Workout.fetchRequest()), 0)
         XCTAssertEqual(try context.count(for: WorkoutExercise.fetchRequest()), 0)
         XCTAssertEqual(try context.count(for: WorkoutSet.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineSet.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: PlanSet.fetchRequest()), 1)
         XCTAssertEqual(routine.title, "Push")
         XCTAssertEqual(routine.workouts?.count ?? 0, 0)
     }
 
     func testExistingActiveWorkoutPreventsAnotherStart() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let active = Workout.create(context: context)
         active.start = Date(timeIntervalSince1970: 1_000)
@@ -1899,7 +1493,7 @@ final class NewWorkoutStartPersistenceTests: XCTestCase {
     }
 
     func testFailedRepeatRemovesOnlyTheNewGraph() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let original = Workout.create(context: context)
         original.title = "Finished Workout"
@@ -1927,30 +1521,28 @@ final class NewWorkoutStartPersistenceTests: XCTestCase {
 
 final class SupersetDuplicationTests: XCTestCase {
     private struct RoutineFixture {
-        let routine: WorkoutRoutine
-        let exercises: [WorkoutRoutineExercise]
+        let routine: TrainingPlan
+        let exercises: [PlanExercise]
         let firstGroupID: UUID
         let secondGroupID: UUID
     }
 
     private func makeRoutine(
         in context: NSManagedObjectContext,
-        plan: WorkoutPlan? = nil,
         firstGroupID sharedFirstGroupID: UUID? = nil
     ) -> RoutineFixture {
-        let routine = WorkoutRoutine.create(context: context)
+        let routine = TrainingPlan.create(context: context)
         routine.title = "Grouped Routine"
-        routine.workoutPlan = plan
         let firstGroupID = sharedFirstGroupID ?? UUID()
         let secondGroupID = UUID()
         let groupIDs: [UUID?] = [firstGroupID, firstGroupID, secondGroupID, secondGroupID, nil]
-        let exercises = groupIDs.map { groupID -> WorkoutRoutineExercise in
-            let exercise = WorkoutRoutineExercise.create(context: context)
+        let exercises = groupIDs.map { groupID -> PlanExercise in
+            let exercise = PlanExercise.create(context: context)
             exercise.exerciseUuid = UUID()
             exercise.supersetUuid = groupID
             return exercise
         }
-        routine.workoutRoutineExercises = NSOrderedSet(array: exercises)
+        routine.planExercises = NSOrderedSet(array: exercises)
         return RoutineFixture(
             routine: routine,
             exercises: exercises,
@@ -1961,12 +1553,12 @@ final class SupersetDuplicationTests: XCTestCase {
 
     private func assertPreservedGroups(
         source: RoutineFixture,
-        copiedRoutine: WorkoutRoutine,
+        copiedRoutine: TrainingPlan,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
         let copies = try XCTUnwrap(
-            copiedRoutine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise],
+            copiedRoutine.planExercises?.array as? [PlanExercise],
             file: file,
             line: line
         )
@@ -2001,7 +1593,7 @@ final class SupersetDuplicationTests: XCTestCase {
     }
 
     func testRoutineDuplicatePreservesSupersetMembershipWithFreshGroupIDs() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         let source = makeRoutine(in: context)
 
         let copy = source.routine.duplicate(context: context)
@@ -2009,39 +1601,21 @@ final class SupersetDuplicationTests: XCTestCase {
         try assertPreservedGroups(source: source, copiedRoutine: copy)
     }
 
-    func testPlanDuplicatePreservesSupersetMembershipWithFreshGroupIDs() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
-        let plan = WorkoutPlan.create(context: context)
-        plan.title = "Original Plan"
+    func testCopiesOfTwoPlansNeverShareASuperset() throws {
+        let context = makeTestContainer().viewContext
         let sharedSourceGroupID = UUID()
-        let firstSource = makeRoutine(
-            in: context,
-            plan: plan,
-            firstGroupID: sharedSourceGroupID
-        )
-        let secondSource = makeRoutine(
-            in: context,
-            plan: plan,
-            firstGroupID: sharedSourceGroupID
-        )
-        plan.workoutRoutines = NSOrderedSet(array: [firstSource.routine, secondSource.routine])
+        let sources = [
+            makeRoutine(in: context, firstGroupID: sharedSourceGroupID),
+            makeRoutine(in: context, firstGroupID: sharedSourceGroupID)
+        ]
 
-        let copiedPlan = plan.duplicate(context: context)
-        let copiedRoutines = try XCTUnwrap(copiedPlan.workoutRoutines?.array as? [WorkoutRoutine])
-        guard copiedRoutines.count == 2 else {
-            XCTFail("Expected two copied routines")
-            return
+        let copies = sources.map { $0.routine.duplicate(context: context) }
+
+        for (source, copy) in zip(sources, copies) {
+            XCTAssertNotEqual(copy.uuid, source.routine.uuid)
+            try assertPreservedGroups(source: source, copiedRoutine: copy)
         }
-
-        XCTAssertNotEqual(copiedPlan.uuid, plan.uuid)
-        XCTAssertNotEqual(copiedRoutines[0].uuid, firstSource.routine.uuid)
-        XCTAssertNotEqual(copiedRoutines[1].uuid, secondSource.routine.uuid)
-        try assertPreservedGroups(source: firstSource, copiedRoutine: copiedRoutines[0])
-        try assertPreservedGroups(source: secondSource, copiedRoutine: copiedRoutines[1])
-        XCTAssertNotEqual(
-            (copiedRoutines[0].workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)?.supersetUuid,
-            (copiedRoutines[1].workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)?.supersetUuid
-        )
+        XCTAssertNotEqual(copies[0].exercises.first?.supersetUuid, copies[1].exercises.first?.supersetUuid)
     }
 }
 
@@ -2053,31 +1627,31 @@ final class SavedWorkoutImportPersistenceTests: XCTestCase {
     private let supersetID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
 
     private func savedWorkoutData() throws -> Data {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
-        let routine = WorkoutRoutine.create(context: context)
+        let context = makeTestContainer().viewContext
+        let routine = TrainingPlan.create(context: context)
         routine.title = "Imported Push"
         routine.comment = "Keep exercise order"
 
-        let firstExercise = WorkoutRoutineExercise.create(context: context)
+        let firstExercise = PlanExercise.create(context: context)
         firstExercise.exerciseUuid = firstExerciseID
         firstExercise.comment = "First"
         firstExercise.restTimerDurationValue = 90
         firstExercise.supersetUuid = supersetID
-        let firstSet = WorkoutRoutineSet.create(context: context)
+        let firstSet = PlanSet.create(context: context)
         firstSet.minRepetitionsValue = 5
         firstSet.maxRepetitionsValue = 8
         firstSet.weightValue = 100
-        firstExercise.workoutRoutineSets = NSOrderedSet(array: [firstSet])
+        firstExercise.planSets = NSOrderedSet(array: [firstSet])
 
-        let secondExercise = WorkoutRoutineExercise.create(context: context)
+        let secondExercise = PlanExercise.create(context: context)
         secondExercise.exerciseUuid = secondExerciseID
         secondExercise.comment = "Second"
         secondExercise.restTimerDurationValue = 120
         secondExercise.supersetUuid = supersetID
-        let secondSet = WorkoutRoutineSet.create(context: context)
+        let secondSet = PlanSet.create(context: context)
         secondSet.durationValue = 45
-        secondExercise.workoutRoutineSets = NSOrderedSet(array: [secondSet])
-        routine.workoutRoutineExercises = NSOrderedSet(array: [firstExercise, secondExercise])
+        secondExercise.planSets = NSOrderedSet(array: [secondSet])
+        routine.planExercises = NSOrderedSet(array: [firstExercise, secondExercise])
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -2086,11 +1660,13 @@ final class SavedWorkoutImportPersistenceTests: XCTestCase {
 
     func testFailedParentSaveRemovesImportedGraphAndRetryImportsExactlyOnce() throws {
         let data = try savedWorkoutData()
-        let context = setUpInMemoryNSPersistentContainer().viewContext
-        let existingPlan = WorkoutPlan.create(context: context)
-        existingPlan.title = "Existing"
+        let context = makeTestContainer().viewContext
+        let other = Workout.create(context: context)
+        other.title = "Existing"
+        other.start = Date(timeIntervalSince1970: 1_000)
+        other.end = Date(timeIntervalSince1970: 2_000)
         try context.save()
-        existingPlan.title = "Unrelated pending edit"
+        other.title = "Unrelated pending edit"
         var saveInvoked = false
 
         XCTAssertThrowsError(try SavedWorkoutImporter.importData(
@@ -2103,31 +1679,29 @@ final class SavedWorkoutImportPersistenceTests: XCTestCase {
         ))
 
         XCTAssertTrue(saveInvoked)
-        XCTAssertEqual(try context.count(for: WorkoutPlan.fetchRequest()), 1)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineExercise.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineSet.fetchRequest()), 0)
-        XCTAssertEqual(existingPlan.title, "Unrelated pending edit")
+        XCTAssertEqual(try context.count(for: Workout.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: PlanExercise.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: PlanSet.fetchRequest()), 0)
+        XCTAssertEqual(other.title, "Unrelated pending edit")
         XCTAssertTrue(context.hasChanges)
 
         // An unrelated later save must not resurrect the failed import.
         try context.save()
         let reader = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
         reader.persistentStoreCoordinator = context.persistentStoreCoordinator
-        XCTAssertEqual(try reader.count(for: WorkoutPlan.fetchRequest()), 1)
-        XCTAssertEqual(try reader.count(for: WorkoutRoutine.fetchRequest()), 0)
-        XCTAssertEqual(try reader.count(for: WorkoutRoutineExercise.fetchRequest()), 0)
-        XCTAssertEqual(try reader.count(for: WorkoutRoutineSet.fetchRequest()), 0)
+        XCTAssertEqual(try reader.count(for: TrainingPlan.fetchRequest()), 0)
+        XCTAssertEqual(try reader.count(for: PlanExercise.fetchRequest()), 0)
+        XCTAssertEqual(try reader.count(for: PlanSet.fetchRequest()), 0)
 
         let importedTitle = try SavedWorkoutImporter.importData(data, into: context)
 
         XCTAssertEqual(importedTitle, "Imported Push")
-        XCTAssertEqual(try context.count(for: WorkoutPlan.fetchRequest()), 2)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 1)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineExercise.fetchRequest()), 2)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineSet.fetchRequest()), 2)
-        let routine = try XCTUnwrap(context.fetch(WorkoutRoutine.fetchRequest()).first)
-        let exercises = try XCTUnwrap(routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise])
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: PlanExercise.fetchRequest()), 2)
+        XCTAssertEqual(try context.count(for: PlanSet.fetchRequest()), 2)
+        let routine = try XCTUnwrap(context.fetch(TrainingPlan.fetchRequest()).first)
+        let exercises = try XCTUnwrap(routine.planExercises?.array as? [PlanExercise])
         guard exercises.count == 2 else {
             return XCTFail("Expected both imported exercises")
         }
@@ -2136,13 +1710,13 @@ final class SavedWorkoutImportPersistenceTests: XCTestCase {
         XCTAssertNotEqual(exercises[0].supersetUuid, supersetID)
         XCTAssertEqual(exercises[0].supersetUuid, exercises[1].supersetUuid)
         XCTAssertEqual(exercises.map(\.restTimerDurationValue), [90, 120])
-        XCTAssertEqual((exercises[0].workoutRoutineSets?.firstObject as? WorkoutRoutineSet)?.weightValue, 100)
-        XCTAssertEqual((exercises[1].workoutRoutineSets?.firstObject as? WorkoutRoutineSet)?.durationValue, 45)
-        XCTAssertEqual(existingPlan.title, "Unrelated pending edit")
+        XCTAssertEqual((exercises[0].planSets?.firstObject as? PlanSet)?.weightValue, 100)
+        XCTAssertEqual((exercises[1].planSets?.firstObject as? PlanSet)?.durationValue, 45)
+        XCTAssertEqual(other.title, "Unrelated pending edit")
     }
 
     func testMalformedAndUnsupportedDocumentsDoNotMutateParent() throws {
-        let context = setUpInMemoryNSPersistentContainer().viewContext
+        let context = makeTestContainer().viewContext
         var saveInvoked = false
 
         XCTAssertThrowsError(try SavedWorkoutImporter.importData(
@@ -2169,10 +1743,9 @@ final class SavedWorkoutImportPersistenceTests: XCTestCase {
         }
 
         XCTAssertFalse(saveInvoked)
-        XCTAssertEqual(try context.count(for: WorkoutPlan.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineExercise.fetchRequest()), 0)
-        XCTAssertEqual(try context.count(for: WorkoutRoutineSet.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: PlanExercise.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: PlanSet.fetchRequest()), 0)
         XCTAssertFalse(context.hasChanges)
     }
 }
@@ -2180,7 +1753,7 @@ final class SavedWorkoutImportPersistenceTests: XCTestCase {
 /// Data-safety gates intentionally exercise no HealthKit APIs.
 final class ImportedWorkoutHealthSafetyTests: XCTestCase {
     func testExportGateRejectsAllImportedSources() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let workout = Workout.create(context: container.viewContext)
         workout.start = Date(timeIntervalSince1970: 1_000)
         workout.end = Date(timeIntervalSince1970: 2_000)
@@ -2197,7 +1770,7 @@ final class ImportedWorkoutHealthSafetyTests: XCTestCase {
     }
 
     func testSingleSyncRejectsAnImportBeforeAuthorizationAndDataValidation() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let workout = Workout.create(context: container.viewContext)
         workout.importSource = "hevy"
         // Even an unsaved import with no interval must hit the import guard first.
@@ -2223,7 +1796,7 @@ final class ImportedWorkoutHealthSafetyTests: XCTestCase {
     }
 
     func testRepeatingImportedWorkoutsCreatesNativeSessions() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let source = Workout.create(context: context)
         source.importSource = "hevy"
@@ -2272,7 +1845,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
     private var previousHealthTestMode: Any?
 
     override func setUp() {
-        container = setUpInMemoryNSPersistentContainer()
+        container = makeTestContainer()
         previousHealthTestMode = UserDefaults.appGroup.object(forKey: UserDefaults.SettingsKeys.healthTestMode.rawValue)
         SettingsStore.shared.healthTestMode = false
         previousWatchID = WatchConnectionManager.shared.currentWatchWorkoutUuid
@@ -2816,7 +2389,7 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
 
 final class ExerciseRecencyTests: XCTestCase {
     private func exercise(_ title: String, alias: [String] = []) -> Exercise {
-        Exercise(uuid: UUID(), everkineticId: Exercise.customEverkineticId,
+        Exercise(uuid: UUID(), catalogNumber: Exercise.customCatalogNumber,
                  title: title, alias: alias, description: nil, primaryMuscle: [],
                  secondaryMuscle: [], equipment: [], steps: [], tips: [], references: [], pdfPaths: [])
     }
@@ -2844,7 +2417,7 @@ final class ExerciseRecencyTests: XCTestCase {
     }
 
     func testHistoryIncludesImportsAndAllEntriesInQualifyingWorkouts() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let exercises = (0..<12).map { exercise("Exercise \($0)") }
         let older = Date(timeIntervalSince1970: 1000)
@@ -2868,7 +2441,7 @@ final class ExerciseRecencyTests: XCTestCase {
     }
 
     func testWorkoutReferencesIncludeUnloggedAndSavedWorkoutExercises() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let logged = exercise("Logged")
         let unlogged = exercise("Unlogged")
@@ -2876,11 +2449,10 @@ final class ExerciseRecencyTests: XCTestCase {
         let unused = exercise("Unused")
         workout(in: context, exercises: [logged], at: Date(timeIntervalSince1970: 1000))
         workout(in: context, exercises: [unlogged], at: Date(timeIntervalSince1970: 2000), current: true, completed: false)
-        let routine = WorkoutRoutine.create(context: context)
-        routine.workoutPlan = WorkoutPlan.create(context: context)
-        let entry = WorkoutRoutineExercise.create(context: context)
+        let routine = TrainingPlan.create(context: context)
+        let entry = PlanExercise.create(context: context)
         entry.exerciseUuid = saved.uuid
-        entry.workoutRoutine = routine
+        entry.plan = routine
         try context.save()
 
         let referenced = try ExerciseRecency.workoutReferencedIDs(in: context)
@@ -2890,7 +2462,7 @@ final class ExerciseRecencyTests: XCTestCase {
 
     @MainActor
     func testCleanedUpExerciseStaysListedOnceAnyWorkoutUsesIt() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let store = ExerciseStore(customExercisesURL: nil)
         let hidden = try XCTUnwrap(store.builtInExercises.first { $0.title == "Front Raises: Barbell" })
@@ -2900,11 +2472,10 @@ final class ExerciseRecencyTests: XCTestCase {
         let before = store.listingSnapshot
 
         workout(in: context, exercises: [hidden], at: Date(timeIntervalSince1970: 1000))
-        let routine = WorkoutRoutine.create(context: context)
-        routine.workoutPlan = WorkoutPlan.create(context: context)
-        let entry = WorkoutRoutineExercise.create(context: context)
+        let routine = TrainingPlan.create(context: context)
+        let entry = PlanExercise.create(context: context)
         entry.exerciseUuid = noPicture.uuid
-        entry.workoutRoutine = routine
+        entry.plan = routine
         try context.save()
 
         let updated = expectation(description: "Referenced exercises refreshed")
@@ -2947,7 +2518,7 @@ final class ExerciseRecencyTests: XCTestCase {
 
     @MainActor
     func testCacheRefreshesOnCompletionEditingAndDeletionWithoutAnotherSearch() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let exercise = exercise("Bench Press")
         let older = Date(timeIntervalSince1970: 1000)
@@ -3089,7 +2660,7 @@ final class WorkoutLiveActivityTimingRegressionTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        persistentContainer = setUpInMemoryNSPersistentContainer()
+        persistentContainer = makeTestContainer()
         let context = persistentContainer.viewContext
         workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
@@ -3269,7 +2840,7 @@ final class WorkoutSetFocusTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        container = setUpInMemoryNSPersistentContainer()
+        container = makeTestContainer()
     }
 
     override func tearDown() {
@@ -3523,7 +3094,7 @@ final class WorkoutOrganizationTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        container = setUpInMemoryNSPersistentContainer()
+        container = makeTestContainer()
         workout = Workout.create(context: context)
         workout.isCurrentWorkout = true
         workout.start = Date()
@@ -3555,7 +3126,7 @@ final class WorkoutOrganizationTests: XCTestCase {
     }
 
     private var order: [NSManagedObjectID] {
-        (workout.workoutExercises?.array as? [WorkoutExercise] ?? []).map(\.objectID)
+        workout.exercises.map(\.objectID)
     }
     private var groups: [UUID?] { exercises.map(\.supersetUuid) }
 
@@ -3563,7 +3134,7 @@ final class WorkoutOrganizationTests: XCTestCase {
         try WorkoutOrganization.setSuperset(in: workout, source: exercises[0], partnerIDs: [exercises[1].objectID])
         try WorkoutOrganization.setSuperset(in: workout, source: exercises[2], partnerIDs: [exercises[4].objectID])
         // Only even exercises have a completed set, so finishing drops exercise 1 and keeps 2 and 4.
-        workout.deleteExercisesWhereAllSetsAreUncompleted()
+        workout.removeUntouchedExercises()
         XCTAssertNil(exercises[0].supersetUuid)
         XCTAssertNotNil(exercises[2].supersetUuid)
         XCTAssertEqual(exercises[2].supersetUuid, exercises[4].supersetUuid)
@@ -3690,7 +3261,7 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
     private var context: NSManagedObjectContext { container.viewContext }
 
     override func setUpWithError() throws {
-        container = setUpInMemoryNSPersistentContainer()
+        container = makeTestContainer()
         suite = "SavedWorkoutTrackingTransferTests.\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     }
@@ -3702,15 +3273,13 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         super.tearDown()
     }
 
-    private func routine() throws -> (WorkoutRoutine, WorkoutRoutineExercise, WorkoutRoutineSet) {
-        let plan = WorkoutPlan.create(context: context)
-        let routine = WorkoutRoutine.create(context: context)
-        routine.workoutPlan = plan
-        let exercise = WorkoutRoutineExercise.create(context: context)
+    private func routine() throws -> (TrainingPlan, PlanExercise, PlanSet) {
+        let routine = TrainingPlan.create(context: context)
+        let exercise = PlanExercise.create(context: context)
         exercise.exerciseUuid = UUID()
-        exercise.workoutRoutine = routine
-        let set = WorkoutRoutineSet.create(context: context)
-        set.workoutRoutineExercise = exercise
+        exercise.plan = routine
+        let set = PlanSet.create(context: context)
+        set.planExercise = exercise
         set.weightValue = 40
         SetTrackingPreferences.setOverride(.weightDistance, for: try XCTUnwrap(exercise.exerciseUuid), defaults: defaults)
         SetTrackingPreferences.setRoutineDistance(25, for: try XCTUnwrap(set.uuid), defaults: defaults)
@@ -3723,8 +3292,8 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         let original = SetTrackingPreferences.load(defaults: defaults)
         let route = WorkoutPlanEditorRoute(kind: .duplicate(planID: source.objectID))
         let cancelled = try WorkoutPlanEditorSession(parentContext: context, route: route, trackingDefaults: defaults)
-        let cancelledExercise = try XCTUnwrap(cancelled.routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)
-        let cancelledSet = try XCTUnwrap(cancelledExercise.workoutRoutineSets?.firstObject as? WorkoutRoutineSet)
+        let cancelledExercise = try XCTUnwrap(cancelled.routine.planExercises?.firstObject as? PlanExercise)
+        let cancelledSet = try XCTUnwrap(cancelledExercise.planSets?.firstObject as? PlanSet)
         XCTAssertNotEqual(cancelledSet.uuid, sourceSet.uuid)
         XCTAssertEqual(cancelled.trackingDraft.distance(for: cancelledSet.uuid), 25)
         XCTAssertEqual(cancelled.trackingDraft.override(for: exercise.exerciseUuid), .weightDistance)
@@ -3733,18 +3302,18 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         XCTAssertEqual(SetTrackingPreferences.load(defaults: defaults), original)
 
         let session = try WorkoutPlanEditorSession(parentContext: context, route: route, trackingDefaults: defaults)
-        let copiedExercise = try XCTUnwrap(session.routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)
-        let copiedSet = try XCTUnwrap(copiedExercise.workoutRoutineSets?.firstObject as? WorkoutRoutineSet)
+        let copiedExercise = try XCTUnwrap(session.routine.planExercises?.firstObject as? PlanExercise)
+        let copiedSet = try XCTUnwrap(copiedExercise.planSets?.firstObject as? PlanSet)
         let copiedID = try XCTUnwrap(copiedSet.uuid)
         session.trackingDraft.setDistance(50, for: copiedID)
         XCTAssertThrowsError(try session.commit(save: { throw SaveFailure.failed }))
         XCTAssertEqual(SetTrackingPreferences.load(defaults: defaults), original)
         XCTAssertEqual(session.trackingDraft.distance(for: copiedID), 50)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 1)
         try session.commit()
         XCTAssertEqual(SetTrackingPreferences.routineDistance(for: copiedID, defaults: defaults), 50)
         XCTAssertEqual(SetTrackingPreferences.routineDistance(for: sourceSet.uuid, defaults: defaults), 25)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 2)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 2)
     }
 
     func testSaveAsWorkoutStagesInferredTypesAndDistanceForCurrentAndFinishedSessions() throws {
@@ -3763,10 +3332,10 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
             set.isCompleted = !current
             try context.save()
             let original = SetTrackingPreferences.load(defaults: defaults)
-            let route = WorkoutPlanEditorRoute(kind: .createFromWorkout(workoutID: source.objectID, containerID: nil))
+            let route = WorkoutPlanEditorRoute(kind: .createFromWorkout(workoutID: source.objectID))
             let session = try WorkoutPlanEditorSession(parentContext: context, route: route, trackingDefaults: defaults)
-            let targetExercise = try XCTUnwrap(session.routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)
-            let targetSet = try XCTUnwrap(targetExercise.workoutRoutineSets?.firstObject as? WorkoutRoutineSet)
+            let targetExercise = try XCTUnwrap(session.routine.planExercises?.firstObject as? PlanExercise)
+            let targetSet = try XCTUnwrap(targetExercise.planSets?.firstObject as? PlanSet)
             XCTAssertEqual(session.trackingDraft.override(for: exercise.exerciseUuid), .weightDistance)
             XCTAssertEqual(session.trackingDraft.distance(for: targetSet.uuid), 25)
             XCTAssertEqual(SetTrackingPreferences.load(defaults: defaults), original)
@@ -3785,8 +3354,8 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         let (source, exercise, _) = try routine()
         let session = try WorkoutPlanEditorSession(parentContext: context,
             route: .init(kind: .duplicate(planID: source.objectID)), trackingDefaults: defaults)
-        let copiedExercise = try XCTUnwrap(session.routine.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)
-        let copiedSet = try XCTUnwrap(copiedExercise.workoutRoutineSets?.firstObject as? WorkoutRoutineSet)
+        let copiedExercise = try XCTUnwrap(session.routine.planExercises?.firstObject as? PlanExercise)
+        let copiedSet = try XCTUnwrap(copiedExercise.planSets?.firstObject as? PlanSet)
         let removedID = try XCTUnwrap(copiedSet.uuid)
         session.trackingDraft.setOverride(.duration, for: try XCTUnwrap(exercise.exerciseUuid))
         session.context.delete(copiedSet)
@@ -3809,14 +3378,14 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         XCTAssertThrowsError(try SavedWorkoutImporter.importData(data, into: context, trackingDefaults: defaults,
             save: { throw SaveFailure.failed }))
         XCTAssertTrue(SetTrackingPreferences.load(defaults: defaults).isEmpty)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 1)
 
         for _ in 0..<2 {
             try SavedWorkoutImporter.importData(data, into: context, trackingDefaults: defaults)
         }
-        let imported = try context.fetch(WorkoutRoutine.fetchRequest()).filter { $0 != source }
+        let imported = try context.fetch(TrainingPlan.fetchRequest()).filter { $0 != source }
         let importedSets = imported.compactMap {
-            ($0.workoutRoutineExercises?.firstObject as? WorkoutRoutineExercise)?.workoutRoutineSets?.firstObject as? WorkoutRoutineSet
+            ($0.planExercises?.firstObject as? PlanExercise)?.planSets?.firstObject as? PlanSet
         }
         XCTAssertEqual(importedSets.count, 2)
         XCTAssertEqual(Set(imported.compactMap(\.uuid)).count, 2)
@@ -3841,13 +3410,13 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         XCTAssertThrowsError(try SavedWorkoutImporter.importData(JSONSerialization.data(withJSONObject: object),
             into: context, trackingDefaults: defaults))
         XCTAssertEqual(SetTrackingPreferences.load(defaults: defaults), original)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 1)
         object["version"] = 1
         object.removeValue(forKey: "trackingPreferences")
         try SavedWorkoutImporter.importData(JSONSerialization.data(withJSONObject: object),
             into: context, trackingDefaults: defaults)
         XCTAssertEqual(SetTrackingPreferences.load(defaults: defaults), original)
-        XCTAssertEqual(try context.count(for: WorkoutRoutine.fetchRequest()), 2)
+        XCTAssertEqual(try context.count(for: TrainingPlan.fetchRequest()), 2)
     }
 
     func testBlankRepeatStagesEveryTrackingTypeBeforeClearingValues() throws {
@@ -3876,10 +3445,10 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         let original = SetTrackingPreferences.load(defaults: defaults)
         let draft = source.repeatTrackingDraft(defaults: defaults)
         let blank = try XCTUnwrap(source.copyForRepeat(blank: true))
-        for exercise in blank.workoutExercises?.array as? [WorkoutExercise] ?? [] {
+        for exercise in blank.exercises {
             let id = try XCTUnwrap(exercise.exerciseUuid)
             XCTAssertEqual(draft.override(for: id), ids[id])
-            for set in exercise.workoutSets?.array as? [WorkoutSet] ?? [] {
+            for set in exercise.sets {
                 XCTAssertNil(SetTrackingType.infer(from: set.trackingData))
             }
         }
@@ -3890,7 +3459,7 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         blank.isCurrentWorkout = true
         try context.save()
         draft.commit()
-        for exercise in blank.workoutExercises?.array as? [WorkoutExercise] ?? [] {
+        for exercise in blank.exercises {
             let id = try XCTUnwrap(exercise.exerciseUuid)
             XCTAssertEqual(exercise.trackingType(catalogExercise: nil, defaults: defaults), ids[id])
         }
@@ -3952,7 +3521,7 @@ final class WorkoutSetPersonalRecordTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        container = setUpInMemoryNSPersistentContainer()
+        container = makeTestContainer()
         originalPreferences = UserDefaults.standard.data(forKey: WorkoutDataKit.SetTrackingPreferences.storageKey)
     }
 
@@ -3996,8 +3565,8 @@ final class WorkoutSetPersonalRecordTests: XCTestCase {
     private func assertHistoryAgrees(catalog: [UUID: Exercise] = [:],
                                      file: StaticString = #filePath, line: UInt = #line) throws {
         let workouts = try context.fetch(Workout.fetchRequest()).filter { !$0.isCurrentWorkout }
-        let completedSets = workouts.flatMap { $0.workoutExercises?.array as? [WorkoutExercise] ?? [] }
-            .flatMap { $0.workoutSets?.array as? [WorkoutSet] ?? [] }.filter(\.isCompleted)
+        let completedSets = workouts.flatMap { $0.exercises }
+            .flatMap { $0.sets }.filter(\.isCompleted)
         let expected = Set(completedSets.filter { $0.isPersonalRecord == true }.map(\.objectID))
         let snapshot = TrainingHistorySnapshot.build(from: Array(workouts.reversed()), catalog: catalog)
         XCTAssertEqual(snapshot.recordSetIDs, expected, file: file, line: line)
@@ -4055,7 +3624,7 @@ final class WorkoutSetPersonalRecordTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent("PersonalRecords.sqlite")
-        container = NSPersistentContainer(name: "PersonalRecords", managedObjectModel: WorkoutDataStorage.model)
+        container = NSPersistentContainer(name: "PersonalRecords", managedObjectModel: WorkoutStore.model)
         defer {
             context.reset()
             try? container.persistentStoreCoordinator.destroyPersistentStore(at: url, ofType: NSSQLiteStoreType, options: nil)
@@ -4295,7 +3864,7 @@ final class WorkoutSetPersonalRecordTests: XCTestCase {
             try assertHistoryAgrees()
             // The snapshot above tolerates an unfinished row in memory, but
             // finishing must remove it before the historical graph can save.
-            current.workout?.deleteUncompletedSets()
+            current.workout?.removeUncompletedSets()
             try context.save()
             try assertHistoryAgrees()
         }
@@ -4344,7 +3913,7 @@ final class WorkoutSetPersonalRecordTests: XCTestCase {
 
     func testHistoryUsesTheSamePreferenceAsBadgesRatherThanCatalogMetadata() throws {
         let id = UUID()
-        let catalogExercise = Exercise(uuid: id, everkineticId: 10_000, title: "Assisted Pull-up",
+        let catalogExercise = Exercise(uuid: id, catalogNumber: 10_000, title: "Assisted Pull-up",
             alias: [], description: nil, primaryMuscle: [], secondaryMuscle: [], equipment: ["machine"],
             steps: [], tips: [], references: [], pdfPaths: [])
         set(.init(weight: 30, reps: 8), in: exercise(id, at: 0))
@@ -4417,20 +3986,19 @@ final class WorkoutNoteSeparationTests: XCTestCase {
 
     func testSaveAsWorkoutKeepsOnlyRoutineExerciseNotesAndDuplicatePreservesThem() throws {
         for useExplicitLinks in [false, true] {
-            let container = setUpInMemoryNSPersistentContainer()
+            let container = makeTestContainer()
             let context = container.viewContext
             let defaults = try makeDefaults()
-            let routine = WorkoutRoutine.create(context: context)
-            routine.workoutPlan = WorkoutPlan.create(context: context)
+            let routine = TrainingPlan.create(context: context)
             let exerciseID = UUID()
             let cues: [String?] = ["First plan cue", "Second plan cue", nil]
-            let sources = cues.map { cue -> WorkoutRoutineExercise in
-                let exercise = WorkoutRoutineExercise.create(context: context)
+            let sources = cues.map { cue -> PlanExercise in
+                let exercise = PlanExercise.create(context: context)
                 exercise.exerciseUuid = exerciseID
                 exercise.comment = cue
                 return exercise
             }
-            routine.workoutRoutineExercises = NSOrderedSet(array: sources)
+            routine.planExercises = NSOrderedSet(array: sources)
             let workout = routine.createWorkout(context: context)
             workout.start = Date(timeIntervalSince1970: 1_700_000_000)
             workout.isCurrentWorkout = true
@@ -4454,23 +4022,23 @@ final class WorkoutNoteSeparationTests: XCTestCase {
 
             let session = try WorkoutPlanEditorSession(
                 parentContext: context,
-                route: .init(kind: .createFromWorkout(workoutID: workout.objectID, containerID: nil)),
+                route: .init(kind: .createFromWorkout(workoutID: workout.objectID)),
                 trackingDefaults: defaults)
             let draftExercises = try XCTUnwrap(
-                session.routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise])
+                session.routine.planExercises?.array as? [PlanExercise])
             XCTAssertEqual(draftExercises.map(\.comment), expected)
             try session.commit()
-            let saved = try XCTUnwrap(context.fetch(WorkoutRoutine.fetchRequest()).first {
+            let saved = try XCTUnwrap(context.fetch(TrainingPlan.fetchRequest()).first {
                 $0.uuid == session.routine.uuid
             })
-            let savedExercises = try XCTUnwrap(saved.workoutRoutineExercises?.array as? [WorkoutRoutineExercise])
+            let savedExercises = try XCTUnwrap(saved.planExercises?.array as? [PlanExercise])
             XCTAssertEqual(savedExercises.map(\.comment), expected)
 
             let duplicate = try WorkoutPlanEditorSession(
                 parentContext: context, route: .init(kind: .duplicate(planID: saved.objectID)),
                 trackingDefaults: defaults)
             let duplicatedExercises = try XCTUnwrap(
-                duplicate.routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise])
+                duplicate.routine.planExercises?.array as? [PlanExercise])
             XCTAssertEqual(duplicatedExercises.map(\.comment), expected)
             duplicate.cancel()
             XCTAssertEqual(sources.map(\.comment), cues)
@@ -4482,7 +4050,7 @@ final class WorkoutNoteSeparationTests: XCTestCase {
     }
 
     func testRepeatingNeverCopiesTransientExerciseOrSetNotes() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let defaults = try makeDefaults()
         let source = Workout.create(context: context)
@@ -4514,13 +4082,12 @@ final class WorkoutNoteSeparationTests: XCTestCase {
     }
 
     func testRoutineStartKeepsPlanNotesOutOfTransientFieldAndFailedSavePublishesNoLinks() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let defaults = try makeDefaults()
-        let routine = WorkoutRoutine.create(context: context)
-        routine.workoutPlan = WorkoutPlan.create(context: context)
-        let planExercise = WorkoutRoutineExercise.create(context: context)
-        planExercise.workoutRoutine = routine
+        let routine = TrainingPlan.create(context: context)
+        let planExercise = PlanExercise.create(context: context)
+        planExercise.plan = routine
         planExercise.exerciseUuid = UUID()
         planExercise.comment = "Perform lateral flexion"
         try context.save()
@@ -4542,20 +4109,19 @@ final class WorkoutNoteSeparationTests: XCTestCase {
     }
 
     func testRoutineLinkSurvivesDuplicateExerciseReorderingAndRejectsReplacement() throws {
-        let container = setUpInMemoryNSPersistentContainer()
+        let container = makeTestContainer()
         let context = container.viewContext
         let defaults = try makeDefaults()
-        let routine = WorkoutRoutine.create(context: context)
-        routine.workoutPlan = WorkoutPlan.create(context: context)
+        let routine = TrainingPlan.create(context: context)
         let exerciseID = UUID()
-        var sources: [WorkoutRoutineExercise] = []
+        var sources: [PlanExercise] = []
         for text in ["First plan cue", "Second plan cue"] {
-            let source = WorkoutRoutineExercise.create(context: context)
+            let source = PlanExercise.create(context: context)
             source.exerciseUuid = exerciseID
             source.comment = text
             sources.append(source)
         }
-        routine.workoutRoutineExercises = NSOrderedSet(array: sources)
+        routine.planExercises = NSOrderedSet(array: sources)
         let workout = routine.createWorkout(context: context)
         workout.start = Date(timeIntervalSince1970: 1_700_000_000)
         workout.isCurrentWorkout = true

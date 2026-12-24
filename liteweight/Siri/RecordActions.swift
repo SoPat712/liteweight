@@ -32,7 +32,7 @@ struct ViewPersonalRecordAction: CustomIntentMigratedAppIntent {
         }
 
         let weightUnit = SettingsStore.shared.weightUnit
-        let set = record.displayTitle(unit: weightUnit.unit, formatter: weightUnit.formatter)
+        let set = record.title { WeightUnit.format(weight: $0, from: .metric, to: weightUnit) }
         return .result(
             dialog: IntentDialog(
                 full: RecordWording.personalRecord(exercise: name, set: RecordWording.spoken(set)),
@@ -66,7 +66,7 @@ struct ViewOneRepMaxAction: CustomIntentMigratedAppIntent {
 
         let weightUnit = SettingsStore.shared.weightUnit
         let estimate = RecordWording.weight(kilograms: best.kilograms, in: weightUnit)
-        let set = best.set.displayTitle(unit: weightUnit.unit, formatter: weightUnit.formatter)
+        let set = best.set.title { WeightUnit.format(weight: $0, from: .metric, to: weightUnit) }
 
         return .result(
             dialog: IntentDialog(
@@ -194,7 +194,7 @@ private enum RecordLookup {
 
     /// The exercise's entries in all workouts, the running one included, newest first.
     private static func workoutExercises(of exercise: UUID) throws -> [WorkoutExercise] {
-        let context = try WorkoutDataStorage.shared.contextForSiri()
+        let context = try WorkoutStore.shared.contextForSiri()
 
         let exerciseKey = #keyPath(WorkoutSet.workoutExercise.exerciseUuid)
         let startKey = #keyPath(WorkoutSet.workoutExercise.workout.start)
@@ -240,7 +240,7 @@ enum SiriActionError: Error, CustomLocalizedStringResourceConvertible {
     }
 }
 
-extension WorkoutDataStorage {
+extension WorkoutStore {
     /// The main context, or an error when the database couldn't be opened and nothing may touch it.
     @MainActor
     func contextForSiri() throws -> NSManagedObjectContext {
@@ -248,7 +248,7 @@ extension WorkoutDataStorage {
             os_log("Siri action ran without a database", log: .siri, type: .error)
             throw SiriActionError.databaseUnavailable
         }
-        return persistentContainer.viewContext
+        return viewContext
     }
 }
 

@@ -105,10 +105,6 @@ extension WorkoutSet {
         Measurement<UnitLength>(value: value, unit: weightUnit == .metric ? .kilometers : .miles).converted(to: .meters).value
     }
 
-    func logTitle(weightUnit: WeightUnit) -> String {
-        logTitle(unit: weightUnit.unit, formatter: weightUnit.formatter)
-    }
-
 }
 
 extension WorkoutExercise {
@@ -149,14 +145,14 @@ extension WorkoutExercise {
     }
 }
 
-extension WorkoutRoutineExercise {
+extension PlanExercise {
     var setTrackingType: SetTrackingType {
         trackingType(catalogExercise: exerciseUuid.flatMap { ExerciseStore.shared.exercisesByUUID[$0] })
     }
     func trackingType(catalogExercise catalog: Exercise?, defaults: UserDefaults = .standard) -> SetTrackingType {
         if let override = SetTrackingPreferences.override(for: exerciseUuid, defaults: defaults) { return override }
         let fallback = SetTrackingType.defaultType(name: catalog?.title ?? "", equipment: catalog?.equipment ?? [], category: catalog?.muscleGroup ?? "")
-        let sets = workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
+        let sets = planSets?.array as? [PlanSet] ?? []
         if let timed = sets.first(where: { $0.durationValue != nil || SetTrackingPreferences.routineDistance(for: $0.uuid, defaults: defaults) != nil }) {
             return SetTrackingType.resolved(fallback, from: .init(weight: timed.weightValue ?? 0,
                 duration: timed.durationValue, distance: SetTrackingPreferences.routineDistance(for: timed.uuid, defaults: defaults)))

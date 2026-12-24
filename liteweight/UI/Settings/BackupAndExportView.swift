@@ -117,7 +117,7 @@ struct BackupAndExportView: View {
                     nativeCloudBackupContent
                     LabeledContent {
                         Text(backupStore.lastBackup.map {
-                            BackupFile.dateFormatter.string(from: $0.creationDate)
+                            DateFormatter.relativeDateAndTime.string(from: $0.creationDate)
                         } ?? "None")
                         .font(.liteweightMetric(.body, weight: .semibold))
                     } label: {
@@ -407,7 +407,11 @@ struct BackupAndExportView: View {
     private func exportWorkoutDataJSON() {
         let exercises = ExerciseStore.shared.exercises
         prepareExport(.json, filename: "workout_data.json", errorTitle: "Could Not Export Workout Data") { context in
-            try JSONEncoder.readable(exercises: exercises).encode(SettingsExportFiles.fetchWorkouts(in: context))
+            let titles = Dictionary(exercises.map { ($0.uuid, $0.title) }, uniquingKeysWith: { first, _ in first })
+            let workouts = try SettingsExportFiles.fetchWorkouts(in: context).map { workout in
+                WorkoutRecord(workout) { titles[$0] }
+            }
+            return try JSONEncoder.readable.encode(workouts)
         }
     }
 

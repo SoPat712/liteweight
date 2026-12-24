@@ -46,7 +46,7 @@ struct ExerciseMediaSheet: View {
         }
 
         let images = currentExercise.pdfPaths
-            .map { ExerciseStore.defaultBuiltInExercisesResourceURL.appendingPathComponent($0) }
+            .map { ExerciseFiles.folder.appendingPathComponent($0) }
             .compactMap {
                 // The diagram always sits on a white media canvas. Dynamic
                 // `label` becomes white in dark mode and made the fallback

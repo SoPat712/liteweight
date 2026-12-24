@@ -5,9 +5,9 @@ import CoreData
 import os.log
 import WorkoutDataKit
 
-extension WorkoutDataStorage {
-    static let shared: WorkoutDataStorage = {
-        let storage = WorkoutDataStorage(storeDescription: NSPersistentStoreDescription(url: storeURL))
+extension WorkoutStore {
+    static let shared: WorkoutStore = {
+        let storage = openDatabase()
         // The empty history of a database that couldn't be opened must not reach a cache or widget.
         if storage.isLoaded {
             WorkoutChangeObserver.observe(storage.persistentContainer.viewContext)
@@ -15,13 +15,13 @@ extension WorkoutDataStorage {
         return storage
     }()
 
-    private static var storeURL: URL {
+    private static func openDatabase() -> WorkoutStore {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-liteweightInspectDatabaseRecovery") {
-            return unreadableStoreURL()
+            return WorkoutStore(url: unreadableStoreURL())
         }
         #endif
-        return AppGroup.workoutStoreURL
+        return WorkoutStore(url: AppGroup.workoutStoreURL, importingFrom: AppGroup.oldWorkoutStoreURL)
     }
 
     #if DEBUG
@@ -68,11 +68,11 @@ private enum WorkoutChangeObserver {
 
     static func observe(_ context: NSManagedObjectContext) {
         // A restore touches every object.
-        let changes = context.publisher
+        let changes = context.changesPublisher
             .filter { _ in !LiteweightBackup.restoringBackupData }
 
         changes
-            .sink { WorkoutDataStorage.sendObjectsWillChange(changes: $0) }
+            .sink { WorkoutStore.announce($0) }
             .store(in: &subscriptions)
 
         let effects = changes

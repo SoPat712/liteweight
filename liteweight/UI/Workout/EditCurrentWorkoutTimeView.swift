@@ -48,9 +48,9 @@ struct EditCurrentWorkoutTimeView: View {
         let now = Date()
         let start = min(workout.safeStart, now)
         let end = min(max(workout.safeEnd, start), now)
-        let exercises = workout.workoutExercises?.array as? [WorkoutExercise] ?? []
+        let exercises = workout.exercises
         let times = exercises
-            .flatMap { $0.workoutSets?.array as? [WorkoutSet] ?? [] }
+            .flatMap { $0.sets }
             .filter(\.isCompleted)
             .compactMap(\.completedAt)
             .filter { $0 <= now }

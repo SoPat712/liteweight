@@ -19,7 +19,7 @@ extension PlanWeightPrefill {
         return (try? context.fetch(request))?.first
     }
 
-    static func weights(for exercise: WorkoutRoutineExercise, type: SetTrackingType, excluding workout: Workout? = nil,
+    static func weights(for exercise: PlanExercise, type: SetTrackingType, excluding workout: Workout? = nil,
                         defaults: UserDefaults = .standard) -> [Double?] {
         let history = exercise.managedObjectContext.flatMap {
             latestHistory(for: exercise.exerciseUuid, excluding: workout, in: $0)
@@ -27,9 +27,9 @@ extension PlanWeightPrefill {
         return weights(for: exercise, type: type, history: history, defaults: defaults)
     }
 
-    static func weights(for exercise: WorkoutRoutineExercise, type: SetTrackingType, history: WorkoutExercise?,
+    static func weights(for exercise: PlanExercise, type: SetTrackingType, history: WorkoutExercise?,
                         defaults: UserDefaults = .standard) -> [Double?] {
-        let sets = exercise.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
+        let sets = exercise.sets
         let warmups = sets.map { $0.tagValue == .warmUp }
         let previous = (history?.workoutSets?.array as? [WorkoutSet] ?? []).map {
             HistorySet(weight: $0.weight?.doubleValue, isWarmup: $0.tagValue == .warmUp)
@@ -62,7 +62,7 @@ extension WorkoutExercise {
         let sets = workoutSets?.array.compactMap { $0 as? WorkoutSet }.filter { !$0.isDeleted } ?? []
         guard let index = sets.firstIndex(of: set) else { return nil }
         let type = setTrackingType
-        let hasPlan = workout?.workoutRoutine != nil
+        let hasPlan = workout?.plan != nil
         let ownership = SetTrackingPreferences.load().loggerFields ?? [:]
         let inputs = sets.map { row -> SetValuePrefill.SetInput in
             let entry = row.uuid.flatMap { ownership[$0.uuidString] }

@@ -37,17 +37,17 @@ final class RoutineSetTrackingDraft: ObservableObject {
     }
     /// Capture effective types as well as explicit overrides: after copying empty
     /// targets there may be no measurements left from which to infer the type.
-    func copyTracking(from source: WorkoutRoutine, to destination: WorkoutRoutine) {
-        let sources = source.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
-        let destinations = destination.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
+    func copyTracking(from source: TrainingPlan, to destination: TrainingPlan) {
+        let sources = source.exercises
+        let destinations = destination.exercises
         for (source, destination) in zip(sources, destinations) {
             if let id = destination.exerciseUuid {
                 setOverride(source.trackingType(catalogExercise: source.exerciseUuid.flatMap {
                     ExerciseStore.shared.exercisesByUUID[$0]
                 }, defaults: defaults), for: id)
             }
-            let sourceSets = source.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
-            let destinationSets = destination.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
+            let sourceSets = source.sets
+            let destinationSets = destination.sets
             for (sourceSet, destinationSet) in zip(sourceSets, destinationSets) {
                 if let id = destinationSet.uuid { setDistance(distance(for: sourceSet.uuid), for: id) }
             }
@@ -56,11 +56,11 @@ final class RoutineSetTrackingDraft: ObservableObject {
     func discard() { changes = SetTrackingPreferences() }
 
     /// Deleted draft rows must not leave new, unreachable distance preferences.
-    func retainMetadata(for routine: WorkoutRoutine) {
-        let exercises = routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
+    func retainMetadata(for routine: TrainingPlan) {
+        let exercises = routine.exercises
         let exerciseIDs = Set(exercises.compactMap { $0.exerciseUuid?.uuidString })
         let setIDs = Set(exercises.flatMap {
-            ($0.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []).compactMap { $0.uuid?.uuidString }
+            $0.sets.compactMap { $0.uuid?.uuidString }
         })
         changes.overrides = changes.overrides.filter { exerciseIDs.contains($0.key) }
         changes.routineDistances = changes.routineDistances.filter { setIDs.contains($0.key) }
@@ -87,7 +87,7 @@ struct WorkoutRoutineView: View {
     @Environment(\.managedObjectContext) var managedObjectContext
     @Environment(\.dismiss) private var dismiss
 
-    @ObservedObject var workoutRoutine: WorkoutRoutine
+    @ObservedObject var plan: TrainingPlan
 
     let isNew: Bool
     let autosavesChanges: Bool
@@ -98,21 +98,21 @@ struct WorkoutRoutineView: View {
     @State private var showExerciseSelector = false
     @State private var workoutRoutineTitleInput: String?
     @State private var workoutRoutineCommentInput: String?
-    @State private var routineExerciseToDelete: WorkoutRoutineExercise?
+    @State private var routineExerciseToDelete: PlanExercise?
     @State private var hasDraftChanges = false
     @State private var confirmingDiscard = false
     @State private var selectionFeedback = 0
     @State private var deleteFeedback = 0
 
     init(
-        workoutRoutine: WorkoutRoutine,
+        plan: TrainingPlan,
         isNew: Bool = false,
         autosavesChanges: Bool = true,
         trackingDraft: RoutineSetTrackingDraft = RoutineSetTrackingDraft(),
         onCancel: (() -> Void)? = nil,
         onCommit: (() -> Void)? = nil
     ) {
-        self.workoutRoutine = workoutRoutine
+        self.plan = plan
         self.isNew = isNew
         self.autosavesChanges = autosavesChanges
         _trackingDraft = StateObject(wrappedValue: trackingDraft)
@@ -125,20 +125,20 @@ struct WorkoutRoutineView: View {
             // A plan without a custom title still has a real fallback title
             // (Workout A, Workout B, …). Present that value as editable text instead
             // of making the field look accidentally empty.
-            get: { workoutRoutineTitleInput ?? workoutRoutine.displayTitle },
+            get: { workoutRoutineTitleInput ?? plan.displayTitle },
             set: { workoutRoutineTitleInput = $0 }
         )
     }
 
     private var workoutRoutineComment: Binding<String> {
         Binding(
-            get: { workoutRoutineCommentInput ?? workoutRoutine.comment ?? "" },
+            get: { workoutRoutineCommentInput ?? plan.comment ?? "" },
             set: { workoutRoutineCommentInput = $0 }
         )
     }
 
-    private var workoutRoutineExercises: [WorkoutRoutineExercise] {
-        workoutRoutine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise] ?? []
+    private var planExercises: [PlanExercise] {
+        plan.exercises
     }
 
     private var exerciseSelectorSheet: some View {
@@ -150,8 +150,8 @@ struct WorkoutRoutineView: View {
             ),
             onAdd: { selection in
                 for exercise in selection {
-                    let routineExercise = WorkoutRoutineExercise.create(context: managedObjectContext)
-                    routineExercise.workoutRoutine = workoutRoutine
+                    let routineExercise = PlanExercise.create(context: managedObjectContext)
+                    routineExercise.plan = plan
                     routineExercise.exerciseUuid = exercise.uuid
                 }
                 recordDraftChange()
@@ -162,8 +162,8 @@ struct WorkoutRoutineView: View {
     /// Something would be lost by closing the editor without saving.
     private var hasUnsavedChanges: Bool {
         !autosavesChanges && (hasDraftChanges
-            || workoutRoutineTitleInput.map { $0 != workoutRoutine.displayTitle } ?? false
-            || workoutRoutineCommentInput.map { $0 != workoutRoutine.comment ?? "" } ?? false)
+            || workoutRoutineTitleInput.map { $0 != plan.displayTitle } ?? false
+            || workoutRoutineCommentInput.map { $0 != plan.comment ?? "" } ?? false)
     }
 
     private func recordDraftChange() {
@@ -175,7 +175,7 @@ struct WorkoutRoutineView: View {
         }
     }
 
-    private func saveRoutineExerciseNote(_ text: String, for exercise: WorkoutRoutineExercise) -> Bool {
+    private func saveRoutineExerciseNote(_ text: String, for exercise: PlanExercise) -> Bool {
         guard !exercise.isDeleted else { return false }
         do {
             try managedObjectContext.persistMutation(save: {
@@ -195,24 +195,24 @@ struct WorkoutRoutineView: View {
         if let input = workoutRoutineTitleInput {
             let title = input.trimmingCharacters(in: .whitespacesAndNewlines)
             workoutRoutineTitleInput = title
-            workoutRoutine.title = title.isEmpty ? nil : title
+            plan.title = title.isEmpty ? nil : title
         }
         if let input = workoutRoutineCommentInput {
             let comment = input.trimmingCharacters(in: .whitespacesAndNewlines)
             workoutRoutineCommentInput = comment
-            workoutRoutine.comment = comment.isEmpty ? nil : comment
+            plan.comment = comment.isEmpty ? nil : comment
         }
         recordDraftChange()
     }
 
-    private func sets(for routineExercise: WorkoutRoutineExercise) -> [WorkoutRoutineSet] {
-        routineExercise.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
+    private func sets(for routineExercise: PlanExercise) -> [PlanSet] {
+        routineExercise.sets
     }
 
-    private func addSet(to routineExercise: WorkoutRoutineExercise) {
+    private func addSet(to routineExercise: PlanExercise) {
         let previousSet = sets(for: routineExercise).last
-        let routineSet = WorkoutRoutineSet.create(context: managedObjectContext)
-        routineSet.workoutRoutineExercise = routineExercise
+        let routineSet = PlanSet.create(context: managedObjectContext)
+        routineSet.planExercise = routineExercise
         let type = trackingDraft.override(for: routineExercise.exerciseUuid) ?? routineExercise.setTrackingType
         routineSet.durationValue = type.usesDuration ? (previousSet?.durationValue ?? 60) : nil
         routineSet.weightValue = type.usesWeight ? previousSet?.weightValue : nil
@@ -224,14 +224,14 @@ struct WorkoutRoutineView: View {
         recordDraftChange()
     }
 
-    private func deleteSet(_ routineSet: WorkoutRoutineSet) {
-        routineSet.workoutRoutineExercise?.removeFromWorkoutRoutineSets(routineSet)
+    private func deleteSet(_ routineSet: PlanSet) {
+        routineSet.planExercise?.removeFromPlanSets(routineSet)
         managedObjectContext.delete(routineSet)
         recordDraftChange()
         deleteFeedback += 1
     }
 
-    private func moveSet(in routineExercise: WorkoutRoutineExercise, from source: Int, to destination: Int) {
+    private func moveSet(in routineExercise: PlanExercise, from source: Int, to destination: Int) {
         let currentSets = sets(for: routineExercise)
         guard source != destination,
               currentSets.indices.contains(source),
@@ -240,13 +240,13 @@ struct WorkoutRoutineView: View {
         var reordered = currentSets
         let routineSet = reordered.remove(at: source)
         reordered.insert(routineSet, at: destination)
-        routineExercise.workoutRoutineSets = NSOrderedSet(array: reordered)
+        routineExercise.planSets = NSOrderedSet(array: reordered)
         recordDraftChange()
         selectionFeedback += 1
     }
 
-    private func deleteExercise(_ routineExercise: WorkoutRoutineExercise) {
-        routineExercise.workoutRoutine?.removeFromWorkoutRoutineExercises(routineExercise)
+    private func deleteExercise(_ routineExercise: PlanExercise) {
+        routineExercise.plan?.removeFromPlanExercises(routineExercise)
         managedObjectContext.delete(routineExercise)
         recordDraftChange()
         deleteFeedback += 1
@@ -254,13 +254,13 @@ struct WorkoutRoutineView: View {
 
     private func moveExercise(from source: Int, to destination: Int) {
         guard source != destination,
-              workoutRoutineExercises.indices.contains(source),
-              workoutRoutineExercises.indices.contains(destination) else { return }
+              planExercises.indices.contains(source),
+              planExercises.indices.contains(destination) else { return }
 
-        var reordered = workoutRoutineExercises
+        var reordered = planExercises
         let routineExercise = reordered.remove(at: source)
         reordered.insert(routineExercise, at: destination)
-        workoutRoutine.workoutRoutineExercises = NSOrderedSet(array: reordered)
+        plan.planExercises = NSOrderedSet(array: reordered)
         recordDraftChange()
         selectionFeedback += 1
     }
@@ -291,7 +291,7 @@ struct WorkoutRoutineView: View {
             VStack(spacing: 12) {
                 workoutDetailsCard
 
-                if workoutRoutineExercises.isEmpty {
+                if planExercises.isEmpty {
                     ContentUnavailableView {
                         Label("No Exercises", systemImage: "dumbbell")
                     } description: {
@@ -304,12 +304,12 @@ struct WorkoutRoutineView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
-                    ForEach(Array(workoutRoutineExercises.enumerated()), id: \.element.id) { index, routineExercise in
+                    ForEach(Array(planExercises.enumerated()), id: \.element.id) { index, routineExercise in
                         WorkoutRoutineExerciseSection(
                             routineExercise: routineExercise,
                             exercise: routineExercise.exercise(in: exerciseStore.exercises),
                             index: index,
-                            exerciseCount: workoutRoutineExercises.count,
+                            exerciseCount: planExercises.count,
                             onEdit: { hasDraftChanges = true },
                             onSave: recordDraftChange,
                             onSaveNote: { saveRoutineExerciseNote($0, for: routineExercise) },
@@ -343,7 +343,7 @@ struct WorkoutRoutineView: View {
         .environmentObject(trackingDraft)
         .sensoryFeedback(.selection, trigger: selectionFeedback) { _, _ in settingsStore.workoutHaptics }
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteFeedback) { _, _ in settingsStore.workoutHaptics }
-        .animation(LiteweightMotion.preferred(LiteweightMotion.collapse, reduceMotion: reduceMotion), value: workoutRoutineExercises.map(\.objectID))
+        .animation(LiteweightMotion.preferred(LiteweightMotion.collapse, reduceMotion: reduceMotion), value: planExercises.map(\.objectID))
         .scrollDismissesKeyboard(.interactively)
         .liteweightKeypadClearance()
         .navigationTitle(isNew ? "New Workout" : "Edit Workout")
@@ -405,7 +405,7 @@ struct WorkoutRoutineView: View {
             onCommit()
         } else {
             managedObjectContext.saveOrKeepChanges()
-            trackingDraft.retainMetadata(for: workoutRoutine)
+            trackingDraft.retainMetadata(for: plan)
             trackingDraft.commit()
             dismiss()
         }
@@ -421,7 +421,7 @@ private struct WorkoutRoutineExerciseSection: View {
     @EnvironmentObject private var settingsStore: SettingsStore
 
     @EnvironmentObject private var trackingDraft: RoutineSetTrackingDraft
-    @ObservedObject var routineExercise: WorkoutRoutineExercise
+    @ObservedObject var routineExercise: PlanExercise
     @State private var showingRestTimerEditor = false
     @State private var showingNoteEditor = false
     @State private var selectionFeedback = 0
@@ -436,12 +436,12 @@ private struct WorkoutRoutineExerciseSection: View {
     let onMoveDown: () -> Void
     let onDelete: () -> Void
     let onAddSet: () -> Void
-    let onDeleteSet: (WorkoutRoutineSet) -> Void
+    let onDeleteSet: (PlanSet) -> Void
     let onMoveSet: (Int, Int) -> Void
 
     // Observe the relationship's owner instead of retaining a parent-render snapshot.
-    private var sets: [WorkoutRoutineSet] {
-        routineExercise.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
+    private var sets: [PlanSet] {
+        routineExercise.sets
     }
 
     private func loadHistory() {
@@ -739,7 +739,7 @@ private struct WorkoutRoutineSetRow: View {
     @EnvironmentObject private var settingsStore: SettingsStore
 
     @EnvironmentObject private var trackingDraft: RoutineSetTrackingDraft
-    @ObservedObject var routineSet: WorkoutRoutineSet
+    @ObservedObject var routineSet: PlanSet
     @ScaledMetric(relativeTo: .footnote) private var previousFontSize: CGFloat = 13
     @State private var distanceInput: String?
     @AppStorage(SetTrackingPreferences.storageKey) private var trackingPreferencesData: Data?
@@ -843,7 +843,7 @@ private struct WorkoutRoutineSetRow: View {
 
     private var maximumDisplayWeight: Double {
         WeightUnit.convert(
-            weight: WorkoutSet.MAX_WEIGHT,
+            weight: WorkoutSet.maximumWeight,
             from: .metric,
             to: settingsStore.weightUnit
         )
@@ -868,7 +868,7 @@ private struct WorkoutRoutineSetRow: View {
     private func sanitizedIntegerInput(_ proposedValue: String) -> String {
         let digits = proposedValue.compactMap(\.wholeNumberValue).map(String.init).joined()
         guard let value = Int(digits) else { return "" }
-        return String(min(value, Int(WorkoutSet.MAX_REPETITIONS)))
+        return String(min(value, Int(WorkoutSet.maximumRepetitions)))
     }
 
     private func sanitizedRepetitionsInput(_ proposedValue: String) -> String {
@@ -918,7 +918,7 @@ private struct WorkoutRoutineSetRow: View {
             routineSet.maxRepetitionsValue = nil
         } else {
             guard let parsed = Int(value) else { return }
-            let repetitions = Int16(min(max(parsed, 0), Int(WorkoutSet.MAX_REPETITIONS)))
+            let repetitions = Int16(min(max(parsed, 0), Int(WorkoutSet.maximumRepetitions)))
             routineSet.minRepetitionsValue = repetitions
             routineSet.maxRepetitionsValue = repetitions
         }
@@ -1116,7 +1116,7 @@ private struct WorkoutRoutineSetRow: View {
     private var setTypeMenuItems: some View {
         Picker("Set Type", selection: setTagBinding) {
             Label("Normal Set", systemImage: "number").tag(WorkoutSetTag?.none)
-            ForEach(WorkoutRoutineSet.supportedTags, id: \.self) { tag in
+            ForEach(PlanSet.supportedTags, id: \.self) { tag in
                 Label(tag.title.capitalized, systemImage: setTypeIcon(for: tag))
                     .tag(WorkoutSetTag?.some(tag))
             }
@@ -1288,7 +1288,7 @@ private struct WorkoutRoutineSetRow: View {
                 PlateCalculatorView(
                     unit: settingsStore.weightUnit,
                     initialTarget: plateCalculatorTarget,
-                    exerciseKey: routineSet.workoutRoutineExercise?.exerciseUuid?.uuidString,
+                    exerciseKey: routineSet.planExercise?.exerciseUuid?.uuidString,
                     onClose: { showingPlateCalculator = false },
                     onApply: { value in
                         routineSet.weightValue = WeightUnit.convert(

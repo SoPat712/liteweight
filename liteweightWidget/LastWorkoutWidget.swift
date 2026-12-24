@@ -25,7 +25,7 @@ private struct FinishedWorkout {
 
     /// The newest finished workout in the database.
     static func newest() -> FinishedWorkout? {
-        guard WorkoutDataStorage.shared.isLoaded else { return nil }
+        guard WorkoutStore.shared.isLoaded else { return nil }
 
         // Only the two dates are read, not whole workouts.
         let request = NSFetchRequest<NSDictionary>(entityName: "Workout")
@@ -36,7 +36,7 @@ private struct FinishedWorkout {
         request.fetchLimit = 1
 
         // WidgetKit may ask on any thread, so this can't use the main context.
-        let context = WorkoutDataStorage.shared.persistentContainer.newBackgroundContext()
+        let context = WorkoutStore.shared.persistentContainer.newBackgroundContext()
         return context.performAndWait {
             do {
                 guard let row = try context.fetch(request).first,

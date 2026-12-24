@@ -272,7 +272,7 @@ private enum PPLSampleProgram {
     }
 
     static func add(in context: NSManagedObjectContext) throws -> String {
-        let existing = try context.fetch(WorkoutRoutine.fetchRequest())
+        let existing = try context.fetch(TrainingPlan.fetchRequest())
         let existingNames = Set(existing.compactMap(\.title).map(ExerciseCatalogMetadata.nameKey))
         let specifications = workouts
         let missing = specifications.filter { !existingNames.contains(ExerciseCatalogMetadata.nameKey($0.title)) }
@@ -285,28 +285,23 @@ private enum PPLSampleProgram {
         let builtInCatalog = CatalogLookup(store.builtInExercises)
         let customCatalog = CatalogLookup(store.customExercises)
         var unmatched = [String]()
-        let plans = try context.fetch(WorkoutPlan.fetchRequest())
         try context.persistMutation(save: { try context.save() }) {
-            let folder = plans.first { ExerciseCatalogMetadata.nameKey($0.title ?? "") == "ppl" }
-                ?? WorkoutPlan.create(context: context)
-            folder.title = "PPL"
             for specification in missing {
-                let routine = WorkoutRoutine.create(context: context)
+                let routine = TrainingPlan.create(context: context)
                 routine.title = specification.title
-                routine.workoutPlan = folder
-                var members = [(ExerciseSpec, WorkoutRoutineExercise)]()
+                var members = [(ExerciseSpec, PlanExercise)]()
                 for spec in specification.exercises {
                     guard let catalogExercise = match(spec.movement, in: builtInCatalog)
                         ?? match(spec.movement, in: customCatalog) else {
                         unmatched.append("\(specification.title): \(spec.movement.names[0])")
                         continue
                     }
-                    let exercise = WorkoutRoutineExercise.create(context: context)
+                    let exercise = PlanExercise.create(context: context)
                     exercise.exerciseUuid = catalogExercise.uuid
                     exercise.comment = spec.note
                     exercise.restTimerDurationValue = spec.isMainLift ? 180 : 90
-                    let sets = (0..<spec.sets).map { index -> WorkoutRoutineSet in
-                        let set = WorkoutRoutineSet.create(context: context)
+                    let sets = (0..<spec.sets).map { index -> PlanSet in
+                        let set = PlanSet.create(context: context)
                         let isAMRAP = spec.isMainLift && index == spec.sets - 1
                         set.minRepetitionsValue = spec.minReps
                         set.maxRepetitionsValue = isAMRAP ? nil : spec.maxReps
@@ -314,7 +309,7 @@ private enum PPLSampleProgram {
                         if isAMRAP { set.comment = "AMRAP (5+), good form." }
                         return set
                     }
-                    exercise.workoutRoutineSets = NSOrderedSet(array: sets)
+                    exercise.planSets = NSOrderedSet(array: sets)
                     members.append((spec, exercise))
                 }
                 for group in Set(members.compactMap { $0.0.superset }) {
@@ -326,7 +321,7 @@ private enum PPLSampleProgram {
                         exercise.restTimerDurationValue = 60
                     }
                 }
-                routine.workoutRoutineExercises = NSOrderedSet(array: members.map { $0.1 })
+                routine.planExercises = NSOrderedSet(array: members.map { $0.1 })
             }
         }
 
@@ -345,7 +340,7 @@ private enum PPLSampleProgram {
 /// every screen can be reviewed with realistic content.
 enum LiteweightSampleDataSeeder {
     static func seed(reset: Bool, includeActiveWorkout: Bool = false) {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         let unit = SettingsStore.shared.weightUnit
 
         if reset {
@@ -360,7 +355,7 @@ enum LiteweightSampleDataSeeder {
     /// Marks sample history as saved to Apple Health, every fourth as recorded by the Watch,
     /// so Settings › Apple Health can be reviewed with content (build 119).
     static func markSavedToHealth() {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        let context = WorkoutStore.shared.viewContext
         let request: NSFetchRequest<Workout> = Workout.fetchRequest()
         request.predicate = NSPredicate(format: "isCurrentWorkout == NO")
         request.sortDescriptors = [NSSortDescriptor(keyPath: \Workout.start, ascending: false)]
@@ -375,8 +370,7 @@ enum LiteweightSampleDataSeeder {
         for workout in (try? context.fetch(request)) ?? [] {
             context.delete(workout)
         }
-        let planRequest: NSFetchRequest<WorkoutPlan> = WorkoutPlan.fetchRequest()
-        for plan in (try? context.fetch(planRequest)) ?? [] {
+        for plan in (try? context.fetch(TrainingPlan.listFetchRequest)) ?? [] {
             context.delete(plan)
         }
         context.saveOrCrash()
@@ -435,7 +429,7 @@ enum LiteweightImportedDataSmokeCheck {
                 guard condition else { throw CheckFailure(message: label) }
                 checks.append(label)
             }
-            let container = NSPersistentContainer(name: "ImportedDataSmoke", managedObjectModel: WorkoutDataStorage.model)
+            let container = NSPersistentContainer(name: "ImportedDataSmoke", managedObjectModel: WorkoutStore.model)
             let description = NSPersistentStoreDescription()
             description.type = NSInMemoryStoreType
             description.shouldAddStoreAsynchronously = false

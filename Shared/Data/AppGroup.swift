@@ -36,7 +36,10 @@ enum AppGroup {
         return url
     }()
 
-    static let workoutStoreURL = supportURL.appending(path: "WorkoutData.sqlite", directoryHint: .notDirectory)
+    static let workoutStoreURL = supportURL.appending(path: "TrainingLog.sqlite", directoryHint: .notDirectory)
+
+    /// Where the workouts were before `workoutStoreURL`. Only read, once, and then left as it is.
+    static let oldWorkoutStoreURL = supportURL.appending(path: "WorkoutData.sqlite", directoryHint: .notDirectory)
 
     static let customExercisesURL = supportURL.appending(path: "custom_exercises.json", directoryHint: .notDirectory)
 

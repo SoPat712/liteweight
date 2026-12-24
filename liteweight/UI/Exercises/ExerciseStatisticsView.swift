@@ -32,13 +32,13 @@ struct ExerciseStatisticsView: View {
 
     private var completedWorkoutExercises: [WorkoutExercise] {
         history.filter { session in
-            (session.numberOfCompletedSets ?? 0) > 0 &&
+            session.numberOfCompletedSets > 0 &&
                 (selectedTimeFrame.from.map { (session.workout?.start ?? .distantPast) >= $0 } ?? true)
         }
     }
 
     private var completedSets: Int {
-        completedWorkoutExercises.reduce(0) { $0 + ($1.numberOfCompletedSets ?? 0) }
+        completedWorkoutExercises.reduce(0) { $0 + $1.numberOfCompletedSets }
     }
 
     private var lastSessionDate: Date? {
@@ -265,7 +265,7 @@ struct ExerciseInlineProgressView: View {
         ExerciseProgressData(exercise: exercise, workoutExercises: Array(history), settingsStore: settingsStore)
     }
     private var completedHistory: [WorkoutExercise] {
-        history.filter { ($0.numberOfCompletedSets ?? 0) > 0 }
+        history.filter { $0.numberOfCompletedSets > 0 }
     }
 
     var body: some View {
@@ -478,7 +478,7 @@ struct ExerciseRecentHistorySection: View {
     }
 
     private var completedHistory: [WorkoutExercise] {
-        history.filter { ($0.numberOfCompletedSets ?? 0) > 0 }
+        history.filter { $0.numberOfCompletedSets > 0 }
     }
 
     var body: some View {
@@ -742,7 +742,7 @@ struct ExerciseProgressData {
     }
 
     private func completedSets(for workoutExercise: WorkoutExercise) -> [WorkoutSet] {
-        (workoutExercise.workoutSets?.array as? [WorkoutSet] ?? []).filter(\.isCompleted)
+        workoutExercise.sets.filter(\.isCompleted)
     }
 
     private func formatDuration(_ seconds: Double) -> String {
