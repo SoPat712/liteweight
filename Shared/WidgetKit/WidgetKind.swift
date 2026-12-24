@@ -27,7 +27,7 @@ enum WorkoutLiveActivityArtwork {
         #if DEBUG && targetEnvironment(simulator)
         return "group.me.joshpatra.liteweight.simulator"
         #else
-        return FileManager.appGroupIdentifier
+        return AppGroup.identifier
         #endif
     }
 

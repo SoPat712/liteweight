@@ -325,26 +325,6 @@ class GeneralTests: XCTestCase {
         }
     }
 
-    func testUniq() {
-        var array = ["Hello","Me","That","Me","Hello","Me","as","the"]
-        
-        let arrayUniqed = array.uniqed()
-        XCTAssertEqual(arrayUniqed, ["Hello","Me","That","as","the"])
-        
-        array.uniq()
-        XCTAssertEqual(array, arrayUniqed)
-    }
-    
-    func testSortByFrequency() {
-        var array = ["Hello","Me","That","Me","Hello","Me"]
-        
-        let arraySorted = array.sortedByFrequency()
-        XCTAssertEqual(arraySorted, ["That", "Hello", "Hello", "Me", "Me", "Me"])
-        
-        array.sortByFrequency()
-        XCTAssertEqual(array, arraySorted)
-    }
-
     func testWeightUnitConversion() {
         // correct conversion
         XCTAssertEqual(WeightUnit.convert(weight: 20, from: .metric, to: .imperial).rounded(), 44)

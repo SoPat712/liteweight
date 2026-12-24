@@ -109,7 +109,8 @@ extension UserDefaults {
             self.set(newValue, forKey: SettingsKeys.maxRepetitionsOneRepMax.rawValue)
         }
         get {
-            (self.value(forKey: SettingsKeys.maxRepetitionsOneRepMax.rawValue) as? Int)?.clamped(to: maxRepetitionsOneRepMaxValues) ?? 5 // default 5
+            guard let stored = object(forKey: SettingsKeys.maxRepetitionsOneRepMax.rawValue) as? Int else { return 5 }
+            return min(max(stored, maxRepetitionsOneRepMaxValues.lowerBound), maxRepetitionsOneRepMaxValues.upperBound)
         }
     }
     

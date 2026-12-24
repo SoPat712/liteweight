@@ -30,8 +30,8 @@ struct ContentView : View {
     private var inspectionCompletedWorkouts: FetchedResults<Workout>
     #endif
 
-    @State private var restoreResult: IdentifiableHolder<Result<Void, Error>>?
-    @State private var restoreBackupData: IdentifiableHolder<Data>?
+    @State private var restoreResult: SheetItem<Result<Void, Error>>?
+    @State private var restoreBackupData: Data?
     @State private var hevyImportOutcome: HevyCSVImportOutcome?
     @State private var watchOpenError: String?
     @State private var openedWatchWorkoutID: UUID?
@@ -77,7 +77,7 @@ struct ContentView : View {
             }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name.RestoreFromBackup)) { output in
                 guard let backupData = output.userInfo?[restoreFromBackupDataUserInfoKey] as? Data else { return }
-                self.restoreBackupData = IdentifiableHolder(value: backupData)
+                restoreBackupData = backupData
             }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name.ImportHevyCSV)) { output in
                 if let error = output.userInfo?[importHevyCSVErrorUserInfoKey] as? Error {
@@ -163,14 +163,14 @@ struct ContentView : View {
     }
 
     private func restoreIncomingBackup() {
-        guard let data = restoreBackupData?.value else { return }
+        guard let data = restoreBackupData else { return }
         restoreBackupData = nil
         RestoreActionSheet.restore(
             context: WorkoutDataStorage.shared.persistentContainer.viewContext,
             exerciseStore: ExerciseStore.shared,
             data: { data }
         ) { result in
-            restoreResult = IdentifiableHolder(value: result)
+            restoreResult = SheetItem(value: result)
         }
     }
 

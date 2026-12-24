@@ -83,7 +83,7 @@ struct DeveloperSettings: View {
             Section {
                 LabeledContent("Database", value: databaseSummary)
                 Button("Share Database Snapshot", systemImage: "square.and.arrow.up") {
-                    shareFile(url: WorkoutDataStorage.groupStoreURL)
+                    shareFile(url: AppGroup.workoutStoreURL)
                 }
             } header: {
                 Text("Diagnostics")
@@ -124,7 +124,7 @@ struct DeveloperSettings: View {
     }
 
     private var databaseSummary: String {
-        let url = WorkoutDataStorage.groupStoreURL
+        let url = AppGroup.workoutStoreURL
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               let size = attributes[.size] as? NSNumber else {
             return url.lastPathComponent

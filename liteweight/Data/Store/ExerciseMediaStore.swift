@@ -57,7 +57,7 @@ final class ExerciseMediaStore {
     }
 
     private var directoryURL: URL {
-        cacheDirectoryOverride ?? fileManager.appGroupContainerApplicationSupportURL
+        cacheDirectoryOverride ?? AppGroup.supportURL
             .appendingPathComponent("ExerciseMedia", isDirectory: true)
     }
 

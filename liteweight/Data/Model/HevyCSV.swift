@@ -176,7 +176,7 @@ enum HevyImportedWorkouts {
     }
 
     static func remove(in context: NSManagedObjectContext, save: (() throws -> Void)? = nil) throws -> Int {
-        try context.performAndWait { context in
+        try context.performAndWait {
             let workouts = try fetch(in: context)
             return try context.persistMutation(save: { try save?() ?? context.save() }) {
                 delete(workouts, in: context)
@@ -415,7 +415,7 @@ enum HevyCSV {
             try bodyMetricsStore.stageReplacement(with: $0.entries)
         }
 
-        return try context.performAndWait { context in
+        return try context.performAndWait {
             let request: NSFetchRequest<Workout> = Workout.fetchRequest()
             request.predicate = NSPredicate(format: "\(#keyPath(Workout.isCurrentWorkout)) != %@", NSNumber(value: true))
             let workoutsToReplace = replacingImportedWorkouts ? try HevyImportedWorkouts.fetch(in: context) : []

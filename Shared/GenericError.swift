@@ -1,23 +1,9 @@
-//
-//  GenericError.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 28.03.20.
-//  Copyright © 2020 Karim Abou Zeid Software. All rights reserved.
-//
+// An error that is only a text to show.
 
 import Foundation
 
-struct GenericError: Error {
-    private let _description: String
-    
-    init(description: String) {
-        _description = description
-    }
-}
+struct GenericError: LocalizedError {
+    let description: String
 
-extension GenericError: LocalizedError {
-    var errorDescription: String? {
-        _description
-    }
+    var errorDescription: String? { description }
 }

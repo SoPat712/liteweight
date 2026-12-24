@@ -33,16 +33,15 @@ struct CustomExercisesView: View {
         }
     }
     
-    private func sheetView(type: SheetType) -> AnyView {
+    @ViewBuilder
+    private func sheetView(type: SheetType) -> some View {
         switch type {
         case .createCustomExercise:
-            return CreateCustomExerciseSheet()
+            CreateCustomExerciseSheet()
                 .environmentObject(exerciseStore)
-                .typeErased
         case .editCustomExercise(let exercise):
-            return EditCustomExerciseSheet(exercise: exercise)
+            EditCustomExerciseSheet(exercise: exercise)
                 .environmentObject(exerciseStore)
-                .typeErased
         }
     }
     

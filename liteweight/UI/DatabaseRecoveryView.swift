@@ -25,9 +25,9 @@ enum DatabaseRecovery {
 
     /// The database, the two files SQLite keeps next to it, and what is stored in files of its own.
     static var files: [URL] {
-        let url = WorkoutDataStorage.groupStoreURL
+        let url = AppGroup.workoutStoreURL
         return (["", "-wal", "-shm"].map { URL(fileURLWithPath: url.path + $0) }
-            + [LiteweightBackup.BodyMeasurementStorage.fileURL(for: .appGroup), ExerciseStore.customExercisesURL]
+            + [LiteweightBackup.BodyMeasurementStorage.fileURL(for: .appGroup), AppGroup.customExercisesURL]
             .compactMap { $0 })
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }

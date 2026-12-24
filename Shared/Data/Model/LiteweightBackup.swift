@@ -31,7 +31,7 @@ enum LiteweightBackup {
     enum BodyMeasurementStorage {
         static func fileURL(for defaults: UserDefaults) -> URL? {
             guard defaults === UserDefaults.appGroup else { return nil }
-            return FileManager.default.appGroupContainerApplicationSupportURL
+            return AppGroup.supportURL
                 .appendingPathComponent("BodyMeasurements").appendingPathExtension("json")
         }
 

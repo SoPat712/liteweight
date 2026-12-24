@@ -75,7 +75,7 @@ struct ThisWeekWidgetSummary {
 enum ThisWeekWidgetCache {
     private static var fileURL: URL? {
         // Use the real shared group, never a process-local development fallback.
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: FileManager.appGroupIdentifier)?
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.identifier)?
             .appendingPathComponent("Library", isDirectory: true)
             .appendingPathComponent("Caches", isDirectory: true)
             .appendingPathComponent("ThisWeekWidget-v1.json")
@@ -93,7 +93,7 @@ enum ThisWeekWidgetCache {
     }
 
     static var displayUnit: UnitMass {
-        let stored = UserDefaults(suiteName: FileManager.appGroupIdentifier)?.string(forKey: "weightUnit")
+        let stored = UserDefaults(suiteName: AppGroup.identifier)?.string(forKey: "weightUnit")
         let metric = stored.map { $0 == "metric" } ?? Locale.current.usesMetricSystem
         return metric ? .kilograms : .pounds
     }

@@ -135,7 +135,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 }
             }
         } else if let urlContext = urlContexts.first(where: { $0.url.isDeepLinkURL }) {
-            if urlContext.url.host == DeepLink.startWorkout.rawValue {
+            if DeepLink(url: urlContext.url) == .startWorkout {
                 let context = WorkoutDataStorage.shared.persistentContainer.viewContext
                 do {
                     let count = try context.count(for: Workout.currentWorkoutFetchRequest)
@@ -214,7 +214,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
-        OSLog.default.trace()
         guard WorkoutDataStorage.shared.isLoaded else { return }
         // Called as the scene transitions from the background to the foreground.
         // Use this method to undo the changes made on entering the background.

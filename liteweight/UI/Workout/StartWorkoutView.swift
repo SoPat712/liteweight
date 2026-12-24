@@ -1629,7 +1629,7 @@ private struct WorkoutPlanDetailView: View {
                             WorkoutDetailView(workout: workout)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(Workout.dateFormatter.string(from: workout.start, fallback: "Unknown date"))
+                                Text(workout.start.map { Workout.dateFormatter.string(from: $0) } ?? "Unknown date")
                                 (Text("^[\(workout.numberOfCompletedSets ?? 0) set](inflect: true)").foregroundColor(LiteweightTheme.metricSets)
                                  + Text(" · ").foregroundColor(LiteweightTheme.secondaryText)
                                  + volumeText(workout.trackedCompletedVolume)

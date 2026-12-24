@@ -23,7 +23,7 @@ extension WorkoutDataStorage {
     private static var endChangedSubject = PassthroughSubject<(Date?, UUID), Never>()
     
     static let shared: WorkoutDataStorage = {
-        var storeURL = groupStoreURL
+        var storeURL = AppGroup.workoutStoreURL
         #if DEBUG
         // Looks at the screen for a database that won't open, without touching the real one.
         if ProcessInfo.processInfo.arguments.contains("-liteweightInspectDatabaseRecovery") {

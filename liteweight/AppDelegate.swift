@@ -18,13 +18,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     private var protectedDataObserver: NSObjectProtocol?
     private var planWeightObserver: NSObjectProtocol?
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // TODO: remove in future when every user should've been migrated
-        ExerciseStore.migrateCustomExercisesToAppGroupIfNecessary()
-        WorkoutDataStorage.migrateToAppGroupIfNecessary()
         guard DatabaseRecovery.openDatabase() else { return true }
-        SettingsStore.migrateToAppGroupIfNecessary()
         SettingsStore.resetHealthTestModeForRealUseIfNeeded()
-        ExerciseStore.migrateHiddenExercisesToAppGroupIfNecessary()
         LiteweightSoundPlayer.shared.preload()
         LiteweightTips.configure()
         planWeightObserver = NotificationCenter.default.addObserver(

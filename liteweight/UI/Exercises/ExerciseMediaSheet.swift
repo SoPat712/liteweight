@@ -105,8 +105,8 @@ struct ExerciseMediaSheet: View {
 
                 if currentRemoteMediaURL == nil || loadedRemoteMediaURL != currentRemoteMediaURL {
                     if currentRemoteMediaURL == nil, !currentExercise.pdfPaths.isEmpty {
-                        AnimatedImageView(
-                            uiImages: exerciseImages(width: geometry.size.width, height: geometry.size.height),
+                        ExerciseImageLoop(
+                            images: exerciseImages(width: geometry.size.width, height: geometry.size.height),
                             duration: 2,
                             contentKey: currentExercise.uuid.uuidString
                         )

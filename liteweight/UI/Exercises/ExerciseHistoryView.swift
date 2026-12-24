@@ -100,7 +100,7 @@ struct ExerciseHistoryView: View {
                 ExerciseHistorySetRow(set: set, index: index)
             }
         } header: {
-            Text(Workout.dateFormatter.string(from: workoutExercise.workout?.start, fallback: "Unknown date"))
+            Text(workoutExercise.workout?.start.map { Workout.dateFormatter.string(from: $0) } ?? "Unknown date")
         } footer: {
             (Text("\(completedCount)").font(.liteweightMetric(.footnote, weight: .semibold)).foregroundColor(LiteweightTheme.metricSets)
                 + Text(" of ")

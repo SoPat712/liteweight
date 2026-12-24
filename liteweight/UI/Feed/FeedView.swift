@@ -2808,16 +2808,16 @@ private struct PinnedChartSelectorSheet: View {
     
     @State private var selectedExercise: Exercise? = nil
 
-    @ObservedObject private var filter: ExerciseGroupFilter
+    @ObservedObject private var filter: ExerciseListFilter
     
     init(exercises: [Exercise], onSelection: @escaping (PinnedChart) -> Void) {
-        filter = ExerciseGroupFilter(exerciseGroups: ExerciseStore.splitIntoMuscleGroups(exercises: exercises))
+        filter = ExerciseListFilter(groups: ExerciseStore.splitIntoMuscleGroups(exercises: exercises))
         self.onSelection = onSelection
     }
     
     private func resetAndDismiss() {
         dismiss()
-        self.filter.filter = ""
+        filter.query = ""
     }
 
     private func isAvailable(_ measurementType: WorkoutExerciseChartData.MeasurementType, for exercise: Exercise) -> Bool {
@@ -2833,12 +2833,12 @@ private struct PinnedChartSelectorSheet: View {
     
     var body: some View {
         NavigationStack {
-            ExerciseSingleSelectionView(exerciseGroups: filter.exerciseGroups) { exercise in
+            ExerciseSingleSelectionView(exerciseGroups: filter.groups) { exercise in
                 selectedExercise = exercise
             }
             .navigationTitle("Pin Chart")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $filter.filter, prompt: "Search exercises")
+            .searchable(text: $filter.query, prompt: "Search exercises")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { resetAndDismiss() }
