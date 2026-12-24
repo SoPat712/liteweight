@@ -818,11 +818,4 @@ final class WorkoutStartRulerTests: XCTestCase {
         let hours = WorkoutStartRulerScale(lower: time(14, 35), upper: time(18, 30), calendar: calendar).labels()
         XCTAssertEqual(hours, [time(15, 0), time(16, 0), time(17, 0)])
     }
-
-    func testDurationTitleMatchesTheLoggerPill() {
-        XCTAssertEqual(EditCurrentWorkoutTimeView.durationTitle(42), "0:42")
-        XCTAssertEqual(EditCurrentWorkoutTimeView.durationTitle(38 * 60 + 12), "38:12")
-        XCTAssertEqual(EditCurrentWorkoutTimeView.durationTitle(71 * 60 + 2), "1:11:02")
-        XCTAssertEqual(EditCurrentWorkoutTimeView.durationTitle(-5), "0:00")
-    }
 }

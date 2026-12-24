@@ -4,9 +4,9 @@ import HealthKit
 
 extension HealthManager {
     var workoutConfiguration: HKWorkoutConfiguration {
-        let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .traditionalStrengthTraining
-        return configuration
+        let strengthTraining = HKWorkoutConfiguration()
+        strengthTraining.activityType = .traditionalStrengthTraining
+        return strengthTraining
     }
 
     /// How many workouts an export pass created, deleted and modified in Health.

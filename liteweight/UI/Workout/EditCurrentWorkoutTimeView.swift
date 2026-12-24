@@ -180,7 +180,7 @@ struct EditCurrentWorkoutTimeView: View {
     }
 
     private func clockFace(end: Date) -> some View {
-        let duration = Self.durationTitle(end.timeIntervalSince(draftStart))
+        let duration = workoutClockText(end.timeIntervalSince(draftStart))
         return VStack(spacing: 4) {
             Text(duration)
                 .font(.liteweightMetric(.largeTitle))
@@ -197,7 +197,7 @@ struct EditCurrentWorkoutTimeView: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Duration")
-        .accessibilityValue("\(Self.spokenDuration(end.timeIntervalSince(draftStart))), \(caption)")
+        .accessibilityValue("\(spokenWorkoutDuration(end.timeIntervalSince(draftStart))), \(caption)")
     }
 
     private var caption: String {
@@ -384,32 +384,6 @@ struct EditCurrentWorkoutTimeView: View {
 
     private static func sameMinute(_ lhs: Date, _ rhs: Date) -> Bool {
         Calendar.current.compare(lhs, to: rhs, toGranularity: .minute) == .orderedSame
-    }
-
-    private static let durationFormatter: DateComponentsFormatter = {
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .positional
-        formatter.allowedUnits = [.hour, .minute, .second]
-        formatter.zeroFormattingBehavior = .dropLeading
-        return formatter
-    }()
-
-    private static let spokenFormatter: DateComponentsFormatter = {
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .full
-        formatter.allowedUnits = [.hour, .minute]
-        return formatter
-    }()
-
-    /// The logger pill's format: "0:42", "38:12", "1:11:02".
-    static func durationTitle(_ interval: TimeInterval) -> String {
-        let duration = max(0, interval)
-        if duration < 60 { return String(format: "0:%02d", Int(duration)) }
-        return durationFormatter.string(from: duration) ?? "0:00"
-    }
-
-    private static func spokenDuration(_ interval: TimeInterval) -> String {
-        spokenFormatter.string(from: max(60, interval)) ?? ""
     }
 }
 

@@ -161,9 +161,7 @@ struct SettingsView: View {
     }
 
     private var versionString: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
-        return "liteweight \(version) (\(build))"
+        "liteweight \(AppVersion.text)"
     }
 
     private func loadWorkoutStats() {
@@ -932,7 +930,7 @@ struct CalendarWorkoutRow: View {
 
     private var durationText: String {
         guard let duration = workout.duration else { return "—" }
-        return Workout.durationFormatter.string(from: duration) ?? "—"
+        return workoutDurationText(duration)
     }
 
     private var volumeText: String {

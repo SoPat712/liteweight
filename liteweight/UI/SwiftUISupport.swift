@@ -1323,64 +1323,6 @@ extension View {
     }
 }
 
-extension View {
-    @ViewBuilder
-    func listStyleCompat_InsetGroupedListStyle() -> some View {
-        if #available(iOS 14.0, *) {
-            listStyle(InsetGroupedListStyle())
-        } else {
-            listStyle(GroupedListStyle())
-        }
-    }
-}
-
-extension View {
-    @ViewBuilder
-    func redacted_compat() -> some View {
-        if #available(iOS 14.0, *) {
-            redacted(reason: .placeholder)
-        }
-    }
-}
-
-extension View {
-    /// Applies a modifier to a view conditionally.
-    ///
-    /// - Parameters:
-    ///   - condition: The condition to determine if the content should be applied.
-    ///   - content: The modifier to apply to the view.
-    /// - Returns: The modified view.
-    @ViewBuilder func modifier<T: View>(
-        if condition: @autoclosure () -> Bool,
-        then content: (Self) -> T
-    ) -> some View {
-        if condition() {
-            content(self)
-        } else {
-            self
-        }
-    }
-    
-    /// Applies a modifier to a view conditionally.
-    ///
-    /// - Parameters:
-    ///   - condition: The condition to determine the content to be applied.
-    ///   - trueContent: The modifier to apply to the view if the condition passes.
-    ///   - falseContent: The modifier to apply to the view if the condition fails.
-    /// - Returns: The modified view.
-    @ViewBuilder func modifier<TrueContent: View, FalseContent: View>(
-        if condition: @autoclosure () -> Bool,
-        then trueContent: (Self) -> TrueContent,
-        else falseContent: (Self) -> FalseContent
-    ) -> some View {
-        if condition() {
-            trueContent(self)
-        } else {
-            falseContent(self)
-        }
-    }
-}
-
 /// Normalizes catalog muscle names for the detail and live-workout maps.
 func liteweightMapMuscle(_ rawName: String) -> Muscle? {
     switch rawName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) {

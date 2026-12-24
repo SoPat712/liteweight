@@ -247,10 +247,10 @@ struct ExerciseRemoteMediaView: UIViewRepresentable {
     }
 }
 
-struct ExerciseDetailView : View {
-    @EnvironmentObject var settingsStore: SettingsStore
-    @EnvironmentObject var exerciseStore: ExerciseStore
+struct ExerciseDetailView: View {
     @Environment(\.managedObjectContext) var managedObjectContext
+    @EnvironmentObject var exerciseStore: ExerciseStore
+    @EnvironmentObject var settingsStore: SettingsStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title) private var scaledHeaderThumbnailSize: CGFloat = 88

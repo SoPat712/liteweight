@@ -1586,14 +1586,7 @@ extension WatchConnectionManager {
     private func defaultRestTimerDuration(
         for workoutExercise: WorkoutExercise
     ) -> TimeInterval {
-        switch workoutExercise.exercise(in: ExerciseStore.shared.exercises)?.type {
-        case .barbell:
-            return SettingsStore.shared.defaultRestTimeBarbellBased
-        case .dumbbell:
-            return SettingsStore.shared.defaultRestTimeDumbbellBased
-        default:
-            return SettingsStore.shared.defaultRestTime
-        }
+        SettingsStore.shared.restTime(for: workoutExercise.exercise(in: ExerciseStore.shared.exercises)?.type)
     }
 
     private func apply(_ snapshot: WatchWorkoutSnapshot, to workout: Workout) {
@@ -2502,19 +2495,7 @@ extension WatchConnectionManager {
         static func jpeg(for exercise: Exercise) -> Data? {
             guard let path = exercise.pdfPaths.first else { return nil }
             let url = ExerciseStore.defaultBuiltInExercisesResourceURL.appendingPathComponent(path)
-            guard let document = CGPDFDocument(url as CFURL), let page = document.page(at: 1) else { return nil }
-            let pageRect = page.getBoxRect(.mediaBox)
-            let edge: CGFloat = 120
-            let scale = min(edge / pageRect.width, edge / pageRect.height)
-            let renderSize = CGSize(width: pageRect.width * scale, height: pageRect.height * scale)
-            let renderer = UIGraphicsImageRenderer(size: renderSize)
-            let image = renderer.image { context in
-                UIColor.white.setFill()
-                context.fill(CGRect(origin: .zero, size: renderSize))
-                context.cgContext.translateBy(x: 0, y: renderSize.height)
-                context.cgContext.scaleBy(x: scale, y: -scale)
-                context.cgContext.drawPDFPage(page)
-            }
+            guard let image = DiagramImage.render(url, fitting: CGSize(width: 120, height: 120), background: .white) else { return nil }
             return image.jpegData(compressionQuality: 0.72)
         }
     }

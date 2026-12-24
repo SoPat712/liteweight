@@ -29,7 +29,7 @@ struct TrainingDayRecapView: View {
     private var sessions: [TrainingSessionSnapshot] { history.snapshot.byDay[calendar.startOfDay(for: date)] ?? [] }
     private var sets: Int { sessions.reduce(0) { $0 + $1.setCount } }
     private var volume: Double { sessions.reduce(0) { $0 + $1.volume } }
-    private var duration: String { Workout.durationFormatter.string(from: sessions.reduce(0) { $0 + $1.duration }) ?? "0m" }
+    private var duration: String { workoutDurationText(sessions.reduce(0) { $0 + $1.duration }) }
     private var muscleSets: [(name: String, count: Int)] {
         var counts: [String: Int] = [:]
         for session in sessions {
@@ -75,7 +75,7 @@ struct TrainingDayRecapView: View {
                                 Text(session.displayTitle(in: exercises)).font(.headline)
                                 Text(session.date.formatted(date: .omitted, time: .shortened))
                                     .font(.subheadline).foregroundStyle(LiteweightTheme.secondaryText)
-                                LiteweightWorkoutMetricLine(duration: Workout.durationFormatter.string(from: session.duration) ?? "0m",
+                                LiteweightWorkoutMetricLine(duration: workoutDurationText(session.duration),
                                     sets: session.setCount,
                                     volume: WeightUnit.convert(weight: session.volume, from: .metric, to: settings.weightUnit).formatted(.number.precision(.fractionLength(0))), unit: settings.weightUnit.unit.symbol)
                                 if let effort = session.effort {

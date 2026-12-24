@@ -259,12 +259,3 @@ extension WatchSettingsView {
         WCSession.isSupported()
     }
 }
-
-struct WatchSettingsView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationView {
-            WatchSettingsView()
-                .environmentObject(SettingsStore.shared)
-        }
-    }
-}

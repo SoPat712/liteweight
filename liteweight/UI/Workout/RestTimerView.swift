@@ -224,11 +224,3 @@ extension RestTimerStore {
         return requested < minimum
     }
 }
-
-#if DEBUG
-struct RestTimerView_Previews: PreviewProvider {
-    static var previews: some View {
-        RestTimerView().environmentObject(RestTimerStore.shared)
-    }
-}
-#endif

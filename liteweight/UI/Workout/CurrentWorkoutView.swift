@@ -1527,9 +1527,8 @@ struct CurrentWorkoutView: View {
             exercise.restTimerDurationValue = 5
             for set in previous where set.tagValue != .warmUp {
                 set.weightValue = weight
+                (set.minTargetRepetitionsValue, set.maxTargetRepetitionsValue) = (5, 5)
                 set.repetitionsValue = 5
-                set.minTargetRepetitionsValue = 5
-                set.maxTargetRepetitionsValue = 5
                 set.isCompleted = true
             }
             for set in workoutSets(for: exercise) {
@@ -2613,12 +2612,7 @@ struct CurrentWorkoutView: View {
                 : (set.maxTargetRepetitionsValue.map(Int.init) ?? set.minTargetRepetitionsValue.map(Int.init)))
             return LoggerSetSnapshot(set, fields: entry?.fields ?? [], targets: targets)
         }
-        let defaultRest: TimeInterval
-        switch exercise?.type {
-        case .barbell: defaultRest = settingsStore.defaultRestTimeBarbellBased
-        case .dumbbell: defaultRest = settingsStore.defaultRestTimeDumbbellBased
-        default: defaultRest = settingsStore.defaultRestTime
-        }
+        let defaultRest = settingsStore.restTime(for: exercise?.type)
         return LoggerExerciseInput(
             exerciseID: workoutExercise.exerciseUuid, exercise: exercise, sets: sets,
             history: latestHistorySets(for: workoutExercise).map { LoggerSetSnapshot($0) },
@@ -3256,7 +3250,7 @@ struct CurrentWorkoutView: View {
         } header: {
             Text("Timing")
         } footer: {
-            Text("Duration stays \(workoutDurationFormatter.string(from: finishDuration) ?? "0:00"); the finish time becomes \(finishEndDate.formatted(date: .omitted, time: .shortened)).")
+            Text("Duration stays \(workoutClockText(finishDuration)); the finish time becomes \(finishEndDate.formatted(date: .omitted, time: .shortened)).")
         }
     }
 
@@ -3368,19 +3362,7 @@ struct CurrentWorkoutView: View {
         .presentationDetents([.height(360), .medium])
         .presentationDragIndicator(.visible)    }
 
-    private let workoutDurationFormatter: DateComponentsFormatter = {
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .positional
-        formatter.allowedUnits = [.hour, .minute, .second]
-        formatter.zeroFormattingBehavior = .dropLeading
-        return formatter
-    }()
-
-    private var workoutDurationTitle: String {
-        let duration = max(0, workout.safeDuration)
-        if duration < 60 { return String(format: "0:%02d", Int(duration)) }
-        return workoutDurationFormatter.string(from: duration) ?? "0:00"
-    }
+    private var workoutDurationTitle: String { workoutClockText(workout.safeDuration) }
 
     private var completedTrackingSets: [WorkoutSet] {
         workoutExercises.flatMap { workoutSets(for: $0) }.filter(\.isCompleted)
@@ -3883,11 +3865,7 @@ struct CurrentWorkoutView: View {
     }
 
     private func workoutDefaultRestTimerDuration(for workoutExercise: WorkoutExercise) -> TimeInterval {
-        switch workoutExercise.exercise(in: exerciseStore.exercises)?.type {
-        case .barbell: return settingsStore.defaultRestTimeBarbellBased
-        case .dumbbell: return settingsStore.defaultRestTimeDumbbellBased
-        default: return settingsStore.defaultRestTime
-        }
+        settingsStore.restTime(for: workoutExercise.exercise(in: exerciseStore.exercises)?.type)
     }
 
     private func latestHistorySets(for workoutExercise: WorkoutExercise) -> [WorkoutSet] {
@@ -5436,9 +5414,7 @@ private struct FinishWorkoutRecordRow: View {
             Image(systemName: "trophy.fill")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(LiteweightTheme.achievementText)
-                .modifier(if: !reduceMotion) {
-                    $0.symbolEffect(.bounce, options: .nonRepeating, value: hasAppeared)
-                }
+                .symbolEffect(.bounce, options: .nonRepeating, value: hasAppeared && !reduceMotion)
                 .frame(width: 36, height: 36)
                 .background(LiteweightTheme.achievementContainer, in: Circle())
                 .accessibilityHidden(true)

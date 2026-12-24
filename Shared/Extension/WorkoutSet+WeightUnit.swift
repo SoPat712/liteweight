@@ -10,10 +10,6 @@ import Foundation
 import WorkoutDataKit
 
 extension WorkoutSet {
-    func displayTitle(weightUnit: WeightUnit) -> String {
-        displayTitle(unit: weightUnit.unit, formatter: weightUnit.formatter)
-    }
-
     var trackingData: SetTrackingType.SetData {
         .init(weight: weightValue, reps: Int(repetitionsValue), duration: durationValue, distance: distanceValue)
     }

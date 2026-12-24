@@ -78,12 +78,10 @@ struct AboutView: View {
     }
 
     private var versionString: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         #if DEBUG
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
-        return "\(version ?? "?") (\(build ?? "?"))"
+        return AppVersion.text
         #else
-        return version ?? "?"
+        return AppVersion.number
         #endif
     }
 }

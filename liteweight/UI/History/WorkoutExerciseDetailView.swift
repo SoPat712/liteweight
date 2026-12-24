@@ -629,14 +629,7 @@ struct WorkoutExerciseDetailView: View {
     }
 
     private var workoutDefaultRestTimerDuration: TimeInterval {
-        switch exercise?.type {
-        case .barbell:
-            return settingsStore.defaultRestTimeBarbellBased
-        case .dumbbell:
-            return settingsStore.defaultRestTimeDumbbellBased
-        default:
-            return settingsStore.defaultRestTime
-        }
+        settingsStore.restTime(for: exercise?.type)
     }
 
     private func setRestTimer(_ duration: TimeInterval?) {

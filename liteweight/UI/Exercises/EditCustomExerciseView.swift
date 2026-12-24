@@ -1,10 +1,4 @@
-//
-//  CreateCustomExerciseView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 17.09.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
+// The form for an exercise of your own, and the list to choose its muscles from.
 
 import SwiftUI
 import WorkoutDataKit
@@ -15,81 +9,22 @@ struct CustomExerciseSaveFailure: Identifiable {
 }
 
 struct EditCustomExerciseView: View {
-    struct ExerciseValues {
-        var title: String
-        var description: String
-        var muscles: Set<ExerciseMuscle>
-        var type: Exercise.ExerciseType
-        var stepsText: String = ""
-        var tipsText: String = ""
-
-        var steps: [String] {
-            Self.instructionItems(from: stepsText)
-        }
-
-        var tips: [String] {
-            Self.instructionItems(from: tipsText)
-        }
-
-        private static func instructionItems(from text: String) -> [String] {
-            text
-                .components(separatedBy: .newlines)
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-        }
-        
-        struct ExerciseMuscle: Hashable {
-            enum MuscleType: CaseIterable, Hashable {
-                case primary
-                case secondary
-
-                var title: String {
-                    switch self {
-                    case .primary: return "Primary"
-                    case .secondary: return "Secondary"
-                    }
-                }
-            }
-            
-            let type: MuscleType
-            let muscle: String
-        }
-    }
-    
-    @Binding var exerciseValues: ExerciseValues
+    @Binding var draft: CustomExerciseDraft
     @State private var selectionFeedback = 0
     var titleValidationMessage: String? = nil
     var onSelectMuscles: () -> Void = {}
     
-    private var primaryMuscles: [ExerciseValues.ExerciseMuscle] {
-        exerciseValues.muscles
-            .map { $0 }
-            .sorted { $0.shortDisplayTitle < $1.shortDisplayTitle }
-            .filter { $0.type == .primary }
-    }
-    
-    private var secondaryMuscles: [ExerciseValues.ExerciseMuscle] {
-        exerciseValues.muscles
-            .map { $0 }
-            .sorted { $0.shortDisplayTitle < $1.shortDisplayTitle }
-            .filter { $0.type == .secondary }
-    }
-
-    private var hasPrimaryMuscle: Bool {
-        !primaryMuscles.isEmpty
-    }
-
     var body: some View {
         Form {
             Section {
-                TextField("Name", text: $exerciseValues.title)
+                TextField("Name", text: $draft.title)
                     .textInputAutocapitalization(.words)
 
                 if #available(iOS 16, *) {
-                    TextField("Description", text: $exerciseValues.description, axis: .vertical)
+                    TextField("Description", text: $draft.description, axis: .vertical)
                         .lineLimit(1...4)
                 } else {
-                    TextField("Description", text: $exerciseValues.description)
+                    TextField("Description", text: $draft.description)
                 }
             } header: {
                 Text("Exercise")
@@ -106,7 +41,7 @@ struct EditCustomExerciseView: View {
                         Text("Muscles")
                             .foregroundStyle(LiteweightTheme.primaryText)
                         Spacer(minLength: 8)
-                        Text(muscleSummary)
+                        Text(draft.muscleSummary)
                             .foregroundStyle(LiteweightTheme.secondaryText)
                             .multilineTextAlignment(.trailing)
                         Image(systemName: "chevron.right")
@@ -119,14 +54,14 @@ struct EditCustomExerciseView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Muscles")
-                .accessibilityValue(muscleSummary)
+                .accessibilityValue(draft.muscleSummary)
                 .accessibilityHint("Choose primary and secondary muscles")
 
                 Picker(selection: Binding(
-                    get: { exerciseValues.type },
+                    get: { draft.type },
                     set: {
-                        guard exerciseValues.type != $0 else { return }
-                        exerciseValues.type = $0
+                        guard draft.type != $0 else { return }
+                        draft.type = $0
                         selectionFeedback += 1
                     }
                 )) {
@@ -144,14 +79,14 @@ struct EditCustomExerciseView: View {
             } header: {
                 Text("Classification")
             } footer: {
-                Text(hasPrimaryMuscle
+                Text(draft.hasPrimaryMuscle
                      ? "Equipment controls rest defaults and barbell tools."
                      : "A primary muscle is required to power muscle maps and statistics.")
             }
 
             Section {
-                instructionField("Steps", prompt: "One instruction per line", text: $exerciseValues.stepsText)
-                instructionField("Coach Cues", prompt: "One coaching cue per line", text: $exerciseValues.tipsText)
+                instructionField("Steps", prompt: "One instruction per line", text: $draft.stepsText)
+                instructionField("Coach Cues", prompt: "One coaching cue per line", text: $draft.tipsText)
             } header: {
                 Text("Instructions (Optional)")
             } footer: {
@@ -172,37 +107,6 @@ struct EditCustomExerciseView: View {
                 .accessibilityLabel(title)
         }
     }
-
-    private var muscleSummary: String {
-        if primaryMuscles.isEmpty && secondaryMuscles.isEmpty {
-            return "None"
-        }
-
-        var parts: [String] = []
-        if !primaryMuscles.isEmpty {
-            parts.append(primaryMuscles.map(\.shortDisplayTitle).joined(separator: ", "))
-        }
-        if !secondaryMuscles.isEmpty {
-            parts.append("+\(secondaryMuscles.count) secondary")
-        }
-        return parts.joined(separator: " · ")
-    }
-}
-
-
-extension EditCustomExerciseView.ExerciseValues.ExerciseMuscle {
-    var shortDisplayTitle: String {
-        let title = Exercise.commonMuscleName(for: muscle) ?? "other"
-        return title.capitalized
-    }
-    
-    var displayTitle: String {
-        var title = shortDisplayTitle
-        if title.lowercased() != muscle.lowercased() {
-            title.append(" (\(muscle))")
-        }
-        return title.capitalized
-    }
 }
 
 struct MuscleSelectionView: View {
@@ -213,9 +117,9 @@ struct MuscleSelectionView: View {
     }
 
     var muscles: [String]
-    @Binding var selection: Set<EditCustomExerciseView.ExerciseValues.ExerciseMuscle>
+    @Binding var selection: Set<CustomExerciseDraft.Muscle>
 
-    @State private var activeRole: EditCustomExerciseView.ExerciseValues.ExerciseMuscle.MuscleType = .primary
+    @State private var activeRole: CustomExerciseDraft.Role = .primary
     @State private var search = ""
 
     private var options: [MuscleOption] {
@@ -254,7 +158,7 @@ struct MuscleSelectionView: View {
         List {
             Section {
                 LiteweightSegmentedPicker(title: "Adding As", selection: $activeRole,
-                                          segments: EditCustomExerciseView.ExerciseValues.ExerciseMuscle.MuscleType.allCases.map {
+                                          segments: CustomExerciseDraft.Role.allCases.map {
                     .init(value: $0, title: $0.title)
                 })
                 .listRowBackground(Color.clear)
@@ -316,28 +220,28 @@ struct MuscleSelectionView: View {
 
     private func role(
         for option: MuscleOption
-    ) -> EditCustomExerciseView.ExerciseValues.ExerciseMuscle.MuscleType? {
-        if selection.contains(where: { canonicalName(for: $0.muscle) == option.id && $0.type == .primary }) {
+    ) -> CustomExerciseDraft.Role? {
+        if selection.contains(where: { canonicalName(for: $0.name) == option.id && $0.role == .primary }) {
             return .primary
         }
-        if selection.contains(where: { canonicalName(for: $0.muscle) == option.id && $0.type == .secondary }) {
+        if selection.contains(where: { canonicalName(for: $0.name) == option.id && $0.role == .secondary }) {
             return .secondary
         }
         return nil
     }
 
     private func selectedOptionCount(
-        for role: EditCustomExerciseView.ExerciseValues.ExerciseMuscle.MuscleType
+        for role: CustomExerciseDraft.Role
     ) -> Int {
         Set(selection.compactMap { muscle in
-            muscle.type == role ? canonicalName(for: muscle.muscle) : nil
+            muscle.role == role ? canonicalName(for: muscle.name) : nil
         }).count
     }
 
     private func toggle(_ option: MuscleOption) {
-        let existing = selection.filter { canonicalName(for: $0.muscle) == option.id }
-        let wasSelectedForActiveRole = existing.contains { $0.type == activeRole }
-        let preservedRawValue = existing.first?.muscle
+        let existing = selection.filter { canonicalName(for: $0.name) == option.id }
+        let wasSelectedForActiveRole = existing.contains { $0.role == activeRole }
+        let preservedRawValue = existing.first?.name
 
         selection.subtract(existing)
 
@@ -348,10 +252,7 @@ struct MuscleSelectionView: View {
 
             if let representative = representative {
                 selection.insert(
-                    EditCustomExerciseView.ExerciseValues.ExerciseMuscle(
-                        type: activeRole,
-                        muscle: representative
-                    )
+                    CustomExerciseDraft.Muscle(role: activeRole, name: representative)
                 )
             }
         }

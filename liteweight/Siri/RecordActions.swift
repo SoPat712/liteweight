@@ -31,7 +31,8 @@ struct ViewPersonalRecordAction: CustomIntentMigratedAppIntent {
             return .result(dialog: IntentDialog(RecordWording.noPersonalRecord(exercise: name)), view: EmptyView())
         }
 
-        let set = record.displayTitle(weightUnit: SettingsStore.shared.weightUnit)
+        let weightUnit = SettingsStore.shared.weightUnit
+        let set = record.displayTitle(unit: weightUnit.unit, formatter: weightUnit.formatter)
         return .result(
             dialog: IntentDialog(
                 full: RecordWording.personalRecord(exercise: name, set: RecordWording.spoken(set)),
@@ -65,7 +66,7 @@ struct ViewOneRepMaxAction: CustomIntentMigratedAppIntent {
 
         let weightUnit = SettingsStore.shared.weightUnit
         let estimate = RecordWording.weight(kilograms: best.kilograms, in: weightUnit)
-        let set = best.set.displayTitle(weightUnit: weightUnit)
+        let set = best.set.displayTitle(unit: weightUnit.unit, formatter: weightUnit.formatter)
 
         return .result(
             dialog: IntentDialog(

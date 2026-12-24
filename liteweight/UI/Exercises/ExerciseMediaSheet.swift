@@ -39,41 +39,6 @@ struct ExerciseMediaSheet: View {
         currentExercise.animationURL ?? currentExercise.imageURL
     }
 
-    private func pdfToImage(url: URL, fit: CGSize) -> UIImage? {
-        guard fit.width.isFinite,
-              fit.height.isFinite,
-              fit.width > 0,
-              fit.height > 0 else { return nil }
-        guard let document = CGPDFDocument(url as CFURL) else { return nil }
-        guard let page = document.page(at: 1) else { return nil }
-        
-        let pageRect = page.getBoxRect(.mediaBox)
-        guard pageRect.width > 0, pageRect.height > 0 else { return nil }
-        let scale = min(fit.width / pageRect.width, fit.height / pageRect.height)
-        let size = CGSize(width: pageRect.width * scale, height: pageRect.height * scale)
-        guard scale.isFinite,
-              scale > 0,
-              size.width.isFinite,
-              size.height.isFinite,
-              size.width > 0,
-              size.height > 0 else { return nil }
-        
-        let renderer = UIGraphicsImageRenderer(size: size)
-        let img = renderer.image { ctx in
-            // flip
-            ctx.cgContext.translateBy(x: 0, y: size.height)
-            ctx.cgContext.scaleBy(x: 1, y: -1)
-            
-            // aspect fit
-            ctx.cgContext.scaleBy(x: scale, y: scale)
-            
-            // draw
-            ctx.cgContext.drawPDFPage(page)
-        }
-        
-        return img
-    }
-
     private func exerciseImages(width: CGFloat, height: CGFloat) -> [UIImage] {
         let cacheKey = "\(currentExercise.uuid.uuidString)|\(Int(width.rounded(.up)))x\(Int(height.rounded(.up)))" as NSString
         if let cached = ExercisePDFFrameCache.shared.entries.object(forKey: cacheKey) {
@@ -82,11 +47,13 @@ struct ExerciseMediaSheet: View {
 
         let images = currentExercise.pdfPaths
             .map { ExerciseStore.defaultBuiltInExercisesResourceURL.appendingPathComponent($0) }
-            .compactMap { pdfToImage(url: $0, fit: CGSize(width: width, height: height)) }
-            // The diagram always sits on a white media canvas. Dynamic
-            // `label` becomes white in dark mode and made the fallback
-            // illustration disappear whenever remote media was unavailable.
-            .compactMap { $0.tinted(with: UIColor(LiteweightTheme.mediaBackdrop).withAlphaComponent(0.82)) }
+            .compactMap {
+                // The diagram always sits on a white media canvas. Dynamic
+                // `label` becomes white in dark mode and made the fallback
+                // illustration disappear whenever remote media was unavailable.
+                DiagramImage.render($0, fitting: CGSize(width: width, height: height),
+                                    tint: UIColor(LiteweightTheme.mediaBackdrop).withAlphaComponent(0.82))
+            }
 
         ExercisePDFFrameCache.shared.entries.setObject(
             ExercisePDFFrameCache.Entry(images: images),

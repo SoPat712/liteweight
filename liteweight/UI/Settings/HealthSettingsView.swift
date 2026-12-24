@@ -353,9 +353,3 @@ extension HealthSettingsView {
         HKHealthStore.isHealthDataAvailable()
     }
 }
-
-struct HealthSettingsView_Previews: PreviewProvider {
-    static var previews: some View {
-        HealthSettingsView()
-    }
-}

@@ -11,10 +11,10 @@ import CoreData
 import WorkoutDataKit
 
 struct CustomExercisesView: View {
-    @Environment(\.managedObjectContext) var managedObjectContext
-    @EnvironmentObject var settingsStore: SettingsStore
-    @EnvironmentObject var exerciseStore: ExerciseStore
-    
+    @EnvironmentObject private var exerciseStore: ExerciseStore
+    @EnvironmentObject private var settingsStore: SettingsStore
+    @Environment(\.managedObjectContext) private var managedObjectContext
+
     @State private var activeSheet: SheetType?
     @State private var exerciseToDelete: Exercise?
     @State private var mutationFailure: CustomExerciseSaveFailure?

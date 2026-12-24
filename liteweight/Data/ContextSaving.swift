@@ -6,26 +6,24 @@ import os.log
 extension NSManagedObjectContext {
     /// Saves, and stops the app when that fails: running on would show workouts that aren't stored.
     func saveOrCrash() {
-        guard hasChanges else { return }
-        do {
-            try save()
-        } catch {
-            let description = Self.descriptionWithDetailedErrors(error: error as NSError)
-            os_log("Saving failed: %{public}@", log: .workoutData, type: .error, description)
-            fatalError("Saving failed: \(description)")
-        }
+        guard let problem = problemOnSaving() else { return }
+        os_log("Saving failed: %{public}@", log: .workoutData, type: .error, problem)
+        fatalError("Saving failed: \(problem)")
     }
 
     /// Saves when nobody could act on a failure, such as on leaving the app with a full disk.
     func saveOrKeepChanges() {
-        guard hasChanges else { return }
-        do {
-            try save()
-        } catch {
-            // A failed save leaves the changes in the context, so the next save tries them again.
-            let description = Self.descriptionWithDetailedErrors(error: error as NSError)
-            os_log("Saving failed, changes kept: %{public}@", log: .workoutData, type: .error, description)
-        }
+        // A failed save leaves the changes in the context, so the next save tries them again.
+        guard let problem = problemOnSaving() else { return }
+        os_log("Saving failed, changes kept: %{public}@", log: .workoutData, type: .error, problem)
+    }
+
+    /// Saves any changes and tells what went wrong, or nil.
+    private func problemOnSaving() -> String? {
+        guard hasChanges else { return nil }
+        let result = Result { try save() }
+        guard case .failure(let error) = result else { return nil }
+        return Self.descriptionWithDetailedErrors(error: error as NSError)
     }
 
     /// The error and all errors inside it, one per line, each after the name of the entity that failed validation.

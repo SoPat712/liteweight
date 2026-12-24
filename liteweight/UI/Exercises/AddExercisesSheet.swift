@@ -1161,16 +1161,3 @@ private extension View {
         }
     }
 }
-
-struct AddExercisesSheet_Previews: PreviewProvider {
-    static var previews: some View {
-//        Color.clear.sheet(isPresented: .constant(true)) {
-        AddExercisesSheet(
-            exercises: ExerciseStore.shared.shownExercises,
-            recentExercises: [],
-            onAdd: { _ in }
-        )
-        .environmentObject(ExerciseStore.shared)
-//        }
-    }
-}

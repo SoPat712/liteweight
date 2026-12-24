@@ -837,14 +837,7 @@ enum WorkoutLiveActivityIntentHandler {
 
     private static func restTimerDuration(for workoutExercise: WorkoutExercise) -> TimeInterval {
         if let duration = workoutExercise.restTimerDurationValue { return duration }
-        switch workoutExercise.exercise(in: ExerciseStore.shared.exercises)?.type {
-        case .barbell:
-            return SettingsStore.shared.defaultRestTimeBarbellBased
-        case .dumbbell:
-            return SettingsStore.shared.defaultRestTimeDumbbellBased
-        default:
-            return SettingsStore.shared.defaultRestTime
-        }
+        return SettingsStore.shared.restTime(for: workoutExercise.exercise(in: ExerciseStore.shared.exercises)?.type)
     }
 
     private static func matchingCurrentWorkout(workoutID: String) -> Workout? {

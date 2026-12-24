@@ -102,9 +102,9 @@ enum WorkoutExerciseChartData {
         case .totalWeight:
             return { $0.totalCompletedWeight.map(converted) }
         case .totalSets:
-            return { $0.numberOfCompletedSets.map { Double($0) } }
+            return { exercise in exercise.numberOfCompletedSets.map(Double.init) }
         case .totalRepetitions:
-            return { $0.numberOfCompletedRepetitions.map { Double($0) } }
+            return { exercise in exercise.numberOfCompletedRepetitions.map(Double.init) }
         }
     }
 }

@@ -38,14 +38,6 @@ struct ContentView : View {
     @State private var workoutActionFeedback = 0
     @Namespace private var activeWorkoutNamespace
 
-    private let activeWorkoutDurationFormatter: DateComponentsFormatter = {
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = [.hour, .minute, .second]
-        formatter.unitsStyle = .positional
-        formatter.zeroFormattingBehavior = .pad
-        return formatter
-    }()
-    
     var body: some View {
         rootView
             .overlay {
@@ -126,7 +118,7 @@ struct ContentView : View {
                     welcomeGuide.finish()
                     sceneState.selectedTab = .workout
                 }
-                .productionEnvironment()
+                .appEnvironment()
                 .preferredColorScheme(settingsStore.appearance.colorScheme)
             }
             .task { welcomeGuide.presentIfNeeded(context: managedObjectContext) }
@@ -190,73 +182,73 @@ struct ContentView : View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-liteweightInspectHome") {
             FeedView()
-                .productionEnvironment()
+                .appEnvironment()
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectCustomizeHome") {
             CustomizeHomeSheet()
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectCalendar") {
             NavigationStack { WorkoutCalendarView() }
-                .productionEnvironment()
+                .appEnvironment()
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectHistory") {
             HistoryView()
-                .productionEnvironment()
+                .appEnvironment()
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectSettings") {
             SettingsView()
-                .productionEnvironment()
+                .appEnvironment()
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectEmptyWorkoutTab") {
             StartWorkoutView()
                 .environment(\.managedObjectContext, Self.inspectionEmptyContext)
-                .productionEnvironment()
+                .appEnvironment()
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectImportedData")
                     || ProcessInfo.processInfo.arguments.contains("-liteweightInspectHevyImport") {
             NavigationStack {
                 HevyImportView()
                     .environment(\.managedObjectContext, Self.inspectionImportedContext)
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectWorkoutTab") {
             StartWorkoutView()
-                .productionEnvironment()
+                .appEnvironment()
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectExerciseLibrary") {
             NavigationStack {
                 ExerciseMuscleGroupsView()
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectExerciseDetail"),
                   let inspectionExercise = inspectionWorkoutExercise?.exercise(in: exerciseStore.exercises)
                     ?? exerciseStore.exercises.first {
             NavigationStack {
                 ExerciseDetailView(exercise: inspectionExercise)
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectEmptyExercise"),
                   let inspectionExercise = inspectionEmptyExercise {
             NavigationStack {
                 ExerciseDetailView(exercise: inspectionExercise)
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectHealthSettings") {
             NavigationStack {
                 HealthSettingsView()
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectBackupSettings") {
             NavigationStack {
                 BackupAndExportView()
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectWorkoutPreferences") {
             NavigationStack {
                 GeneralSettingsView()
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectUnits") {
             // Units moved onto the Settings list.
             SettingsView()
-                .productionEnvironment()
+                .appEnvironment()
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectSounds") {
             NavigationStack {
                 SoundsSettingsView()
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectPlateCalculator") {
             NavigationStack {
@@ -265,42 +257,42 @@ struct ContentView : View {
                     initialTarget: SettingsStore.shared.weightUnit == .metric ? 102.5 : 225
                 ) { _ in }
                 .navigationTitle("Plate Calculator")
-                .productionEnvironment()
+                .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectAbout") {
             NavigationStack {
                 AboutView()
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectLicenses") {
             NavigationStack {
                 LicensesAttributionsView()
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectWatchSettings") {
             NavigationStack {
                 WatchSettingsView()
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectCreateExercise") {
             CreateCustomExerciseSheet()
-                .productionEnvironment()
+                .appEnvironment()
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectCustomExercises") {
             NavigationStack {
                 CustomExercisesView()
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectCompletedWorkout"),
                   let completedWorkout = inspectionCompletedWorkout {
             NavigationStack {
                 WorkoutDetailView(workout: completedWorkout)
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectWorkoutExercise"),
            let workoutExercise = inspectionWorkoutExercise {
             NavigationStack {
                 WorkoutExerciseDetailView(workoutExercise: workoutExercise)
-                    .productionEnvironment()
+                    .appEnvironment()
             }
         } else {
             standardRootView
@@ -390,7 +382,7 @@ struct ContentView : View {
 
     private func currentWorkoutLogger(_ workout: Workout) -> some View {
         CurrentWorkoutView(workout: workout, onMinimize: minimizeCurrentWorkout)
-            .productionEnvironment()
+            .appEnvironment()
     }
 
     @available(iOS 18.0, *)
@@ -803,7 +795,7 @@ struct ContentView : View {
                 }
                 .tabPlacement(hasActiveWorkout ? .pinned : .automatic)
             }
-            .productionEnvironment()
+            .appEnvironment()
         } else {
             TabView(selection: $sceneState.selectedTab) {
                 FeedView()
@@ -843,7 +835,7 @@ struct ContentView : View {
                         Label("Settings", systemImage: "gearshape.fill")
                     }
             }
-            .productionEnvironment()
+            .appEnvironment()
         }
     }
 }
@@ -1060,12 +1052,12 @@ private struct AdaptiveWorkoutTabAccessory<Expanded: View, Inline: View>: View {
 }
 
 private extension View {
-    func productionEnvironment() -> some View {
-        self
-            .environmentObject(SettingsStore.shared)
-            .environmentObject(RestTimerStore.shared)
+    /// Everything a screen may ask its surroundings for. Sheets and covers don't take it over by themselves.
+    func appEnvironment() -> some View {
+        environment(\.managedObjectContext, WorkoutDataStorage.shared.persistentContainer.viewContext)
             .environmentObject(ExerciseStore.shared)
             .environmentObject(PinnedChartsStore.shared)
-            .environment(\.managedObjectContext, WorkoutDataStorage.shared.persistentContainer.viewContext)
+            .environmentObject(RestTimerStore.shared)
+            .environmentObject(SettingsStore.shared)
     }
 }

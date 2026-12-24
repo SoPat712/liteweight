@@ -1281,11 +1281,8 @@ struct StartWorkoutView: View {
 
     private func exportWorkout(_ workout: WorkoutRoutine) {
         do {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            if let exercisesKey = CodingUserInfoKey.exercisesKey {
-                encoder.userInfo[exercisesKey] = exerciseStore.exercises
-            }
+            let encoder = JSONEncoder.readable(exercises: exerciseStore.exercises)
+            encoder.outputFormatting.insert(.sortedKeys)
             let data = try encoder.encode(SavedWorkoutDocument(workout: workout))
             let filename = sanitizedFilename(workout.displayTitle) + ".liteweightworkout.json"
             activityItems = [try temporaryFile(data: data, name: filename)]
@@ -1433,7 +1430,7 @@ private struct WorkoutPlanTrendChart: View {
 
     private func durationLabel(_ duration: TimeInterval?) -> String {
         guard let duration else { return "—" }
-        return Workout.durationFormatter.string(from: duration) ?? "—"
+        return workoutDurationText(duration)
     }
 
     private var accessibilityValue: String {
@@ -1634,7 +1631,7 @@ private struct WorkoutPlanDetailView: View {
                                  + Text(" · ").foregroundColor(LiteweightTheme.secondaryText)
                                  + volumeText(workout.trackedCompletedVolume)
                                  + Text(" · ").foregroundColor(LiteweightTheme.secondaryText)
-                                 + Text(workout.duration.flatMap { Workout.durationFormatter.string(from: $0) } ?? "—").foregroundColor(LiteweightTheme.metricTime))
+                                 + Text(workout.duration.map(workoutDurationText) ?? "—").foregroundColor(LiteweightTheme.metricTime))
                                     .font(.liteweightMetric(.caption, weight: .semibold))
                             }
                         }

@@ -22,9 +22,9 @@ struct BackupAndExportView: View {
         self.showsHevyImport = showsHevyImport
     }
 
-    @Environment(\.managedObjectContext) var managedObjectContext
-    @EnvironmentObject var settingsStore: SettingsStore
     @EnvironmentObject var exerciseStore: ExerciseStore
+    @EnvironmentObject var settingsStore: SettingsStore
+    @Environment(\.managedObjectContext) var managedObjectContext
 
     @ObservedObject var backupStore = BackupFileStore.shared
     @FetchRequest(
@@ -407,13 +407,7 @@ struct BackupAndExportView: View {
     private func exportWorkoutDataJSON() {
         let exercises = ExerciseStore.shared.exercises
         prepareExport(.json, filename: "workout_data.json", errorTitle: "Could Not Export Workout Data") { context in
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
-            encoder.dateEncodingStrategy = .iso8601
-            if let exercisesKey = CodingUserInfoKey.exercisesKey {
-                encoder.userInfo[exercisesKey] = exercises
-            }
-            return try encoder.encode(SettingsExportFiles.fetchWorkouts(in: context))
+            try JSONEncoder.readable(exercises: exercises).encode(SettingsExportFiles.fetchWorkouts(in: context))
         }
     }
 

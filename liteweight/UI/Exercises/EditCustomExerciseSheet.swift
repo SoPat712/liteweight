@@ -1,10 +1,4 @@
-//
-//  EditCustomExerciseSheet.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 23.09.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
+// Changes an exercise of your own.
 
 import SwiftUI
 import WorkoutDataKit
@@ -12,75 +6,31 @@ import WorkoutDataKit
 struct EditCustomExerciseSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var exerciseStore: ExerciseStore
-    @State private var exerciseValues: EditCustomExerciseView.ExerciseValues
+    @State private var draft: CustomExerciseDraft
     @State private var saveFailure: CustomExerciseSaveFailure?
     @State private var isSelectingMuscles = false
     private let exercise: Exercise
     
     init(exercise: Exercise) {
         self.exercise = exercise
-        let primaryMuscle = exercise.primaryMuscle.map { EditCustomExerciseView.ExerciseValues.ExerciseMuscle(type: .primary, muscle: $0) }
-        let secondaryMuscle = exercise.secondaryMuscle.map { EditCustomExerciseView.ExerciseValues.ExerciseMuscle(type: .secondary, muscle: $0) }
-        _exerciseValues = State(
-            initialValue: .init(
-                title: exercise.title,
-                description: exercise.description ?? "",
-                muscles: Set(primaryMuscle + secondaryMuscle),
-                type: exercise.type,
-                stepsText: exercise.steps.joined(separator: "\n"),
-                tipsText: exercise.tips.joined(separator: "\n")
-            )
-        )
+        _draft = State(initialValue: CustomExerciseDraft(exercise: exercise))
     }
 
-    private var trimmedTitle: String {
-        exerciseValues.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var titleProblem: String? {
+        draft.titleProblem(among: exerciseStore.exercises, editing: exercise.uuid)
     }
 
-    private var hasDuplicateTitle: Bool {
-        exerciseStore.exercises.contains {
-            $0.uuid != exercise.uuid &&
-                $0.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                .localizedCaseInsensitiveCompare(trimmedTitle) == .orderedSame
-        }
-    }
-
-    private var hasPrimaryMuscle: Bool {
-        exerciseValues.muscles.contains { $0.type == .primary }
-    }
-
-    private var titleValidationMessage: String? {
-        guard !trimmedTitle.isEmpty, hasDuplicateTitle else { return nil }
-        return "An exercise with this name already exists."
-    }
-    
-    private var canSave: Bool {
-        !trimmedTitle.isEmpty && !hasDuplicateTitle && hasPrimaryMuscle
-    }
-    
     private func saveExercise() {
-        let title = self.exerciseValues.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let description = self.exerciseValues.description.trimmingCharacters(in: .whitespacesAndNewlines)
-        let primaryMuscle = self.exerciseValues.muscles
-            .map { $0 }
-            .filter { $0.type == .primary }
-            .sorted { $0.shortDisplayTitle < $1.shortDisplayTitle }
-            .map { $0.muscle }
-        let secondaryMuscle = self.exerciseValues.muscles
-            .map { $0 }
-            .filter { $0.type == .secondary }
-            .sorted { $0.shortDisplayTitle < $1.shortDisplayTitle }
-            .map { $0.muscle }
         do {
             try exerciseStore.updateCustomExercise(
                 with: exercise.uuid,
-                title: title,
-                description: description.isEmpty ? nil : description,
-                primaryMuscle: primaryMuscle,
-                secondaryMuscle: secondaryMuscle,
-                type: exerciseValues.type,
-                steps: exerciseValues.steps,
-                tips: exerciseValues.tips
+                title: draft.cleanTitle,
+                description: draft.cleanDescription,
+                primaryMuscle: draft.muscleNames(.primary),
+                secondaryMuscle: draft.muscleNames(.secondary),
+                type: draft.type,
+                steps: draft.steps,
+                tips: draft.tips
             )
             dismiss()
 
@@ -95,8 +45,8 @@ struct EditCustomExerciseSheet: View {
     var body: some View {
         NavigationStack {
             EditCustomExerciseView(
-                exerciseValues: $exerciseValues,
-                titleValidationMessage: titleValidationMessage,
+                draft: $draft,
+                titleValidationMessage: titleProblem,
                 onSelectMuscles: { isSelectingMuscles = true }
             )
             .navigationTitle("Edit Exercise")
@@ -108,13 +58,13 @@ struct EditCustomExerciseSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: saveExercise)
                         .fontWeight(.semibold)
-                        .disabled(!canSave)
+                        .disabled(!draft.canSave(among: exerciseStore.exercises, editing: exercise.uuid))
                 }
             }
             .navigationDestination(isPresented: $isSelectingMuscles) {
                 MuscleSelectionView(
                     muscles: Exercise.muscleNames,
-                    selection: $exerciseValues.muscles
+                    selection: $draft.muscles
                 )
                 .navigationTitle("Select Muscles")
                 .navigationBarTitleDisplayMode(.inline)

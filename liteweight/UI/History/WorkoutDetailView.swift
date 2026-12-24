@@ -1359,7 +1359,7 @@ private struct CompletedWorkoutDetailsEditor: View {
                 } header: {
                     Text("Timing")
                 } footer: {
-                    Text("Duration \(Workout.durationFormatter.string(from: end.timeIntervalSince(start)) ?? "—")")
+                    Text("Duration \(workoutDurationText(end.timeIntervalSince(start)))")
                 }
             }
             .navigationTitle("Edit Workout")

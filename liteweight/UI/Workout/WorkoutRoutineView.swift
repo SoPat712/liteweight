@@ -479,11 +479,7 @@ private struct WorkoutRoutineExerciseSection: View {
     private var trackingType: SetTrackingType { trackingDraft.override(for: routineExercise.exerciseUuid) ?? routineExercise.setTrackingType }
 
     private var workoutDefaultRestTimerDuration: TimeInterval {
-        switch exercise?.type {
-        case .barbell: return settingsStore.defaultRestTimeBarbellBased
-        case .dumbbell: return settingsStore.defaultRestTimeDumbbellBased
-        default: return settingsStore.defaultRestTime
-        }
+        settingsStore.restTime(for: exercise?.type)
     }
 
     private func setTrackingType(_ type: SetTrackingType) {

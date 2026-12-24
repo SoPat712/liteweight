@@ -57,8 +57,8 @@ struct FeedView : View {
 
     static var workoutFetchRequest: NSFetchRequest<Workout> {
         let request: NSFetchRequest<Workout> = Workout.fetchRequest()
-        request.predicate = NSPredicate(format: "\(#keyPath(Workout.isCurrentWorkout)) != %@", NSNumber(booleanLiteral: true))
         request.sortDescriptors = [NSSortDescriptor(keyPath: \Workout.start, ascending: false)]
+        request.predicate = NSPredicate(format: "isCurrentWorkout == NO")
         return request
     }
 
@@ -2771,12 +2771,8 @@ private struct PinnedChartEditSheet: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .onDelete { offsets in
-                    self.pinnedChartsStore.pinnedCharts.remove(atOffsets: offsets)
-                }
-                .onMove { source, destination in
-                    self.pinnedChartsStore.pinnedCharts.move(fromOffsets: source, toOffset: destination)
-                }
+                .onDelete { pinnedChartsStore.pinnedCharts.remove(atOffsets: $0) }
+                .onMove { pinnedChartsStore.pinnedCharts.move(fromOffsets: $0, toOffset: $1) }
             }
             .listStyle(.insetGrouped)
             .overlay {
@@ -2833,9 +2829,16 @@ private struct PinnedChartSelectorSheet: View {
     
     var body: some View {
         NavigationStack {
-            ExerciseSingleSelectionView(exerciseGroups: filter.groups) { exercise in
-                selectedExercise = exercise
+            List {
+                ExerciseRecencyListContent(exerciseGroups: filter.groups) { exercise in
+                    Button {
+                        selectedExercise = exercise
+                    } label: {
+                        ExerciseLibraryRow(exercise: exercise)
+                    }
+                }
             }
+            .listStyle(.insetGrouped)
             .navigationTitle("Pin Chart")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $filter.query, prompt: "Search exercises")
