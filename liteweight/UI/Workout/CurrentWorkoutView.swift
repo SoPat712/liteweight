@@ -42,7 +42,8 @@ private final class LoggerAnimationTourReply {
 }
 #endif
 
-/// Sensor ticks invalidate only this row, not the sets, charts or muscle paths.
+/// Sensor ticks invalidate only this row, not the sets, charts or muscle paths. A new reading replaces the old one
+/// without rolling its digits, because it can arrive while the list or a sheet is moving.
 private struct WorkoutWatchMetricsView: View {
     @ObservedObject var store: WatchWorkoutMetricsStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -94,7 +95,7 @@ private struct WorkoutWatchMetricsView: View {
                 .font(.liteweightMetric(.subheadline, weight: .semibold))
                 .foregroundStyle(value == nil ? LiteweightTheme.secondaryText : tint)
                 .contentTransition(reduceMotion ? .opacity : .numericText())
-                .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: number)
+                .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: value == nil)
             Text(unit)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(LiteweightTheme.secondaryText)
@@ -376,6 +377,9 @@ private struct LoggerCardFold: Equatable {
     var isUpNext = false
 }
 
+/// Changes when the rest is started, stopped, paused or adjusted, but not as it counts down. The countdowns roll
+/// their digits on these changes only: rolling every second redrew the logger almost without a break, which made
+/// a sheet stutter as it was dragged.
 private struct RestPillTimerSnapshot: Equatable {
     let end: Date?
     let duration: TimeInterval?
@@ -1434,6 +1438,12 @@ struct CurrentWorkoutView: View {
         if !requestsRPE {
             print("FRAMEMETER TOUR SKIP rpeSheetIn: RPE is disabled, already rated, or a warm-up")
         }
+        // `-liteweightAnimationTourHoldRPE 20` keeps the sheet up that many seconds, to profile what goes on behind it.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "-liteweightAnimationTourHoldRPE"), arguments.indices.contains(index + 1),
+           let seconds = Double(arguments[index + 1]) {
+            try await runAnimationTourStep("rpeSheetHold", milliseconds: seconds * 1_000) { }
+        }
         try await runAnimationTourRowStep("rpeSheetOut", set: set, milliseconds: 1_070)
 
         // Undo cancels rest itself. Exercise the strip's actual Skip path first
@@ -1794,8 +1804,7 @@ struct CurrentWorkoutView: View {
                 .font(.liteweightMetric(.subheadline, weight: .semibold))
                 .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(LiteweightTheme.danger)
-                .contentTransition(reduceMotion ? .opacity : .numericText())
-                .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: Int(overtime))
+                .contentTransition(.identity)
                 .padding(.horizontal, 10)
                 .accessibilityValue("Over by \(restTimerText(overtime.rounded(.down)))")
         } else if let remaining = restTimerStore.restTimerRemainingTime, remaining > 0 {
@@ -1804,7 +1813,7 @@ struct CurrentWorkoutView: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(restTimerTint)
                 .contentTransition(reduceMotion ? .opacity : .numericText())
-                .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: Int(remaining))
+                .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: restPillTimerSnapshot)
                 .padding(.horizontal, 10)
                 .accessibilityValue(remaining <= 0 ? "Finished" : restTimerTimeText(remaining))
         } else {
@@ -2207,8 +2216,8 @@ struct CurrentWorkoutView: View {
                     }
                 }
             }
-            .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: heartRate)
-            .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: energy)
+            .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: heartRate == nil)
+            .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: energy == nil)
         }
     }
 
@@ -2801,7 +2810,7 @@ struct CurrentWorkoutView: View {
                         .font(.liteweightMetric(.title3))
                         .foregroundStyle(restTimerTint)
                         .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
-                        .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: countdown)
+                        .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: restPillTimerSnapshot)
                     Text("Rest of \(restTimerTimeText(duration))")
                         .font(.caption2)
                         .foregroundStyle(restTimerTint)
@@ -5146,7 +5155,7 @@ private struct LoggerExerciseCard: View, Equatable {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: time)
+            .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: timer)
             .animation(LiteweightMotion.preferred(LiteweightMotion.fade, reduceMotion: reduceMotion), value: timer?.isPaused == true)
             .accessibilityLabel("Exercise rest length")
             .accessibilityValue(time)
