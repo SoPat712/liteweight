@@ -933,6 +933,8 @@ struct EffortRatingGraph: View {
                     }
                 }
                 .frame(height: levelLabelHeight)
+                // The ten numbers share one line; any larger, 9 and 10 run into each other.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
         }
         .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: rating)
@@ -1706,6 +1708,8 @@ struct LiteweightStepper<Label: View>: View {
             Image(systemName: symbol)
                 .font(.body.weight(.bold))
                 .foregroundStyle(LiteweightTheme.primaryText)
+                // The circle keeps its size, so the sign has to stay inside it.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 40, height: 40)
                 .background(LiteweightTheme.field, in: Circle())
                 .frame(width: LiteweightTheme.controlHeight, height: LiteweightTheme.controlHeight)

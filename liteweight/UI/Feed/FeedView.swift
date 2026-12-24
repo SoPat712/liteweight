@@ -107,13 +107,17 @@ struct FeedView : View {
         return Section {
             let display = VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .center) {
-                    cardTitle(title)
-                    Spacer(minLength: 8)
-                    if isFirstWeekCard {
-                        Text(weekRangeText)
-                            .font(.subheadline)
-                            .foregroundStyle(LiteweightTheme.secondaryText)
+                    let range = Text(weekRangeText)
+                        .font(.subheadline)
+                        .foregroundStyle(LiteweightTheme.secondaryText)
+                    // Beside the title, the largest text sizes would wrap the dates over three lines.
+                    let isStacked = dynamicTypeSize.isAccessibilitySize
+                    VStack(alignment: .leading, spacing: 2) {
+                        cardTitle(title)
+                        if isFirstWeekCard, isStacked { range }
                     }
+                    Spacer(minLength: 8)
+                    if isFirstWeekCard, !isStacked { range }
                     if card.isEditable {
                         cardEditButton(card)
                     }
@@ -277,6 +281,8 @@ struct FeedView : View {
                 .foregroundStyle(LiteweightTheme.secondaryText)
                 .frame(width: 30, height: 30)
                 .background(LiteweightTheme.field, in: Circle())
+                // The circle keeps its size, so the pencil has to stay inside it.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .padding(7)
                 .contentShape(Rectangle())
                 .padding(-7)
@@ -435,7 +441,9 @@ struct FeedView : View {
             // Gold, and bigger: a streak is an achievement (build 121).
             .font(.liteweightMetric(.body, weight: .semibold))
             .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
+            // At the largest text sizes the chip is wider than the screen, so it may shrink there.
+            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.6 : 1)
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
             .foregroundStyle(LiteweightTheme.achievementText)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)

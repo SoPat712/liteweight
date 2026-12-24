@@ -518,6 +518,7 @@ struct ExerciseRecentHistorySection: View {
         } header: {
             HStack {
                 Text("History")
+                    .layoutPriority(1)
                 Spacer(minLength: 8)
                 if !sessions.isEmpty {
                     Text("Best e1RM")

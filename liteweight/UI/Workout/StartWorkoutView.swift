@@ -1020,15 +1020,10 @@ struct StartWorkoutView: View {
             Button {
                 if let suggestion { startSuggestedWorkout(suggestion.workout.id) } else { startEmptyWorkout() }
             } label: {
-                Label {
-                    Text(suggestion.map { "Start \($0.workout.title)" } ?? (showsMostRested ? "Start Empty Workout" : "Start Workout"))
-                } icon: {
-                    // As above: the list's accent would hide the icon on the blue button.
-                    Image(systemName: "play.fill")
-                        .foregroundStyle(showsMostRested ? LiteweightTheme.primaryText : LiteweightTheme.onAccent)
-                }
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
+                StartButtonLabel(
+                    title: suggestion.map { "Start \($0.workout.title)" } ?? (showsMostRested ? "Start Empty Workout" : "Start Workout"),
+                    tint: showsMostRested ? LiteweightTheme.primaryText : LiteweightTheme.onAccent
+                )
             }
             .modifier(QuickStartButtonStyle(isSecondary: showsMostRested))
             .buttonBorderShape(.capsule)
@@ -1113,16 +1108,12 @@ struct StartWorkoutView: View {
                 if currentWorkouts.isEmpty { startEmptyWorkout() }
                 else { onOpenCurrentWorkout() }
             } label: {
-                Label {
-                    Text(isWatchWorkout ? "Open on iPhone"
-                         : (currentWorkouts.isEmpty ? (showsMostRested ? "Start Empty Workout" : "Start Workout") : "Resume Workout"))
-                } icon: {
-                    // A list tints its labels' icons with the accent, which vanished on the blue button.
-                    Image(systemName: isWatchWorkout ? "iphone" : "play.fill")
-                        .foregroundStyle(showsMostRested ? LiteweightTheme.primaryText : LiteweightTheme.onAccent)
-                }
-                .font(.headline)
-                .frame(maxWidth: .infinity)
+                StartButtonLabel(
+                    title: isWatchWorkout ? "Open on iPhone"
+                        : (currentWorkouts.isEmpty ? (showsMostRested ? "Start Empty Workout" : "Start Workout") : "Resume Workout"),
+                    systemImage: isWatchWorkout ? "iphone" : "play.fill",
+                    tint: showsMostRested ? LiteweightTheme.primaryText : LiteweightTheme.onAccent
+                )
             }
             .controlSize(.large)
             .buttonBorderShape(.capsule)
@@ -1319,6 +1310,33 @@ private enum WorkoutPlanTrendMetric: String, CaseIterable, Identifiable {
         case .repetitions: return "arrow.triangle.2.circlepath"
         case .duration: return "timer"
         }
+    }
+}
+
+private struct StartButtonLabel: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let title: String
+    var systemImage = "play.fill"
+    let tint: Color
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // A label over several lines cuts off the line its icon sits in.
+                Text(title)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Label {
+                    Text(title)
+                } icon: {
+                    // A list tints its labels' icons with the accent, which vanished on the blue button.
+                    Image(systemName: systemImage).foregroundStyle(tint)
+                }
+            }
+        }
+        .font(.headline)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -1905,14 +1923,7 @@ private struct MostRestedWorkoutCard: View {
             MostRestedTip(generation: tipGeneration).invalidate(reason: .actionPerformed)
             onStart()
         } label: {
-            Label {
-                Text("Start \(suggestion.workout.title)")
-            } icon: {
-                // A list tints its labels' icons with the accent, which vanished on the blue button.
-                Image(systemName: "play.fill").foregroundStyle(LiteweightTheme.onAccent)
-            }
-                .font(.headline)
-                .frame(maxWidth: .infinity)
+            StartButtonLabel(title: "Start \(suggestion.workout.title)", tint: LiteweightTheme.onAccent)
         }
         .controlSize(.large)
         .buttonBorderShape(.capsule)

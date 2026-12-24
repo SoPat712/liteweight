@@ -4523,12 +4523,16 @@ private struct LoggerExerciseCard: View, Equatable {
     }
 
     private func cardHeader(_ snapshot: LoggerExerciseSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Beside a badge, the largest text sizes would break the exercise's name in the middle.
+        let nameLayout = usesAccessibilityHeaderLayout
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 exerciseThumbnail(isFinished: isFinished(snapshot))
 
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 8) {
+                    nameLayout {
                         exerciseName
                         if fold.isFolded, !recordIDs.isEmpty {
                             LiteweightPRBadge()
@@ -6628,6 +6632,8 @@ struct InlineWorkoutSetRow: View, Equatable {
             Image(systemName: direction > 0 ? "plus" : "minus")
                 .font(.body.weight(.bold))
                 .foregroundStyle(LiteweightTheme.primaryText)
+                // The circle keeps its size, so the sign has to stay inside it.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: InlineWorkoutSetLayout.visualHeight, height: InlineWorkoutSetLayout.visualHeight)
                 .background(LiteweightTheme.field, in: Circle())
                 .frame(width: LiteweightTheme.controlHeight, height: LiteweightTheme.controlHeight)

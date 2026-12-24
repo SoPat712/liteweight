@@ -289,6 +289,7 @@ private struct SettingsSubpageIconTile: View {
 }
 
 private struct SettingsHeaderCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title3) private var iconSize: CGFloat = 56
     let workoutCount: Int?
     let firstWorkoutDate: Date?
@@ -299,7 +300,11 @@ private struct SettingsHeaderCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 14) {
+        // Beside the icon, the largest text sizes would break the app's name in the middle.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 14))
+        layout {
             RoundedRectangle(cornerRadius: iconSize * 0.25, style: .continuous)
                 .fill(LinearGradient(
                     colors: [LiteweightTheme.accent.opacity(0.78), LiteweightTheme.accent],

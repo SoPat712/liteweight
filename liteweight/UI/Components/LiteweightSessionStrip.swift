@@ -211,13 +211,17 @@ struct LiteweightSessionStrip: View {
     }
 
     private func exerciseSection(_ exercise: Exercise) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let titleLayout = usesStackedRows
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        return VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                titleLayout {
                     Text(exercise.title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(LiteweightTheme.primaryText)
                         .lineLimit(usesStackedRows ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: usesStackedRows)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if exercise.totalVolume > 0 {
                         LiteweightMetricValue(

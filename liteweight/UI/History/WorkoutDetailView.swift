@@ -940,6 +940,7 @@ private struct PastWorkoutExerciseCard: View {
 private struct PastWorkoutReadOnlySetRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var settingsStore: SettingsStore
+    @ScaledMetric(relativeTo: .callout) private var tagSize: CGFloat = 30
     @ObservedObject var set: WorkoutSet
     let number: Int
 
@@ -1009,7 +1010,7 @@ private struct PastWorkoutReadOnlySetRow: View {
                     Text(tagSymbol(tag))
                         .font(.liteweightMetric(.callout, weight: .semibold))
                         .foregroundStyle(tagTint(tag))
-                        .frame(width: 30, height: 30)
+                        .frame(width: max(30, min(tagSize, 64)), height: max(30, min(tagSize, 64)))
                         .background(tagFill(tag), in: Circle())
                 }
             }

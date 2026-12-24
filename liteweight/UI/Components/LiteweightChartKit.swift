@@ -10,6 +10,7 @@ import Charts
 /// date range above the plot, values on a trailing axis with hairline gridlines, and small date
 /// labels below. Selecting a mark rewrites the header instead of floating a callout over the data.
 struct LiteweightChartHeader: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let caption: String
     let value: Text
     var detail: String? = nil
@@ -27,7 +28,8 @@ struct LiteweightChartHeader: View {
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(LiteweightTheme.secondaryText)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

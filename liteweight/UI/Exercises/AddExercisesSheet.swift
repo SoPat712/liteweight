@@ -1022,23 +1022,23 @@ private struct AddExerciseRow: View, Equatable {
         let metadata = row.display
         let content = HStack(spacing: 0) {
             Button(action: toggle) {
-                HStack(spacing: 12) {
-                    selectionIndicator
-
-                    ExerciseDiagramThumbnail(exercise: exercise, size: 44)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(exercise.title)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(LiteweightTheme.primaryText)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(metadata.title)
-                            .font(.subheadline)
-                            .foregroundStyle(LiteweightTheme.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        // Beside the circle and the picture, words would break in the middle.
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 12) {
+                                selectionIndicator
+                                ExerciseDiagramThumbnail(exercise: exercise, size: 44)
+                            }
+                            titles
+                        }
+                    } else {
+                        HStack(spacing: 12) {
+                            selectionIndicator
+                            ExerciseDiagramThumbnail(exercise: exercise, size: 44)
+                            titles
+                        }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 10)
@@ -1070,6 +1070,21 @@ private struct AddExerciseRow: View, Equatable {
         } else {
             content
         }
+    }
+
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.exercise.title)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(LiteweightTheme.primaryText)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(row.display.title)
+                .font(.subheadline)
+                .foregroundStyle(LiteweightTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Ordered selection mirrors Photos; single-selection callers keep a check.
