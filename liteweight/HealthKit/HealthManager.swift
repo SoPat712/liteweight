@@ -366,6 +366,21 @@ extension HealthManager {
         }
     }
 
+    /// Brings Apple Health in line with a workout edited in History. A workout that was never sent there stays out,
+    /// and one the Watch saved can't be changed from here, so those two only pass on their effort rating.
+    func syncEditedWorkout(_ workout: Workout, exerciseStore: ExerciseStore, completion: @escaping () -> Void = {}) {
+        guard workout.healthExportState == "exported" else {
+            syncWorkoutEffort(workout: workout, completion: completion)
+            return
+        }
+        syncWorkoutIfNeeded(workout: workout, exerciseStore: exerciseStore) { result in
+            if case .failure(let error) = result {
+                os_log("Could not update Apple Health workout: %@", log: .health, type: .error, error.localizedDescription)
+            }
+            completion()
+        }
+    }
+
     /// Adds a completed workout to Apple Health only when a sample with liteweight's
     /// stable workout identifier is not already present. This makes the detail
     /// screen's Sync action safe to retry.

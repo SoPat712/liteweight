@@ -153,7 +153,7 @@ struct WorkoutDetailView: View {
                         workout.start = start
                         workout.end = max(end, start)
                     } onSuccess: {
-                        HealthManager.shared.syncWorkoutEffort(workout: workout)
+                        HealthManager.shared.syncEditedWorkout(workout, exerciseStore: exerciseStore)
                         showingDetailsEditor = false
                     }
                 }

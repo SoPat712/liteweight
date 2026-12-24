@@ -2185,6 +2185,37 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
         XCTAssertEqual(try storedState(workout), "watch")
     }
 
+    func testEditingAWorkoutUpdatesOnlyTheCopyThisPhoneSaved() throws {
+        let exported = workout(state: "exported")
+        let watch = workout(state: "watch")
+        let neverSent = workout()
+        try container.viewContext.save()
+        var written: [(uuid: UUID, title: String?, end: Date)] = []
+        var ratings = 0
+        let manager = HealthManager(workoutWriter: { request, completion in
+            written.append((request.uuid, request.title, request.end))
+            completion(.success(.updated))
+        }, workoutEffortWriter: { _, completion in
+            ratings += 1
+            completion(.success(()))
+        })
+        for row in [exported, watch, neverSent] {
+            row.title = "Evening Push"
+            row.end = row.end?.addingTimeInterval(600)
+            try container.viewContext.save()
+            let done = expectation(description: "Edit synced")
+            manager.syncEditedWorkout(row, exerciseStore: .shared) { done.fulfill() }
+            wait(for: [done], timeout: 10)
+        }
+        XCTAssertEqual(written.map(\.uuid), [exported.uuid!])
+        XCTAssertEqual(written.first?.title, "Evening Push")
+        XCTAssertEqual(written.first?.end, exported.end)
+        XCTAssertGreaterThanOrEqual(ratings, 1)
+        XCTAssertEqual(try storedState(exported), "exported")
+        XCTAssertEqual(try storedState(watch), "watch")
+        XCTAssertNil(try storedState(neverSent))
+    }
+
     func testBackfillIncludesWatchEffortAndRepeatedPassDoesNotDuplicate() throws {
         let phone = workout(state: "exported")
         let watch = workout(state: "watch")
