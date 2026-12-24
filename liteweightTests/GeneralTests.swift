@@ -2024,6 +2024,22 @@ final class WatchSupersetEditingTests: XCTestCase {
     }
 }
 
+@MainActor
+final class ToastExpiryTests: XCTestCase {
+    func testLeavingTheAppFinishesWhatAToastWasWaitingForOnce() {
+        var finished = 0
+        LiteweightToastCenter.shared.show(LiteweightToast(
+            title: "Workout Deleted", systemImage: "trash.fill", duration: 60,
+            actionTitle: "Undo", action: { XCTFail("Nobody asked to undo") }, onExpire: { finished += 1 }
+        ))
+        XCTAssertEqual(finished, 0)
+        LiteweightToastCenter.shared.finishWaiting()
+        XCTAssertEqual(finished, 1)
+        LiteweightToastCenter.shared.finishWaiting()
+        XCTAssertEqual(finished, 1)
+    }
+}
+
 final class WatchAutomaticSetScheduleTests: XCTestCase {
     private func exercise(_ order: Int, sets: Int, group: UUID? = nil) -> WatchWorkoutExercise {
         WatchWorkoutExercise(order: order, name: "Exercise \(order)",

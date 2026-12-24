@@ -72,6 +72,14 @@ final class LiteweightToastCenter: ObservableObject {
         }
     }
 
+    /// The app is leaving the screen and may never come back, so what a toast was still waiting for happens now.
+    func finishWaiting() {
+        guard let toast = current, let onExpire = toast.onExpire else { return }
+        dismissTask?.cancel()
+        onExpire()
+        dismiss(toast)
+    }
+
     fileprivate func performAction(_ toast: LiteweightToast) {
         guard current == toast else { return }
         dismissTask?.cancel()

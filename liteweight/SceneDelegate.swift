@@ -65,6 +65,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         guard isDatabaseLoaded else { return }
+        // A deleted workout waiting for Undo goes first, so that the backup is made without it.
+        LiteweightToastCenter.shared.finishWaiting()
         mainContext.saveOrKeepChanges()
         startAutomaticBackup()
         // Someone who only prepared a workout doesn't need a reminder to finish it.
