@@ -67,6 +67,10 @@ enum SiriShortcuts {
 
     /// Call at every launch. Returns at once; the work happens in the background.
     static func refresh() {
+        #if DEBUG
+        // Unit tests keep the main thread busy for minutes. The system asks the app about its shortcuts there, and gives up.
+        guard NSClassFromString("XCTestCase") == nil else { return }
+        #endif
         Task.detached(priority: .utility) {
             LiteweightShortcuts.updateAppShortcutParameters()
             await clearSiriKitDonations()
