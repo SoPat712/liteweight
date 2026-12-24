@@ -130,7 +130,7 @@ final class HelperTests: XCTestCase {
 
         let error = NSError(domain: "Test", code: 1, userInfo: [
             NSLocalizedDescriptionKey: "Two things are wrong.",
-            NSDetailedErrorsKey: [
+            NSManagedObjectContext.detailedErrorsKey: [
                 NSError(domain: "Test", code: 2, userInfo: [
                     NSLocalizedDescriptionKey: "The title is missing.",
                     NSValidationObjectErrorKey: plan,
@@ -146,6 +146,18 @@ final class HelperTests: XCTestCase {
             The date is missing.
             """
         )
+    }
+
+    func testErrorDescriptionTellsWhatARealSaveRefused() {
+        let context = makeTestContainer().viewContext
+        for _ in 0..<2 { _ = WorkoutSet.create(context: context) }
+
+        XCTAssertThrowsError(try context.save()) { error in
+            let lines = NSManagedObjectContext.descriptionWithDetailedErrors(error: error as NSError)
+                .components(separatedBy: "\n")
+            let reason = "The set doesn't belong to an exercise."
+            XCTAssertEqual(Array(lines.dropFirst()), [reason, reason])
+        }
     }
 
     // MARK: Exercise search

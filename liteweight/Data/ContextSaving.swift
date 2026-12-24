@@ -26,13 +26,17 @@ extension NSManagedObjectContext {
         return Self.descriptionWithDetailedErrors(error: error as NSError)
     }
 
+    /// Where Core Data puts the single errors when several objects fail validation. `NSDetailedErrorsKey` can't be
+    /// used: Foundation exports a symbol of the same name with another value, and the app is linked to that one.
+    static let detailedErrorsKey = "NSDetailedErrors"
+
     /// The error and all errors inside it, one per line, each after the name of the entity that failed validation.
     static func descriptionWithDetailedErrors(error: NSError) -> String {
         let invalidObject = error.userInfo[NSValidationObjectErrorKey] as? NSManagedObject
         let line = [invalidObject?.entity.name, error.localizedDescription]
             .compactMap { $0 }
             .joined(separator: ": ")
-        let detailedErrors = error.userInfo[NSDetailedErrorsKey] as? [NSError] ?? []
+        let detailedErrors = error.userInfo[detailedErrorsKey] as? [NSError] ?? []
         return ([line] + detailedErrors.map(descriptionWithDetailedErrors(error:))).joined(separator: "\n")
     }
 }
