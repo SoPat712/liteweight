@@ -1069,12 +1069,3 @@ private extension View {
             .environment(\.managedObjectContext, WorkoutDataStorage.shared.persistentContainer.viewContext)
     }
 }
-
-#if DEBUG
-struct ContentView_Previews : PreviewProvider {
-    static var previews: some View {
-        ContentView()
-            .mockEnvironment(weightUnit: .metric)
-    }
-}
-#endif

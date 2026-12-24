@@ -187,11 +187,11 @@ class ExportImportWorkoutDataTests: XCTestCase {
         }
     }
 
-    func testSeedHistoryMarksCompletedAndOptionalActiveWorkoutsAsSamples() throws {
+    func testSampleTrainingIsMarkedAsImported() throws {
         for includeActiveWorkout in [false, true] {
             let container = setUpInMemoryNSPersistentContainer()
             let context = container.viewContext
-            MockWorkoutData.seedHistory(
+            LiteweightSampleTraining.seed(
                 into: context,
                 unit: .metric,
                 includeActiveWorkout: includeActiveWorkout
@@ -209,20 +209,6 @@ class ExportImportWorkoutDataTests: XCTestCase {
             let native = Workout.create(context: context)
             XCTAssertNil(native.importSource)
             XCTAssertFalse(native.isImported)
-        }
-    }
-
-    func testStaticAndRandomPreviewWorkoutsAreSamples() throws {
-        for mock in [MockWorkoutData.metric, .imperial, .metricRandom, .imperialRandom] {
-            let request: NSFetchRequest<Workout> = Workout.fetchRequest()
-            let workouts = try mock.context.fetch(request)
-            XCTAssertFalse(workouts.filter { !$0.isCurrentWorkout }.isEmpty)
-            XCTAssertTrue(mock.currentWorkout.isCurrentWorkout)
-            XCTAssertEqual(mock.currentWorkout.importSource, "sample")
-            for workout in workouts {
-                XCTAssertEqual(workout.importSource, "sample")
-                XCTAssertTrue(workout.isImported)
-            }
         }
     }
 

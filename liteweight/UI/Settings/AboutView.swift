@@ -87,14 +87,3 @@ struct AboutView: View {
         #endif
     }
 }
-
-#if DEBUG
-struct AboutView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationView {
-            AboutView().mockEnvironment(weightUnit: .metric)
-        }
-        .preferredColorScheme(.dark)
-    }
-}
-#endif

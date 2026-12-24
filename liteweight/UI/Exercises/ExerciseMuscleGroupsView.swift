@@ -481,12 +481,3 @@ private struct HiddenExercisesView: View {
         }
     }
 }
-
-#if DEBUG
-struct ExerciseCategoryView_Previews : PreviewProvider {
-    static var previews: some View {
-        ExerciseMuscleGroupsView()
-            .mockEnvironment(weightUnit: .metric)
-    }
-}
-#endif

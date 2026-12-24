@@ -1,239 +1,196 @@
-//
-//  WeightUnit.swift
-//  Sunrise Fit
-//
-//  Created by Karim Abou Zeid on 16.07.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
+// Kilograms and pounds: converting, showing and reading weights, and the steps of the usual gym equipment.
 
 import Foundation
 
 enum WeightUnit: String, CaseIterable, Hashable {
     case metric
     case imperial
-    
+
     var title: String {
         switch self {
-        case .metric:
-            return "Metric (kg)"
-        case .imperial:
-            return "Imperial (lb)"
+        case .metric: return "Metric (kg)"
+        case .imperial: return "Imperial (lb)"
         }
     }
-    
+
     var unit: UnitMass {
         switch self {
-        case .metric:
-            return .kilograms
-        case .imperial:
-            return .pounds
+        case .metric: return .kilograms
+        case .imperial: return .pounds
         }
+    }
+
+    /// The smallest step on a barbell: a pair of the smallest usual plates.
+    var barbellIncrement: Double {
+        switch self {
+        case .metric: return 2.5
+        case .imperial: return 5
+        }
+    }
+
+    /// The weight of an empty bar.
+    var barbellWeight: Double {
+        switch self {
+        case .metric: return 20
+        case .imperial: return 45
+        }
+    }
+
+    /// How finely a weight is entered and shown.
+    static let maximumFractionDigits = 3
+
+    /// One press of + or - in the workout logger. Finer than a pair of plates on purpose.
+    var adjustmentStep: Double { 2.5 }
+
+    static func convert(weight: Double, from: WeightUnit, to: WeightUnit) -> Double {
+        Measurement(value: weight, unit: from.unit).converted(to: to.unit).value
     }
 }
 
+// MARK: - Formatters
+
+/// Each formatter is a new object, never a copy of a shared one: a copy still shares its internal state, and using it
+/// off the main thread while another thread formats has crashed.
 extension WeightUnit {
-    var minimumFractionDigits: Int { 0 }
-    var maximumFractionDigits: Int { 3 }
-    var defaultFractionDigits: Int {
-        switch self {
-        case .metric:
-            return 1
-        case .imperial:
-            return 0
-        }
-    }
-    
+    /// For editing a weight.
     var numberFormatter: NumberFormatter {
-        numberFormatter(locale: .current, grouped: false)
+        Self.makeNumberFormatter(maximumFractionDigits: Self.maximumFractionDigits, usesGrouping: false)
     }
-    
-    /// Grouped presentation values; numeric editors keep `numberFormatter`.
+
+    /// For showing a weight.
     var displayNumberFormatter: NumberFormatter {
-        numberFormatter(locale: .current, grouped: true)
+        Self.makeNumberFormatter(maximumFractionDigits: Self.maximumFractionDigits, usesGrouping: true)
     }
 
-    /// Estimates and totals stop at one decimal: "143.333 lb" claims a precision that no estimate has.
-    /// Logged weights keep every digit that was typed.
+    /// For estimates and totals: "143.333 lb" would claim a precision no estimate has.
     var estimateNumberFormatter: NumberFormatter {
-        Self.makeNumberFormatter(minimumFractionDigits: 0, maximumFractionDigits: 1, locale: .current, grouped: true)
+        Self.makeNumberFormatter(maximumFractionDigits: 1, usesGrouping: true)
     }
 
+    /// Shows a mass in the unit it has, without converting it.
     var formatter: MeasurementFormatter {
         formatter(locale: .current)
     }
 
-    /// Formatters handed to callers are always new. A copy of a cached formatter still shares
-    /// its ICU state, and using one off the main thread while the cache formatted crashed
-    /// (build 132), so only `format(weight:from:to:)` uses the cache, under its lock.
-    func numberFormatter(locale: Locale, grouped: Bool) -> NumberFormatter {
-        Self.makeNumberFormatter(minimumFractionDigits: minimumFractionDigits,
-                                 maximumFractionDigits: maximumFractionDigits, locale: locale, grouped: grouped)
-    }
-
     func formatter(locale: Locale) -> MeasurementFormatter {
-        Self.makeMeasurementFormatter(numberFormatter: numberFormatter(locale: locale, grouped: true), locale: locale)
-    }
-
-    fileprivate static func makeNumberFormatter(minimumFractionDigits: Int, maximumFractionDigits: Int,
-                                                locale: Locale, grouped: Bool) -> NumberFormatter {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.allowsFloats = true
-        formatter.usesGroupingSeparator = false
-        formatter.minimumFractionDigits = minimumFractionDigits
-        formatter.maximumFractionDigits = maximumFractionDigits
-        if grouped {
-            formatter.numberStyle = .decimal
-            formatter.usesGroupingSeparator = true
-        }
-        return formatter
-    }
-
-    fileprivate static func makeMeasurementFormatter(numberFormatter: NumberFormatter, locale: Locale) -> MeasurementFormatter {
         let formatter = MeasurementFormatter()
         formatter.locale = locale
         formatter.unitOptions = .providedUnit
-        formatter.numberFormatter = numberFormatter
+        formatter.numberFormatter = Self.makeNumberFormatter(
+            maximumFractionDigits: Self.maximumFractionDigits, usesGrouping: true, locale: locale
+        )
         return formatter
     }
 
-    private static let formatterCache = FormatterCache()
-
-    private final class FormatterCache {
-        private struct NumberKey: Hashable {
-            let unit: WeightUnit
-            let localeIdentifier: String
-            let minimumFractionDigits: Int
-            let maximumFractionDigits: Int
-            let style: NumberFormatter.Style
-            let usesGroupingSeparator: Bool
-
-            init(unit: WeightUnit, locale: Locale, grouped: Bool) {
-                self.unit = unit
-                localeIdentifier = locale.identifier
-                minimumFractionDigits = unit.minimumFractionDigits
-                maximumFractionDigits = unit.maximumFractionDigits
-                style = grouped ? .decimal : .none
-                usesGroupingSeparator = grouped
-            }
-        }
-
-        private struct MeasurementKey: Hashable {
-            let number: NumberKey
-            let unitOptions: MeasurementFormatter.UnitOptions.RawValue
-            let style: Formatter.UnitStyle
-        }
-
-        private let lock = NSLock()
-        private var measurements: [MeasurementKey: MeasurementFormatter] = [:]
-        private var localeObserver: NSObjectProtocol?
-
-        init() {
-            localeObserver = NotificationCenter.default.addObserver(
-                forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil
-            ) { [weak self] _ in
-                guard let self else { return }
-                self.lock.lock()
-                self.measurements.removeAll()
-                self.lock.unlock()
-            }
-        }
-
-        deinit {
-            if let localeObserver { NotificationCenter.default.removeObserver(localeObserver) }
-        }
-
-        func string(from measurement: Measurement<UnitMass>, unit: WeightUnit, locale: Locale) -> String {
-            lock.lock()
-            defer { lock.unlock() }
-            return cachedMeasurementFormatter(unit: unit, locale: locale).string(from: measurement)
-        }
-
-        private func cachedMeasurementFormatter(unit: WeightUnit, locale: Locale) -> MeasurementFormatter {
-            let key = MeasurementKey(number: NumberKey(unit: unit, locale: locale, grouped: true),
-                                     unitOptions: MeasurementFormatter.UnitOptions.providedUnit.rawValue,
-                                     style: .medium)
-            if let formatter = measurements[key] { return formatter }
-            let formatter = WeightUnit.makeMeasurementFormatter(
-                numberFormatter: unit.numberFormatter(locale: locale, grouped: true), locale: locale)
-            measurements[key] = formatter
-            return formatter
-        }
+    private static func makeNumberFormatter(
+        maximumFractionDigits: Int,
+        usesGrouping: Bool,
+        locale: Locale = .current
+    ) -> NumberFormatter {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = maximumFractionDigits
+        formatter.usesGroupingSeparator = usesGrouping
+        return formatter
     }
 }
 
+// MARK: - Weights as text
+
 extension WeightUnit {
+    /// The converted weight with its unit. Fast enough for every row of a scrolling list, and safe on any thread.
+    static func format(weight: Double, from: WeightUnit, to: WeightUnit, locale: Locale = .current) -> String {
+        WeightTextCache.shared.string(weight: convert(weight: weight, from: from, to: to), unit: to, locale: locale)
+    }
+}
+
+/// Keeps one formatter per unit and locale, since making one for every row is slow. They never leave this class and are
+/// only used under the lock.
+private final class WeightTextCache {
+    static let shared = WeightTextCache()
+
+    private struct Key: Hashable {
+        let unit: WeightUnit
+        let locale: Locale
+    }
+
+    private let lock = NSLock()
+    private var formatters: [Key: MeasurementFormatter] = [:]
+
+    private init() {
+        NotificationCenter.default.addObserver(
+            forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            self?.removeAll()
+        }
+    }
+
+    func string(weight: Double, unit: WeightUnit, locale: Locale) -> String {
+        lock.withLock {
+            let key = Key(unit: unit, locale: locale)
+            let formatter = formatters[key] ?? unit.formatter(locale: locale)
+            formatters[key] = formatter
+            return formatter.string(from: Measurement(value: weight, unit: unit.unit))
+        }
+    }
+
+    private func removeAll() {
+        lock.withLock { formatters.removeAll() }
+    }
+}
+
+// MARK: - Typed weights
+
+extension WeightUnit {
+    /// Reduces what someone typed or pasted into a weight field to digits and at most one decimal separator.
     static func sanitizedDecimalInput(
         _ input: String,
         maximumFractionDigits: Int,
         decimalSeparator: String = Locale.current.decimalSeparator ?? ".",
         groupingSeparator: String = Locale.current.groupingSeparator ?? ","
     ) -> String {
-        // With comma decimals, distinguish pasted thousands ("1.005") from
-        // a period entered on the keypad ("2.5"). A native decimal takes priority.
-        let periodGroups = input.filter { $0.wholeNumberValue != nil || $0 == "." }
-            .split(separator: ".", omittingEmptySubsequences: false)
-        let isGroupedInteger = periodGroups.count > 1
-            && (1...3).contains(periodGroups[0].count)
-            && periodGroups.dropFirst().allSatisfy { $0.count == 3 }
-        let acceptsKeypadDecimal = decimalSeparator == ","
-            && !input.contains(decimalSeparator)
-            && (groupingSeparator != "." || !isGroupedInteger)
-        var result = ""
-        var hasDecimalSeparator = false
-        var fractionDigitCount = 0
+        // Some keyboards and pasted texts have a point where the locale writes a comma.
+        let acceptsPoint = decimalSeparator == ","
+            && !input.contains(",")
+            && !(groupingSeparator == "." && looksLikeThousandsGroupedWithPoints(input))
 
+        var wholeDigits = ""
+        var fractionDigits = ""
+        var hasSeparator = false
         for character in input {
-            if let digit = character.wholeNumberValue {
-                if hasDecimalSeparator {
-                    guard fractionDigitCount < maximumFractionDigits else { continue }
-                    fractionDigitCount += 1
+            if let digit = decimalDigit(character) {
+                if !hasSeparator {
+                    wholeDigits += digit
+                } else if fractionDigits.count < maximumFractionDigits {
+                    fractionDigits += digit
                 }
-                result.append(contentsOf: String(digit))
-            } else if String(character) == decimalSeparator || (character == "." && acceptsKeypadDecimal) {
-                guard !hasDecimalSeparator else { continue }
-                if result.isEmpty { result = "0" }
-                if maximumFractionDigits > 0 { result.append(contentsOf: decimalSeparator) }
-                hasDecimalSeparator = true
+            } else if String(character) == decimalSeparator || (acceptsPoint && character == ".") {
+                hasSeparator = true
             }
         }
-        return result
+
+        guard hasSeparator, maximumFractionDigits > 0 else { return wholeDigits }
+        return (wholeDigits.isEmpty ? "0" : wholeDigits) + decimalSeparator + fractionDigits
     }
 
-    static func convert(weight: Double, from: WeightUnit, to: WeightUnit) -> Double {
-        Measurement(value: weight, unit: from.unit).converted(to: to.unit).value
-    }
-    
-    static func format(weight: Double, from: WeightUnit, to: WeightUnit) -> String {
-        format(weight: weight, from: from, to: to, locale: .current)
-    }
-
-    static func format(weight: Double, from: WeightUnit, to: WeightUnit, locale: Locale) -> String {
-        formatterCache.string(from: Measurement(value: weight, unit: from.unit).converted(to: to.unit),
-                              unit: to, locale: locale)
-    }
-}
-
-extension WeightUnit {
-    var barbellIncrement: Double {
-        switch self {
-        case .metric:
-            return 2.5 // 2x 1.25 kg
-        case .imperial:
-            return 5 // 2x 2.5 lb
-        }
+    /// Whether the digits and points of the text are one to three digits followed by groups of exactly three: "1.005".
+    /// "0.125" isn't: nobody writes a thousand with a leading zero.
+    private static func looksLikeThousandsGroupedWithPoints(_ input: String) -> Bool {
+        let groups = input
+            .filter { $0 == "." || decimalDigit($0) != nil }
+            .split(separator: ".", omittingEmptySubsequences: false)
+        guard let first = groups.first, groups.count > 1 else { return false }
+        return (1...3).contains(first.count) && decimalDigit(first[first.startIndex]) != "0"
+            && groups.dropFirst().allSatisfy { $0.count == 3 }
     }
 
-    /// What one +/- press changes in the logger, in either unit: 2.5 lb, a
-    /// finer step than a plate pair; suggestions and warm-ups keep barbellIncrement.
-    var adjustmentStep: Double { 2.5 }
-
-    var barbellWeight: Double {
-        switch self {
-        case .metric:
-            return 20
-        case .imperial:
-            return 45
-        }
+    /// "0" to "9" for a decimal digit of any script. Superscripts, fractions and the like are no digits here.
+    private static func decimalDigit(_ character: Character) -> String? {
+        guard character.unicodeScalars.first?.properties.numericType == .decimal,
+              let value = character.unicodeScalars.first?.properties.numericValue
+        else { return nil }
+        return String(Int(value))
     }
 }

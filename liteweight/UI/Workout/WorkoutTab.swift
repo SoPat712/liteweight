@@ -16,12 +16,3 @@ struct WorkoutTab: View {
         StartWorkoutView(onOpenCurrentWorkout: onOpenCurrentWorkout)
     }
 }
-
-#if DEBUG
-struct WorkoutTab_Previews: PreviewProvider {
-    static var previews: some View {
-        WorkoutTab()
-            .mockEnvironment(weightUnit: .metric)
-    }
-}
-#endif

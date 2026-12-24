@@ -7199,7 +7199,7 @@ struct InlineWorkoutSetRow: View, Equatable {
     private func sanitizedDecimalInput(_ proposedValue: String) -> String {
         let result = WeightUnit.sanitizedDecimalInput(
             proposedValue,
-            maximumFractionDigits: settingsStore.weightUnit.maximumFractionDigits,
+            maximumFractionDigits: WeightUnit.maximumFractionDigits,
             decimalSeparator: weightFormatter.decimalSeparator ?? Locale.current.decimalSeparator ?? ".",
             groupingSeparator: weightFormatter.groupingSeparator ?? Locale.current.groupingSeparator ?? ","
         )
@@ -7593,15 +7593,6 @@ private struct RPEPickerSheet: View {
         }
     }
 }
-
-#if DEBUG
-struct WorkoutView_Previews: PreviewProvider {
-    static var previews: some View {
-        CurrentWorkoutView(workout: MockWorkoutData.metricRandom.currentWorkout)
-            .mockEnvironment(weightUnit: .metric)
-    }
-}
-#endif
 
 // MARK: - Set row swipe
 

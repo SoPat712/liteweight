@@ -1398,15 +1398,3 @@ extension WorkoutDetailView {
         try WorkoutRepeater.start(from: workout, blank: true, sceneState: sceneState)
     }
 }
-
-#if DEBUG
-struct WorkoutDetailView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationView {
-            WorkoutDetailView(workout: MockWorkoutData.metricRandom.workout)
-                .mockEnvironment(weightUnit: .metric)
-        }
-        .preferredColorScheme(.dark)
-    }
-}
-#endif

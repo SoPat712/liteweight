@@ -2869,14 +2869,3 @@ private struct PinnedChartSelectorSheet: View {
         }
     }
 }
-
-#if DEBUG
-struct FeedView_Previews : PreviewProvider {
-    static var previews: some View {
-        Group {
-            FeedView()
-                .mockEnvironment(weightUnit: .metric)
-        }
-    }
-}
-#endif

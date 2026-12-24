@@ -2,11 +2,9 @@
 import CoreData
 import WorkoutDataKit
 
-/// Twelve weeks of believable push, pull and legs training for screenshots. The sample data the previews
-/// and tests use lifts the same weight on every exercise.
-/// Launch with `-liteweightSeedSampleData -liteweightShowcase`, and `-liteweightSeedActiveWorkout` for a
-/// workout in progress.
-enum LiteweightShowcaseData {
+/// Twelve weeks of believable push, pull and legs training, to look at the app with something in it.
+/// Launch with `-liteweightSeedSampleData`, and `-liteweightSeedActiveWorkout` for a workout in progress.
+enum LiteweightSampleTraining {
     /// Weights are in pounds and rounded to a loadable weight in the unit shown.
     private struct Lift {
         let title: String

@@ -857,7 +857,7 @@ private struct WorkoutRoutineSetRow: View {
         let formatter = settingsStore.weightUnit.numberFormatter
         let result = WeightUnit.sanitizedDecimalInput(
             proposedValue,
-            maximumFractionDigits: settingsStore.weightUnit.maximumFractionDigits,
+            maximumFractionDigits: WeightUnit.maximumFractionDigits,
             decimalSeparator: formatter.decimalSeparator ?? Locale.current.decimalSeparator ?? ".",
             groupingSeparator: formatter.groupingSeparator ?? Locale.current.groupingSeparator ?? ","
         )
@@ -1326,14 +1326,3 @@ private struct WorkoutRoutineSetRow: View {
         }
     }
 }
-
-#if DEBUG
-struct WorkoutRoutineView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationView {
-            WorkoutRoutineView(workoutRoutine: MockWorkoutData.metric.workoutRoutine)
-                .mockEnvironment(weightUnit: .metric)
-        }
-    }
-}
-#endif

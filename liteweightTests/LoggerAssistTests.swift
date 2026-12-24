@@ -144,16 +144,6 @@ final class LoggerAssistTests: XCTestCase {
         for identifier in ["en_US", "de_DE", "fr_FR", "ar_EG", "hi_IN"] {
             let locale = Locale(identifier: identifier)
             for unit in WeightUnit.allCases {
-                for grouped in [false, true] {
-                    let expected = freshNumberFormatter(unit: unit, locale: locale, grouped: grouped)
-                    let actual = unit.numberFormatter(locale: locale, grouped: grouped)
-                    for value in values {
-                        let number = NSNumber(value: value)
-                        XCTAssertEqual(actual.string(from: number), expected.string(from: number), identifier)
-                    }
-                    let input = expected.string(from: NSNumber(value: 1234.567)) ?? ""
-                    XCTAssertEqual(actual.number(from: input), expected.number(from: input), identifier)
-                }
                 let expected = freshMeasurementFormatter(unit: unit, locale: locale)
                 let actual = unit.formatter(locale: locale)
                 for source in WeightUnit.allCases {
@@ -222,14 +212,10 @@ final class LoggerAssistTests: XCTestCase {
     private func freshNumberFormatter(unit: WeightUnit, locale: Locale, grouped: Bool) -> NumberFormatter {
         let formatter = NumberFormatter()
         formatter.locale = locale
-        formatter.allowsFloats = true
-        formatter.usesGroupingSeparator = false
-        formatter.minimumFractionDigits = unit.minimumFractionDigits
-        formatter.maximumFractionDigits = unit.maximumFractionDigits
-        if grouped {
-            formatter.numberStyle = .decimal
-            formatter.usesGroupingSeparator = true
-        }
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 3
+        formatter.usesGroupingSeparator = grouped
         return formatter
     }
 

@@ -435,15 +435,7 @@ enum LiteweightSampleDataSeeder {
             deleteAllWorkouts(in: context)
         }
 
-        if ProcessInfo.processInfo.arguments.contains("-liteweightShowcase") {
-            LiteweightShowcaseData.seed(into: context, unit: unit, includeActiveWorkout: includeActiveWorkout)
-        } else {
-            MockWorkoutData.seedHistory(
-                into: context,
-                unit: unit,
-                includeActiveWorkout: includeActiveWorkout
-            )
-        }
+        LiteweightSampleTraining.seed(into: context, unit: unit, includeActiveWorkout: includeActiveWorkout)
         context.saveOrCrash()
         seedBodyMeasurements(reset: reset)
     }

@@ -1052,13 +1052,3 @@ enum ExerciseProgressMetric: Hashable {
         }
     }
 }
-
-#if DEBUG
-struct ExerciseStatisticsView_Previews: PreviewProvider {
-    static var previews: some View {
-        ExerciseStatisticsView(exercise: ExerciseStore.shared.exercises.first(where: { $0.everkineticId == 99 })!)
-            .mockEnvironment(weightUnit: .metric)
-            .preferredColorScheme(.dark)
-    }
-}
-#endif

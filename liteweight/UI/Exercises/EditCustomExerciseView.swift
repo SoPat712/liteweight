@@ -361,13 +361,3 @@ struct MuscleSelectionView: View {
         feedback.selectionChanged()
     }
 }
-
-
-#if DEBUG
-struct CreateCustomExerciseView_Previews: PreviewProvider {
-    static var previews: some View {
-        EditCustomExerciseView(exerciseValues: .constant(.init(title: "", description: "", muscles: Set(), type: .other)))
-            .mockEnvironment(weightUnit: .metric)
-    }
-}
-#endif

@@ -2401,12 +2401,3 @@ struct WorkoutRepeatBlockedSheet: View {
         .presentationDragIndicator(.visible)
     }
 }
-
-#if DEBUG
-struct StartWorkoutView_Previews: PreviewProvider {
-    static var previews: some View {
-        StartWorkoutView()
-            .mockEnvironment(weightUnit: .metric)
-    }
-}
-#endif

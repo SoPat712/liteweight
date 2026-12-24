@@ -220,7 +220,7 @@ struct RestoreBackupView: View {
         .accessibilityAddTraits(.updatesFrequently)
     }
 
-    private func backupRow(_ backup: BackupFileStore.BackupFile) -> some View {
+    private func backupRow(_ backup: BackupFile) -> some View {
         Button {
             activeModal = BackupModal(kind: .restoreConfirmation(backup.url))
         } label: {
@@ -229,11 +229,11 @@ struct RestoreBackupView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isRestoring && restoringURL == backup.url
                          ? "Preparing…"
-                         : BackupFileStore.BackupFile.dateFormatter.string(from: backup.creationDate))
+                         : BackupFile.dateFormatter.string(from: backup.creationDate))
                         .font(.body)
                         .foregroundStyle(isRestoring && restoringURL == backup.url ? LiteweightTheme.secondaryText : LiteweightTheme.primaryText)
                     if !(isRestoring && restoringURL == backup.url) {
-                        Text("\(backup.deviceName) · \(BackupFileStore.BackupFile.byteCountFormatter.string(fromByteCount: Int64(backup.fileSize)))")
+                        Text("\(backup.deviceName) · \(BackupFile.byteCountFormatter.string(fromByteCount: Int64(backup.fileSize)))")
                             .font(.subheadline)
                             .foregroundStyle(LiteweightTheme.secondaryText)
                     }
@@ -251,8 +251,8 @@ struct RestoreBackupView: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel(isRestoring && restoringURL == backup.url
-                            ? "Preparing Restore Backup, \(BackupFileStore.BackupFile.dateFormatter.string(from: backup.creationDate))"
-                            : "\(BackupFileStore.BackupFile.dateFormatter.string(from: backup.creationDate)), \(backup.deviceName), \(BackupFileStore.BackupFile.byteCountFormatter.string(fromByteCount: Int64(backup.fileSize)))")
+                            ? "Preparing Restore Backup, \(BackupFile.dateFormatter.string(from: backup.creationDate))"
+                            : "\(BackupFile.dateFormatter.string(from: backup.creationDate)), \(backup.deviceName), \(BackupFile.byteCountFormatter.string(fromByteCount: Int64(backup.fileSize)))")
         .swipeActions(edge: .trailing) {
             Button("Delete", systemImage: "trash", role: .destructive) {
                 activeModal = BackupModal(kind: .deleteConfirmation(backup.url))

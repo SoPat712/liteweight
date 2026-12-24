@@ -2766,7 +2766,7 @@ extension WorkoutSessionManagerStore {
 }
 
 /// The Watch keeps its own copy of the iPhone's Health test mode preference
-/// (same key as `UserDefaults+Settings`, which isn't compiled into the Watch).
+/// (same key as `AppSettings`, which isn't compiled into the Watch).
 extension UserDefaults {
     var healthTestMode: Bool {
         get {

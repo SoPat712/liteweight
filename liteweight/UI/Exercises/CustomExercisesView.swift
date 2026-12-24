@@ -173,12 +173,3 @@ struct CustomExercisesView: View {
         workoutExercises.forEach { managedObjectContext.delete($0) }
     }
 }
-
-#if DEBUG
-struct CustomExercisesView_Previews: PreviewProvider {
-    static var previews: some View {
-        CustomExercisesView()
-            .mockEnvironment(weightUnit: .metric)
-    }
-}
-#endif

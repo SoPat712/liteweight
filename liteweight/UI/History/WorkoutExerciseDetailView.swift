@@ -1567,7 +1567,7 @@ private struct HistoryWorkoutSetRow: View {
     private func sanitizedDecimalInput(_ proposedValue: String) -> String {
         let result = WeightUnit.sanitizedDecimalInput(
             proposedValue,
-            maximumFractionDigits: settingsStore.weightUnit.maximumFractionDigits,
+            maximumFractionDigits: WeightUnit.maximumFractionDigits,
             decimalSeparator: weightFormatter.decimalSeparator ?? Locale.current.decimalSeparator ?? ".",
             groupingSeparator: weightFormatter.groupingSeparator ?? Locale.current.groupingSeparator ?? ","
         )
@@ -1983,15 +1983,3 @@ private extension View {
         }
     }
 }
-
-#if DEBUG
-struct WorkoutExerciseDetailView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationView {
-            WorkoutExerciseDetailView(workoutExercise: MockWorkoutData.metricRandom.workoutExercise)
-                .mockEnvironment(weightUnit: .metric)
-        }
-        .preferredColorScheme(.dark)
-    }
-}
-#endif

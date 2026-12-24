@@ -571,14 +571,3 @@ private struct WorkoutStartRuler: View {
         }
     }
 }
-
-#if DEBUG
-struct EditCurrentWorkoutTimeView_Previews: PreviewProvider {
-    static var previews: some View {
-        Text("Logger")
-            .sheet(isPresented: .constant(true)) {
-                EditCurrentWorkoutTimeView(workout: MockWorkoutData.metricRandom.currentWorkout, onCancel: {}, onApply: {})
-            }
-    }
-}
-#endif

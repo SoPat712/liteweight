@@ -117,7 +117,7 @@ struct BackupAndExportView: View {
                     nativeCloudBackupContent
                     LabeledContent {
                         Text(backupStore.lastBackup.map {
-                            BackupFileStore.BackupFile.dateFormatter.string(from: $0.creationDate)
+                            BackupFile.dateFormatter.string(from: $0.creationDate)
                         } ?? "None")
                         .font(.liteweightMetric(.body, weight: .semibold))
                     } label: {
@@ -556,12 +556,3 @@ private enum SettingsExportFiles {
         return url
     }
 }
-
-#if DEBUG
-struct BackupAndExportView_Previews: PreviewProvider {
-    static var previews: some View {
-        BackupAndExportView()
-            .mockEnvironment(weightUnit: .metric)
-    }
-}
-#endif

@@ -534,11 +534,3 @@ private struct HistoryStatusPresentation: ViewModifier {
         }
     }
 }
-
-#if DEBUG
-struct HistoryView_Previews: PreviewProvider {
-    static var previews: some View {
-        HistoryView().mockEnvironment(weightUnit: .metric)
-    }
-}
-#endif

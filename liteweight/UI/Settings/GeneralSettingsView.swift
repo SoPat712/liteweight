@@ -611,14 +611,3 @@ struct SettingsValueStyle: LabeledContentStyle {
         }
     }
 }
-
-#if DEBUG
-struct GeneralSettingsView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationStack {
-            GeneralSettingsView()
-                .mockEnvironment(weightUnit: .metric)
-        }
-    }
-}
-#endif

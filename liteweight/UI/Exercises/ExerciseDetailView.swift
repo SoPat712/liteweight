@@ -1081,17 +1081,6 @@ private struct ExerciseTooltipPointer: Shape {
     }
 }
 
-#if DEBUG
-struct ExerciseDetailView_Previews : PreviewProvider {
-    static var previews: some View {
-        NavigationView {
-            ExerciseDetailView(exercise: ExerciseStore.shared.exercises.first(where: { $0.everkineticId == 99 })!)
-                .mockEnvironment(weightUnit: .metric)
-        }
-    }
-}
-#endif
-
 /// Native, staged note editing shared by the exercise catalog, plan, and logger.
 struct ExerciseNoteEditorSheet: View {
     @Environment(\.dismiss) private var dismiss

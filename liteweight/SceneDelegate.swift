@@ -85,11 +85,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
             for urlContext in fileContexts {
                 group.enter()
-                urlContext.url.downloadFile { result in
+                Task.detached {
                     defer { group.leave() }
 
                     do {
-                        try result.get()
+                        try await ICloudBackupFolder.waitForDownload(of: urlContext.url)
                         let fileData = try Self.urlData(
                             url: urlContext.url,
                             openInPlace: urlContext.options.openInPlace
@@ -219,8 +219,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // the main thread so a slow simulator or notification daemon cannot stall launch.
         NotificationManager.shared.removeAllDeliveredNotifications()
         NotificationManager.shared.cancelUnfinishedWorkoutReminders()
-        
-        NotificationManager.shared.removePendingNotificationRequests(withIdentifiers: [.unfinishedTraining]) // TODO: remove unfinishedTraining in future version
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
