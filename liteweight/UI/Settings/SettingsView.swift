@@ -542,12 +542,14 @@ struct LicensesAttributionsView: View {
         List {
             Section {
                 attributionSectionContent(
-                    message: "Exercise metadata includes OpenGym’s community-written catalog, with AGPL-3.0 descriptions, instructions and corrections. Original ExerciseDB text from Hasan Emir Yıldırım’s dataset retains its MIT notice. These notices and source details are bundled with liteweight’s catalog.",
-                    license: "AGPL-3.0 / MIT",
+                    message: "Exercise metadata includes OpenGym’s community-written catalog, with AGPL-3.0 descriptions, instructions and corrections. Original ExerciseDB text from Hasan Emir Yıldırım’s dataset retains its MIT notice. 159 exercises and their line drawings come from Everkinetic by Greg Priday, some of them changed, under CC BY-SA 4.0. These notices and source details are bundled with liteweight’s catalog.",
+                    license: "AGPL-3.0 / MIT / CC BY-SA 4.0",
                     links: [
                         AttributionLink(title: "OpenGym Catalog", url: URL(string: "https://github.com/DuarteSantos8/openGym/tree/main/catalogue")!),
                         AttributionLink(title: "Catalog Notices", url: URL(string: "https://github.com/DuarteSantos8/openGym/blob/main/NOTICE.md")!),
-                        AttributionLink(title: "Dataset Source", url: URL(string: "https://github.com/hasaneyldrm/exercises-dataset")!)
+                        AttributionLink(title: "Dataset Source", url: URL(string: "https://github.com/hasaneyldrm/exercises-dataset")!),
+                        AttributionLink(title: "Everkinetic", url: URL(string: "https://github.com/everkinetic/data")!),
+                        AttributionLink(title: "CC BY-SA 4.0", url: URL(string: "https://creativecommons.org/licenses/by-sa/4.0/")!)
                     ]
                 )
             } header: {

@@ -6995,7 +6995,7 @@
     "alias": [
       "Barbell Bench Press"
     ],
-    "primer": "This is one of the best exercises for the chest.",
+    "primer": "The classic press for building the chest, with help from the triceps and shoulders.",
     "primary": [
       "pectorals"
     ],
@@ -7925,7 +7925,7 @@
     ],
     "steps": [
       "Stand with your feet shoulder width apart, your knees slightly bent and your abs drawn in.",
-      "Grasp an EZ curl bar with your palms facing up, approximately shoulder width apart.",
+      "Hold an EZ curl bar with an underhand grip, your hands about as far apart as your shoulders.",
       "Lower your arms fully to above your thighs and bending only your elbows, raise the bar to your upper chest.",
       "Pause for a moment and then return to the starting position.",
       "Note: Do not swing your hips or back during this exercise."
@@ -8551,7 +8551,7 @@
     "steps": [
       "Lie on your back with your knees bent and your feet flat on the floor.",
       "Lift up hips and bum off the floor as you draw your abs in and keep your gluts tight.",
-      "Hold at the top for a second and then slowly go back to the starting position."
+      "Squeeze briefly at the top, then lower your hips to the floor under control."
     ],
     "tips": [],
     "references": [],
@@ -14515,7 +14515,7 @@
     "alias": [
       "Barbell Deadlift"
     ],
-    "primer": "The techniques is identical to that of the Smith Machine deadlift except for the fact that this exercise provides less support.",
+    "primer": "Lifts a barbell from the floor with the glutes, hamstrings and lower back. Nothing guides the bar, so keeping it steady is up to you.",
     "primary": [
       "glutes"
     ],
@@ -14589,7 +14589,7 @@
     "name": "smith-machine-deadlift",
     "title": "Deadlift: Smith Machine",
     "alias": [],
-    "primer": "This is the same as a Deadlift but the Smith Machine allows for better control of the weight.",
+    "primer": "A deadlift on rails: the Smith Machine guides the bar, which makes the weight easier to control.",
     "type": "isolation",
     "primary": [
       "erector spinae"
@@ -24313,7 +24313,7 @@
     "name": "face-pulls",
     "title": "Face Pulls",
     "alias": [],
-    "primer": "An excellent exercise for the rear shoulders.",
+    "primer": "Trains the back of the shoulders.",
     "type": "isolation",
     "primary": [
       "deltoid"
@@ -24323,8 +24323,8 @@
       "cable"
     ],
     "steps": [
-      "Stand in front of a pulley with a rope attached.",
-      "Pull the rope directly towards your face, while separating your hands and keeping your upper arms parallel to the ground."
+      "Attach a rope to a cable pulley at about face height and step back until the cable is tight.",
+      "Draw the rope toward your face, moving your hands apart and keeping your elbows at shoulder height."
     ],
     "tips": [],
     "references": [],
@@ -24647,7 +24647,7 @@
       "Grasp a pulley in each hand with your palms facing up.",
       "With a slight bend in your elbows, squeeze your chest and pull the cables together meeting in the middle of your chest.",
       "Hold for a moment and then slowly lower your hands back to starting position at bench height.",
-      "Tip: Ensure your back and hips stay in contact with the bench at all times during this exercise."
+      "Keep your back and hips flat on the bench throughout the set."
     ],
     "tips": [],
     "references": [],
@@ -29333,8 +29333,8 @@
       "body"
     ],
     "steps": [
-      "Lie on the floor with your hands under your hips supporting your back.",
-      "Your legs should not rest on the floor.",
+      "Lie flat on your back and slide your hands under your glutes to support your lower back.",
+      "Lift your heels slightly, and keep them off the floor for the whole set.",
       "Keep your legs straight with a slight bend in the knees and raise your legs to just before 90 degrees with your hips.",
       "Pause at the top and lower your legs in slow controlled manner back to the starting position.",
       "Repeat."
@@ -32947,7 +32947,7 @@
       "barbell"
     ],
     "steps": [
-      "Stand with the barbell on your upper chest, back straight and abs drawn in.",
+      "Stand tall, brace your core and rest the barbell across the top of your chest.",
       "Grip the bar with your palms facing outwards and your hands shoulder width apart",
       "With bar in front of your head, press upwards extending your arms but not locking them.",
       "Pause at the top and then in a controlled movement lower the bar to the starting position."
@@ -33212,8 +33212,8 @@
       "body"
     ],
     "steps": [
-      "Put your hands and knees on the floor.",
-      "Balance yourself on your feet and forearms.",
+      "Kneel and set your forearms down with your elbows under your shoulders.",
+      "Step your feet back and lift your knees, so your body forms a straight line from head to heels.",
       "Hold this position and slowly return back to the starting position."
     ],
     "tips": [],
@@ -33871,7 +33871,7 @@
       "cable"
     ],
     "steps": [
-      "Sitting upright with your abs drawn in grasp a pulldown bar with and overhand grip shoulder width apart.",
+      "Sit tall at the pulldown machine, brace your core and take the bar with your palms facing away, hands shoulder-width apart.",
       "Pull the bar down till the bar reaches your upper chest, keeping your elbows close to your body.",
       "Slowly return the bar to the starting position.",
       "Repeat."
@@ -33907,7 +33907,7 @@
       "cable"
     ],
     "steps": [
-      "Sitting upright with your abs drawn in grasp a pulldown bar with and underhand grip shoulder width apart.",
+      "Sit tall at the pulldown machine, brace your core and take the bar with your palms facing you, hands shoulder-width apart.",
       "Pull the bar down till the bar reaches your upper chest, keeping your elbows close to your body.",
       "Slowly return the bar to the starting position.",
       "Repeat."
@@ -33945,7 +33945,7 @@
       "wide bar"
     ],
     "steps": [
-      "Sit at a cable pulldown machine fitted with a wide bar.",
+      "Take a seat at a pulldown machine with a long bar, and set the pad snugly over your thighs.",
       "Grasp the bar with a wide overhand grip (palms facing forward) .",
       "With your abs drawn in and back straight pull the bar down to your upper chest.",
       "Pause for a moment and then return the bar to the starting position.",
@@ -33984,7 +33984,7 @@
       "cable"
     ],
     "steps": [
-      "Attach a V bar to the pulldown pulley of a cable machine.",
+      "Clip a V-shaped handle to the cable of a pulldown machine.",
       "Sitting upright with your abs drawn grasp the bar with an overhand grip, your palms facing in.",
       "Pull the bar straight down to your upper chest.",
       "Pause for a moment after touching the chest and then slowly return the bar to starting position.",
@@ -35689,7 +35689,7 @@
     "name": "romanian-deadlift",
     "title": "Romanian Deadlift",
     "alias": [],
-    "primer": "This is an exercise similar to the regular deadlift and strengthens the hamstring, calves, quadriceps and gluts.",
+    "primer": "A deadlift variation that loads the hamstrings and glutes most, with the calves and quadriceps helping.",
     "type": "isolation",
     "primary": [
       "ischiocrural muscles"
@@ -39959,7 +39959,7 @@
     "name": "barbell-squat",
     "title": "Squat: Barbell",
     "alias": [],
-    "primer": "This is the most important exercise for overall strength.",
+    "primer": "Trains the whole lower body, with the quadriceps doing most of the work.",
     "type": "compound",
     "primary": [
       "quadriceps"
@@ -39975,7 +39975,7 @@
       "Place your feet slightly wider than shoulder width apart with your knees and toes pointed slightly outward.",
       "Drawing your abs in descend slowly by bending at the knees and hips as if you are sitting down (squatting).",
       "Lower yourself as far as you can control without letting your body shift towards your toes (this will cause you to loose balance).",
-      "Stand back up."
+      "Push through your whole foot and straighten your legs until you're upright again."
     ],
     "tips": [],
     "references": [
@@ -40666,7 +40666,7 @@
       "cable"
     ],
     "steps": [
-      "Grasp wide grip pulldown bar with a wide grip so your hands are on the portion of the bar which curves down.",
+      "Face a high pulley and take the sloping ends of a wide bar with an overhand grip.",
       "Stand erect with your abs drawn in.",
       "Keeping a slight bend in your elbows and your wrist steady pull the bar down from the starting position to your upper thighs.",
       "With a controlled motion bring the bar back up to starting position."

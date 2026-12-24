@@ -67,11 +67,12 @@ thumbnails, preserving the original animation for demonstrations. This does not 
 source resolution. OpenGym's separately licensed stills and clips are not copied into liteweight;
 its media notice limits the non-commercial exception to forks of OpenGym.
 
-## Exercise diagrams
+## Everkinetic exercises and diagrams
 
-The line drawings on the pages of some exercises (`WorkoutDataKit/everkinetic-data/pdf`) come from
-[Everkinetic](https://github.com/everkinetic/data), an open data project based on everkinetic.com, created by Greg
-Priday. They came to liteweight through Iron, converted to PDF, and are licensed under the
+159 of the exercises, with their descriptions and instructions, and the line drawings on their pages
+(`WorkoutDataKit/everkinetic-data/pdf`) come from [Everkinetic](https://github.com/everkinetic/data), an open data project
+based on everkinetic.com, created by Greg Priday. They came to liteweight through Iron. Many names and some of the text
+were changed, and the drawings were converted to PDF. The text and drawings are licensed under the
 [Creative Commons Attribution-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Muscle maps
