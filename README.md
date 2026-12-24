@@ -78,5 +78,5 @@ xcodebuild -project liteweight.xcodeproj -scheme liteweight \
 liteweight continues [Iron](https://github.com/karimknaebel/Iron), created by **Karim Abou Zeid**, and builds on its
 foundation. Like Iron, it's licensed under the [GPL v3](LICENSE).
 
-Exercise text, pictures, the body map and the charts come from other projects with their own licenses, listed in
+Exercise text, pictures and the body map come from other projects with their own licenses, listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Hevy is a trademark of its owner, and liteweight isn't affiliated with it.

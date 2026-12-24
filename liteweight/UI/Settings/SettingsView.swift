@@ -589,18 +589,6 @@ struct LicensesAttributionsView: View {
                 Text("Muscle Maps")
             }
 
-            Section {
-                attributionSectionContent(
-                    message: "Some charts are drawn with Charts by Daniel Cohen Gindi and Philipp Jahoda.",
-                    license: "Apache 2.0",
-                    links: [
-                        AttributionLink(title: "Charts Source", url: URL(string: "https://github.com/danielgindi/Charts")!)
-                    ]
-                )
-            } header: {
-                Text("Charts")
-            }
-
             Section("License Texts") {
                 ForEach(LicenseDocument.allCases) { document in
                     NavigationLink(document.title) { LicenseTextView(document: document) }
@@ -638,7 +626,7 @@ struct LicensesAttributionsView: View {
 
 /// The license files built into the app, so the full texts are there without a connection.
 enum LicenseDocument: String, CaseIterable, Identifiable {
-    case liteweight, notices, charts, openGym
+    case liteweight, notices, openGym
 
     var id: String { rawValue }
 
@@ -646,7 +634,6 @@ enum LicenseDocument: String, CaseIterable, Identifiable {
         switch self {
         case .liteweight: return "liteweight and Iron (GPL v3)"
         case .notices: return "Third-Party Notices"
-        case .charts: return "Charts (Apache 2.0)"
         case .openGym: return "OpenGym Catalog (AGPL v3)"
         }
     }
@@ -655,7 +642,6 @@ enum LicenseDocument: String, CaseIterable, Identifiable {
         switch self {
         case .liteweight: return Bundle.main.url(forResource: "LICENSE", withExtension: nil)
         case .notices: return Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md")
-        case .charts: return Bundle.main.url(forResource: "Charts-Apache-2.0", withExtension: "txt")
         case .openGym:
             return Bundle(for: ExerciseStore.self).url(
                 forResource: "OpenGym-AGPL-3.0", withExtension: "txt", subdirectory: "everkinetic-data/Licenses")

@@ -91,14 +91,6 @@
 			<string>Any</string>
 		</dict>
 	</dict>
-	<key>NSUserActivityTypes</key>
-	<array>
-		<string>INCancelWorkoutIntent</string>
-		<string>INEndWorkoutIntent</string>
-		<string>INStartWorkoutIntent</string>
-		<string>ViewOneRepMaxIntent</string>
-		<string>ViewPersonalRecordsIntent</string>
-	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

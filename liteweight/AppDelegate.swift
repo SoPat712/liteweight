@@ -10,7 +10,6 @@ import UIKit
 import CoreData
 import Combine
 import WorkoutDataKit
-import Intents
 import os.log
 
 @UIApplicationMain
@@ -56,9 +55,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             forName: UIApplication.protectedDataDidBecomeAvailableNotification,
             object: nil, queue: .main
         ) { _ in HealthManager.shared.retryPendingWorkouts() }
-        Shortcuts.setShortcutSuggestions()
+        SiriShortcuts.refresh()
         ExerciseMediaStore.shared.prefetchUsedExercises(from: ExerciseStore.shared)
-//        Shortcuts.setRelevantShortcuts() // This doesn't work, the watch shows the suggestion but gets an error when executed (tested with iOS 13.4)
         if #available(iOS 14.0, *) {
             WidgetKind.lastWorkout.reloadTimelines()
         }
@@ -146,86 +144,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         ExerciseNotes.setNote("Perform lateral flexion; keep elbows soft", for: exerciseID)
     }
     #endif
-
-    // MARK: Intents
-    
-    func application(_ application: UIApplication, handle intent: INIntent, completionHandler: @escaping (INIntentResponse) -> Void) {
-        os_log("Handling intent=%@", log: .intents, type: .info, intent)
-        
-        if let intent = intent as? INStartWorkoutIntent {
-            completionHandler(handle(intent, sceneDelegate: application.connectedScenes.compactMap({ $0 as? UIWindowScene }).first?.delegate as? SceneDelegate))
-        } else if let intent = intent as? INCancelWorkoutIntent {
-            completionHandler(handle(intent))
-        } else if let intent = intent as? INEndWorkoutIntent {
-            completionHandler(handle(intent))
-        } else {
-            preconditionFailure("Unhandled intent type: \(intent)")
-        }
-    }
-    
-    private func handle(_ startWorkoutIntent: INStartWorkoutIntent, sceneDelegate: SceneDelegate?) -> INStartWorkoutIntentResponse {
-        guard WorkoutDataStorage.shared.isLoaded else { return .init(code: .failure, userActivity: nil) }
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
-        do {
-            let count = try context.count(for: Workout.currentWorkoutFetchRequest)
-            if count == 0 {
-                let workout = Workout.create(context: context)
-                do {
-                    os_log("Starting workout from intent", log: .workoutData)
-                    try workout.start(startWatchCompanionErrorHandler: { error in
-                        // the Apple Watch wasn't started, most probably because the app is in the background
-                        os_log("Sending user notification to open the app because the watch app wasn't started. Probably because the app is in the background", log: .watch)
-                        NotificationManager.shared.requestStartedWorkoutFromBackgroundNotification()
-                    })
-                    
-                    sceneDelegate?.sceneState.selectedTab = .workout
-                    sceneDelegate?.sceneState.isCurrentWorkoutExpanded = true
-                    
-                    return .init(code: .success, userActivity: nil)
-                } catch {
-                    os_log("Could not start workout: %@", log: .workoutData, type: .error, NSManagedObjectContext.descriptionWithDetailedErrors(error: error as NSError))
-                    context.delete(workout)
-                    return .init(code: .failure, userActivity: nil)
-                }
-            } else {
-                return .init(code: .failureOngoingWorkout, userActivity: nil)
-            }
-        } catch {
-            return .init(code: .failure, userActivity: nil)
-        }
-    }
-    
-    private func handle(_ cancelWorkoutIntent: INCancelWorkoutIntent) -> INCancelWorkoutIntentResponse {
-        guard WorkoutDataStorage.shared.isLoaded else { return .init(code: .failure, userActivity: nil) }
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
-        do {
-            guard let workout = try context.fetch(Workout.currentWorkoutFetchRequest).first else {
-                return .init(code: .failureNoMatchingWorkout, userActivity: nil)
-            }
-            os_log("Cancelling workout from intent", log: .workoutData)
-            try workout.cancel()
-            return .init(code: .success, userActivity: nil)
-        } catch {
-            os_log("Could not cancel workout: %@", log: .workoutData, type: .error, error.localizedDescription)
-            return .init(code: .failure, userActivity: nil)
-        }
-    }
-    
-    private func handle(_ endWorkoutIntent: INEndWorkoutIntent) -> INEndWorkoutIntentResponse {
-        guard WorkoutDataStorage.shared.isLoaded else { return .init(code: .failure, userActivity: nil) }
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
-        do {
-            guard let workout = try context.fetch(Workout.currentWorkoutFetchRequest).first else {
-                return .init(code: .failureNoMatchingWorkout, userActivity: nil)
-            }
-            os_log("Finishing workout from intent", log: .workoutData)
-            try workout.finish()
-            return .init(code: .success, userActivity: nil)
-        } catch {
-            os_log("Could not finish workout: %@", log: .workoutData, type: .error, error.localizedDescription)
-            return .init(code: .failure, userActivity: nil)
-        }
-    }
 
     // MARK: UISceneSession Lifecycle
     

@@ -37,7 +37,7 @@ for key in NSHealthShareUsageDescription NSHealthUpdateUsageDescription; do
 done
 [[ $(/usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" $app/Info.plist 2>/dev/null) == false ]] \
   && pass "export compliance answered" || fail "ITSAppUsesNonExemptEncryption is missing"
-for text in LICENSE THIRD_PARTY_NOTICES.md Charts-Apache-2.0.txt; do
+for text in LICENSE THIRD_PARTY_NOTICES.md; do
   [[ -f $app/$text ]] && pass "$text is bundled" || fail "$text isn't bundled"
 done
 

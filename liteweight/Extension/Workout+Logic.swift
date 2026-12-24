@@ -270,9 +270,8 @@ extension Workout {
         NotificationManager.shared.requestAuthorization()
         
         if (workoutExercises?.count ?? 0) == 0 && workoutRoutine == nil {
-            // only donate when we start an empty workout
-            // we don't have apropriate intent parameters for other workouts yet
-            Shortcuts.donateStartWorkoutInteraction(for: self)
+            // Siri's start action can only start an empty workout, so only those count as a habit.
+            if let uuid { SiriShortcuts.workoutStarted(id: uuid) }
         }
     }
     
@@ -296,8 +295,7 @@ extension Workout {
             WatchConnectionManager.shared.discardWatchWorkout(uuid: uuid)
         }
         
-        // the user did not go through with the workout, we should remove our previous donation
-        if let workoutID { Shortcuts.deleteStartWorkoutInteractionDonation(uuid: workoutID) }
+        if let workoutID { SiriShortcuts.workoutDiscarded(id: workoutID) }
     }
     
     func finish() throws {
@@ -381,7 +379,7 @@ extension Workout {
         if let workoutID {
             FinishWorkoutMediaStore.remove(for: workoutID)
             HealthManager.shared.deleteWorkout(uuid: workoutID, eligibility: healthEligibility)
-            Shortcuts.deleteStartWorkoutInteractionDonation(uuid: workoutID)
+            SiriShortcuts.workoutDiscarded(id: workoutID)
         }
     }
     

@@ -64,11 +64,6 @@ The line drawings on the pages of some exercises (`WorkoutDataKit/everkinetic-da
 Priday. They came to liteweight through Iron, converted to PDF, and are licensed under the
 [Creative Commons Attribution-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-sa/4.0/).
 
-## Charts
-
-Some charts are drawn with [Charts](https://github.com/danielgindi/Charts) (DGCharts), copyright 2015 Daniel Cohen Gindi and
-Philipp Jahoda, under the Apache License 2.0. The full license is in `Licenses/Charts-Apache-2.0.txt`.
-
 ## Muscle maps
 
 liteweight vendors `MuscleMap` 1.6.4 in `Packages/MuscleMap`, retaining its license and adding a public

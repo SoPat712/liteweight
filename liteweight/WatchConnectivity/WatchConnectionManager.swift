@@ -13,7 +13,6 @@ import Combine
 import HealthKit
 import WorkoutDataKit
 import UIKit
-import Intents
 import os.log
 
 /// Isolated from connection status so sensor updates do not invalidate the
@@ -1194,7 +1193,7 @@ extension WatchConnectionManager {
                         WorkoutLiveActivityManager.shared.end(using: activityEndSnapshot, completed: false)
                     }
                 }
-                self?.deleteStartWorkoutInteractionDonation(workoutID: workoutID)
+                if let workoutID { SiriShortcuts.workoutDiscarded(id: workoutID) }
             }
 
         case .workoutFailed:
@@ -1654,18 +1653,6 @@ extension WatchConnectionManager {
             return SettingsStore.shared.defaultRestTimeDumbbellBased
         default:
             return SettingsStore.shared.defaultRestTime
-        }
-    }
-
-    private func deleteStartWorkoutInteractionDonation(workoutID: UUID?) {
-        guard let workoutID else { return }
-        os_log("Deleting start workout interaction with uuid=%@", log: .siri, workoutID as NSUUID)
-        INInteraction.delete(with: [workoutID.uuidString]) { error in
-            if let error {
-                os_log("Deleting interaction failed: %@", log: .siri, type: .error, error.localizedDescription)
-            } else {
-                os_log("Successfully deleted interaction with uuid=%@", log: .siri, type: .info, workoutID as NSUUID)
-            }
         }
     }
 

@@ -30,12 +30,10 @@ account, server or social feed.
 | `Shared/` | Code built into both apps: models, settings, sync payloads, theme, sounds |
 | `WorkoutDataKit/` | Core Data model and migrations, the bundled exercise catalog and its data files |
 | `liteweightWidget/` | Widgets and Live Activities |
-| `liteweightIntents/`, `liteweightIntentsUI/` | Siri and Shortcuts extensions |
 | `liteweightTests/` | Unit tests |
 | `Packages/MuscleMap/` | Vendored body-map package, with its license and `LITEWEIGHT_CHANGES.md` |
 | `scripts/` | Generators for the exercise catalog and the app's sounds, and the release archive check |
 | `Config/` | Signing settings (see below) |
-| `Licenses/` | Third-party license texts that ship in the app |
 | `docs/` | Architecture and release guides |
 
 ## Build and test
@@ -75,7 +73,7 @@ Nothing tied to one machine or person lives in the repository.
   Every screen supports Dynamic Type up to the accessibility sizes, VoiceOver and Reduce Motion.
 - Apple Health: only workouts completed in liteweight are exported. Imported workouts
   (`Workout.importSource != nil`) are never exported.
-- No new package dependencies (today: Charts, plus the vendored MuscleMap). Register new Swift files in
+- No new package dependencies (today: only the vendored MuscleMap). Register new Swift files in
   `liteweight.xcodeproj/project.pbxproj`.
 - Comments explain why the code is the way it is. Keep them about the code: no names, quotes or conversation dates.
 - Keep the upstream copyright notices and `THIRD_PARTY_NOTICES.md`; catalog text and artwork carry their own

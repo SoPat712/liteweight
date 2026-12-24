@@ -1,4 +1,4 @@
-// The folder and user defaults that the iPhone app, its widgets and its Siri extensions share.
+// The folder and user defaults that the iPhone app and its widgets share.
 
 import Foundation
 

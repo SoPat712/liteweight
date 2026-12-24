@@ -16,8 +16,6 @@
 	<array>
 		<string>CloudDocuments</string>
 	</array>
-	<key>com.apple.developer.siri</key>
-	<true/>
 	<key>com.apple.developer.ubiquity-container-identifiers</key>
 	<array>
 		<string>iCloud.me.joshpatra.liteweight</string>

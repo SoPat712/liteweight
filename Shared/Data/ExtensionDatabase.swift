@@ -1,4 +1,4 @@
-// The workout database as the widgets and Siri extensions open it.
+// The workout database as the widgets open it.
 
 import CoreData
 import WorkoutDataKit

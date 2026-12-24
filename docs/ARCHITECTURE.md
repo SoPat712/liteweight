@@ -9,20 +9,18 @@ How liteweight's code fits together. [CONTRIBUTING.md](../CONTRIBUTING.md) cover
 | `liteweight` | The iPhone app (SwiftUI, iOS 17 and later) |
 | `liteweight Watch App`, `liteweight Watch Extension` | The Apple Watch app (watchOS 10 and later) |
 | `liteweightWidgetExtension` | Home Screen and Lock Screen widgets, and the Live Activity |
-| `liteweightIntents`, `liteweightIntentsUI` | Siri requests: start, finish and cancel a workout, records, one-rep max |
 | `WorkoutDataKit` | A framework with the Core Data model, its migrations and the exercise catalog |
 | `liteweightTests` | Unit tests |
 
 `Shared/` is compiled into several of these targets rather than being a framework of its own.
 
-Two packages: [Charts](https://github.com/danielgindi/Charts) for some of the charts, and MuscleMap for the body maps,
-which is kept in `Packages/MuscleMap` with liteweight's own changes listed next to it.
+One package: MuscleMap for the body maps, kept in `Packages/MuscleMap` with liteweight's own changes listed next to it.
 
 ## Data
 
 **Workouts** are Core Data objects: a `Workout` has `WorkoutExercise`s, which have `WorkoutSet`s. Saved workouts are
 `WorkoutPlan` → `WorkoutRoutine` → `WorkoutRoutineExercise` → `WorkoutRoutineSet`. The store lives in the app group, so
-the widgets and Siri extensions read the same file. The workout being logged is an ordinary `Workout` with
+the widgets read the same file. The workout being logged is an ordinary `Workout` with
 `isCurrentWorkout` set.
 
 The model has six versions. Versions 1 to 3 migrate to 4 with custom mappings, and later ones are lightweight.

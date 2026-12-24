@@ -136,26 +136,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             }
         } else if let urlContext = urlContexts.first(where: { $0.url.isDeepLinkURL }) {
             if DeepLink(url: urlContext.url) == .startWorkout {
-                let context = WorkoutDataStorage.shared.persistentContainer.viewContext
-                do {
-                    let count = try context.count(for: Workout.currentWorkoutFetchRequest)
-                    if count == 0 {
-                        let workout = Workout.create(context: context)
-                        do {
-                            os_log("Starting workout from deep link URL", log: .workoutData)
-                            try workout.start(startWatchCompanionErrorHandler: { error in
-                                // the Apple Watch wasn't started, most probably because the app is in the background
-                                os_log("Sending user notification to open the app because the watch app wasn't started. Probably because the app is in the background", log: .watch)
-                                NotificationManager.shared.requestStartedWorkoutFromBackgroundNotification()
-                            })
-                        } catch {
-                            os_log("Could not start workout: %@", log: .workoutData, type: .error, NSManagedObjectContext.descriptionWithDetailedErrors(error: error as NSError))
-                            context.delete(workout)
-                        }
-                    }
-                } catch {
-                    os_log("Could not get count of workouts", log: .workoutData, type: .error)
-                }
+                _ = try? WorkoutStarter.startEmptyWorkout() // It logs its own failures.
                 sceneState.selectedTab = .workout
                 sceneState.isCurrentWorkoutExpanded = true
             }

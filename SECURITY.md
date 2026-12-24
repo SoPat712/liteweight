@@ -14,7 +14,7 @@ You'll get an answer within a few days, and credit once there's a fix, unless yo
 ## Scope
 
 liteweight has no server and no accounts. Problems with how it stores training and health data, opens backup and CSV
-files, talks to the Apple Watch, or shares data with its widgets and Siri extensions are in scope.
+files, talks to the Apple Watch, or shares data with its widgets are in scope.
 
 ## Supported versions
 
