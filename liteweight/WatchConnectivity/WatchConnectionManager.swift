@@ -89,8 +89,8 @@ class WatchConnectionManager: NSObject, ObservableObject {
     private var healthTestModeEnabledObserver: AnyCancellable?
     #endif
     private var exerciseLibraryObserver: AnyCancellable?
-    private var logRPEObserver: AnyCancellable?
-    private var lastSentLogRPE: Bool?
+    private var watchSettingsObserver: AnyCancellable?
+    private var lastSentWatchSettings: [String: Bool]?
     private var pendingLibrarySync: DispatchWorkItem?
     /// Main thread only. True at launch: what changed before is unknown.
     private var libraryHasUnsentChanges = true
@@ -131,13 +131,13 @@ class WatchConnectionManager: NSObject, ObservableObject {
         refreshWatchWorkoutAwaitingOpen()
         observeLibraryChanges()
         _ = preferenceSync
-        logRPEObserver = NotificationCenter.default.publisher(
+        watchSettingsObserver = NotificationCenter.default.publisher(
             for: UserDefaults.didChangeNotification, object: UserDefaults.appGroup)
-            .map { _ in SettingsStore.shared.logRPE }
-            .prepend(SettingsStore.shared.logRPE)
+            .map { _ in LoggingSetting.values(in: .appGroup) }
+            .prepend(LoggingSetting.values(in: .appGroup))
             .removeDuplicates()
             .debounce(for: .milliseconds(750), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in self?.syncLogRPE() }
+            .sink { [weak self] _ in self?.syncWatchSettings() }
         #if DEBUG
         healthTestModeEnabledObserver = NotificationCenter.default.publisher(for: SettingsStore.healthTestModeEnabledNotification)
             .filter { ($0.object as? SettingsStore) === SettingsStore.shared }
@@ -194,31 +194,31 @@ class WatchConnectionManager: NSObject, ObservableObject {
     }
     #endif
 
-    /// The phone is authoritative for Log RPE. Only local edits and connection
-    /// transitions send it; receiving other preferences never schedules a send.
-    private func syncLogRPE() {
-        let enabled = SettingsStore.shared.logRPE
+    /// The phone is authoritative for the settings the Watch follows. Only local edits and connection
+    /// transitions send them; receiving other preferences never schedules a send.
+    private func syncWatchSettings() {
+        let settings = LoggingSetting.values(in: .appGroup)
         connectivityQueue.async {
             guard self.isActivated else { return }
-            let payload: [String: Any] = ["logRPE": enabled]
+            let payload: [String: Any] = settings
             do {
                 try self.updateApplicationContextIfChanged(self.applicationContextIncludingPreferences(payload))
             } catch {
-                os_log("Could not sync Log RPE preference: %@", log: .watch, type: .error, error.localizedDescription)
+                os_log("Could not sync the logging settings: %@", log: .watch, type: .error, error.localizedDescription)
                 return
             }
-            if self.isReachable, self.lastSentLogRPE != enabled {
+            if self.isReachable, self.lastSentWatchSettings != settings {
                 self.session.sendMessage(payload, replyHandler: nil, errorHandler: nil)
-                self.lastSentLogRPE = enabled
+                self.lastSentWatchSettings = settings
             }
         }
     }
 
     private func applicationContextIncludingPreferences(_ payload: [String: Any]) -> [String: Any] {
         var context = session.applicationContext
-        // This helper runs on the transport queue. Read the thread-safe value,
+        // This helper runs on the transport queue. Read the thread-safe values,
         // rather than crossing into the UI's observable settings facade.
-        context["logRPE"] = UserDefaults.appGroup.logRPE
+        context.merge(LoggingSetting.values(in: .appGroup)) { _, new in new }
         context.merge(PlateCalculatorPreferences.load().dictionaryRepresentation) { _, new in new }
         context.merge(SetTrackingPreferences.load().dictionaryRepresentation) { _, new in new }
         context.merge(ExerciseNotes.load().dictionaryRepresentation) { _, new in new }
@@ -362,7 +362,7 @@ extension WatchConnectionManager: WCSessionDelegate {
                 for eventID in acknowledgements { self.acknowledge(eventID: eventID, replyHandler: nil) }
                 self.preferenceSync.requestSync()
             }
-            self.syncLogRPE()
+            self.syncWatchSettings()
             #if DEBUG
             self.syncHealthTestMode()
             #endif
@@ -384,7 +384,7 @@ extension WatchConnectionManager: WCSessionDelegate {
         publishConnectionStatus()
         connectivityQueue.async {
             self.lastSentSnapshotContent = nil
-            self.lastSentLogRPE = nil
+            self.lastSentWatchSettings = nil
             #if DEBUG
             self.lastSentHealthTestMode = nil
             #endif
@@ -440,7 +440,7 @@ extension WatchConnectionManager: WCSessionDelegate {
         guard reachable else { return }
         DispatchQueue.main.async {
             self.preferenceSync.requestSync()
-            self.syncLogRPE()
+            self.syncWatchSettings()
             #if DEBUG
             self.syncHealthTestMode()
             #endif
@@ -1038,9 +1038,13 @@ extension WatchConnectionManager {
                     ?? defaultRestTimerDuration(for: workoutExercise)
                 let restTimerEnd = event.createdAt.addingTimeInterval(restTimerDuration)
                 return DeferredWatchEventEffects {
-                    // This applies one atomic timer snapshot and intentionally
-                    // does not echo a Watch-originated timer back to the Watch.
-                    RestTimerStore.shared.applyWatchUpdate(end: restTimerEnd, startedAt: event.createdAt)
+                    if SettingsStore.shared.autoStartRestTimer {
+                        // This applies one atomic timer snapshot and intentionally
+                        // does not echo a Watch-originated timer back to the Watch.
+                        RestTimerStore.shared.applyWatchUpdate(end: restTimerEnd, startedAt: event.createdAt)
+                    } else {
+                        RestTimerStore.shared.endOvertime()
+                    }
                     WorkoutLiveActivityManager.shared.setCompleted(
                         set,
                         in: workoutExercise,
@@ -2266,7 +2270,8 @@ extension WatchConnectionManager {
     }
 
     private func buildAndTransferWorkoutLibrary(generation: UInt64) {
-        guard SettingsStore.shared.watchCompanion, isActivated else { return }
+        // The library goes out whether or not iPhone workouts start on the Watch: workouts begun there need it too.
+        guard isActivated else { return }
         let appUnit = SettingsStore.shared.weightUnit
         let wireUnit: WatchWorkoutWeightUnit = appUnit == .imperial ? .pound : .kilogram
         let exerciseCatalog = ExerciseStore.shared.exercises

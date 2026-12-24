@@ -112,7 +112,7 @@ struct GeneralSettingsView: View {
         } header: {
             Text("During a Workout")
         } footer: {
-            Text("Keeping the screen awake uses more battery.")
+            Text("Advance Through Supersets moves on to the linked exercise after each set. Keeping the screen awake uses more battery.")
         }
     }
 

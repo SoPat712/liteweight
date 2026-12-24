@@ -102,7 +102,7 @@ struct EditCurrentWorkoutTimeView: View {
         .presentationBackground(LiteweightTheme.background)
         .presentationContentInteraction(.scrolls)
         .sensoryFeedback(.selection, trigger: stepFeedback) { _, _ in SettingsStore.shared.workoutHaptics }
-        .sensoryFeedback(.selection, trigger: tracksAutomatically)
+        .sensoryFeedback(.selection, trigger: tracksAutomatically) { _, _ in SettingsStore.shared.workoutHaptics }
         .onChange(of: draftStart) { _, newStart in
             if !tracksAutomatically, draftEnd < newStart { draftEnd = newStart }
         }

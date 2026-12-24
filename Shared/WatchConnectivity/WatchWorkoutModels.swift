@@ -813,8 +813,9 @@ struct WatchWorkoutLibrary: Codable, Equatable {
 }
 
 enum WatchWorkoutEditing {
-    static func nextSet(in snapshot: WatchWorkoutSnapshot, after setID: UUID? = nil) -> UUID? {
-        let ordered = schedule(in: snapshot)
+    static func nextSet(in snapshot: WatchWorkoutSnapshot, after setID: UUID? = nil,
+                        alternatingSupersets: Bool = LoggingSetting.supersetAutoScroll.isOn()) -> UUID? {
+        let ordered = schedule(in: snapshot, alternatingSupersets: alternatingSupersets)
         let incomplete = Set(snapshot.exercises.flatMap(\.sets).filter { !$0.completed }.map(\.id))
         if let setID, let index = ordered.firstIndex(of: setID),
            let next = ordered.dropFirst(index + 1).first(where: { incomplete.contains($0) }) {
@@ -823,11 +824,13 @@ enum WatchWorkoutEditing {
         return ordered.first { incomplete.contains($0) }
     }
 
-    static func schedule(in snapshot: WatchWorkoutSnapshot) -> [UUID] {
+    /// The iPhone's order (`WorkoutSetFocus`): linked exercises take turns, unless the setting says otherwise.
+    static func schedule(in snapshot: WatchWorkoutSnapshot,
+                         alternatingSupersets: Bool = LoggingSetting.supersetAutoScroll.isOn()) -> [UUID] {
         var visited = Set<UUID>()
         var result: [UUID] = []
         for exercise in snapshot.exercises {
-            if let group = exercise.supersetID {
+            if alternatingSupersets, let group = exercise.supersetID {
                 guard visited.insert(group).inserted else { continue }
                 let members = snapshot.exercises.filter { $0.supersetID == group }
                 for round in 0..<(members.map { $0.sets.count }.max() ?? 0) {

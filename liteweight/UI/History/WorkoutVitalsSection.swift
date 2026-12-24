@@ -158,7 +158,9 @@ struct WorkoutVitalsSection: View {
             heartRatePlot(points, average: average, selectedPoint: selectedPoint)
                 .frame(height: dynamicTypeSize.isAccessibilitySize ? 200 : 150)
         }
-        .sensoryFeedback(.selection, trigger: selectedPointID) { _, id in id != nil }
+        .sensoryFeedback(.selection, trigger: selectedPointID) { _, id in
+            id != nil && SettingsStore.shared.workoutHaptics
+        }
         .onDisappear { selectedPointID = nil }
     }
 

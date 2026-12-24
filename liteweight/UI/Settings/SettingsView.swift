@@ -409,7 +409,7 @@ private struct FeedbackOptionsSheet: View {
         }
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
-        .sensoryFeedback(.success, trigger: copied)
+        .sensoryFeedback(.success, trigger: copied) { _, _ in SettingsStore.shared.workoutHaptics }
     }
 
     private func openMailApp() {
@@ -488,7 +488,9 @@ private struct AppearanceSettingsView: View {
     private func select(_ appearance: LiteweightAppearance) {
         guard settingsStore.appearance != appearance else { return }
         settingsStore.appearance = appearance
-        UISelectionFeedbackGenerator().selectionChanged()
+        if settingsStore.workoutHaptics {
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
     }
 }
 

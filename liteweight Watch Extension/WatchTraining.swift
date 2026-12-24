@@ -382,13 +382,14 @@ class WatchTraining: ObservableObject {
         let unit = snapshot.weightUnit ?? preferredWeightUnit
         let saved = presentation.library.savedWorkouts.first { $0.id == snapshot.sourceSavedWorkoutID }
         let ownership = SetTrackingPreferences.load().loggerFields ?? [:]
+        let carriesOver = LoggingSetting.prefillPreviousValues.isOn()
         for index in snapshot.exercises.indices {
             let exercise = snapshot.exercises[index]
             let type = exercise.effectiveTrackingType
             let entry = exercise.exerciseUuid.flatMap { previous[$0] }
             let factor = entry?.weightUnit == nil || entry?.weightUnit == unit
                 ? 1 : (unit == .pound ? 2.2046226218487757 : 1 / 2.2046226218487757)
-            let prior = entry?.exercise.sets.sorted { $0.order < $1.order }.map { set in
+            let prior = !carriesOver ? [] : entry?.exercise.sets.sorted { $0.order < $1.order }.map { set in
                 SetValuePrefill.SetInput(values: .init(weight: set.weight.map { $0 * factor },
                     repetitions: set.reps, duration: set.duration, distance: set.distance), isWarmup: set.tag == "warmUp")
             } ?? []
@@ -1529,10 +1530,15 @@ extension WatchTraining {
             snapshot.exercises[exercise].sets[set].completed.toggle()
             let completed = snapshot.exercises[exercise].sets[set].completed
             snapshot.selectedSetID = completed ? WatchWorkoutEditing.nextSet(in: snapshot, after: setID) : setID
-            if completed {
+            if completed, LoggingSetting.autoStartRestTimer.isOn() {
                 snapshot.restTimerEnd = Date().addingTimeInterval(snapshot.exercises[exercise].restTimerDuration ?? 60)
                 snapshot.pausedRestRemaining = nil
                 self.restSetID = setID
+            } else if completed {
+                // As on the iPhone: a rest started by hand keeps running, and one that is over is done.
+                if snapshot.pausedRestRemaining == nil, let end = snapshot.restTimerEnd, end <= Date() {
+                    snapshot.restTimerEnd = nil
+                }
             } else if self.restSetID == nil || self.restSetID == setID {
                 // The rest belongs to the last set logged. Unchecking an older one leaves it running.
                 snapshot.restTimerEnd = nil
@@ -1547,7 +1553,7 @@ extension WatchTraining {
             self.applyLocalRest(snapshot)
             // Only a committed local log announces completion. Phone snapshot
             // delivery uses applyLocalRest and never replays this cue.
-            let isRecord = completed && WatchWorkoutSummary.recordSetIDs(in: snapshot, history: WatchWorkoutStore.shared.library().history).contains(setID)
+            let isRecord = completed && LoggingSetting.personalRecordAlerts.isOn() && WatchWorkoutSummary.recordSetIDs(in: snapshot, history: WatchWorkoutStore.shared.library().history).contains(setID)
             WatchFeedback.play(completed ? (isRecord ? .directionUp : .success) : .click)
         }
     }
@@ -1601,7 +1607,10 @@ extension WatchTraining {
                     if target.duration != nil { fields.insert(.duration) }
                     if target.distance != nil { fields.insert(.distance) }
                 }
-                SetTrackingPreferences.setLoggerFields(fields, for: set.id)
+                // Repeating asks for these reps, so they stay when nothing carries over from last time.
+                let targets: SetValuePrefill.Values? = isPlan || LoggingSetting.prefillPreviousValues.isOn() ? nil
+                    : .init(repetitions: target.reps, duration: target.duration, distance: target.distance)
+                SetTrackingPreferences.setLoggerFields(fields, for: set.id, targets: targets)
             }
         }
     }

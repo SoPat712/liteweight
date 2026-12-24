@@ -257,8 +257,8 @@ struct MuscleSelectionView: View {
             }
         }
 
-        let feedback = UISelectionFeedbackGenerator()
-        feedback.prepare()
-        feedback.selectionChanged()
+        if SettingsStore.shared.workoutHaptics {
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
     }
 }

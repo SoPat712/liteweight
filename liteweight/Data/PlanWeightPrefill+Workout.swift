@@ -19,9 +19,11 @@ extension PlanWeightPrefill {
         return (try? context.fetch(request))?.first
     }
 
+    /// With Carry Over Last Values off, a plan's own weights stand even when a later lift differed.
     static func weights(for exercise: PlanExercise, type: SetTrackingType, excluding workout: Workout? = nil,
+                        carryingOver: Bool = SettingsStore.shared.prefillPreviousValues,
                         defaults: UserDefaults = .standard) -> [Double?] {
-        let history = exercise.managedObjectContext.flatMap {
+        let history = !carryingOver ? nil : exercise.managedObjectContext.flatMap {
             latestHistory(for: exercise.exerciseUuid, excluding: workout, in: $0)
         }
         return weights(for: exercise, type: type, history: history, defaults: defaults)
@@ -56,8 +58,9 @@ extension WorkoutExercise {
     /// surface that shows or logs a set has to resolve them here.
     /// - Parameter trustsStoredValues: Use a set's stored values when the logger hasn't recorded yet
     ///   which ones were typed, as when the workout was started from the Watch.
-    func prefilledValues(for set: WorkoutSet, previousSets: [WorkoutSet],
-                         trustsStoredValues: Bool = false) -> SetValuePrefill.Values? {
+    /// - Parameter carryingOver: Whether the last workout suggests anything at all.
+    func prefilledValues(for set: WorkoutSet, previousSets: [WorkoutSet], trustsStoredValues: Bool = false,
+                         carryingOver: Bool = SettingsStore.shared.prefillPreviousValues) -> SetValuePrefill.Values? {
         guard !set.isCompleted else { return nil }
         let sets = workoutSets?.array.compactMap { $0 as? WorkoutSet }.filter { !$0.isDeleted } ?? []
         guard let index = sets.firstIndex(of: set) else { return nil }
@@ -76,7 +79,9 @@ extension WorkoutExercise {
         }
         return SetValuePrefill.resolve(
             currentSets: inputs,
-            previousSets: previousSets.map { .init(values: $0.prefillValues, isWarmup: $0.tagValue == .warmUp) },
+            previousSets: !carryingOver ? [] : previousSets.map {
+                .init(values: $0.prefillValues, isWarmup: $0.tagValue == .warmUp)
+            },
             trackingType: type
         )[index]
     }

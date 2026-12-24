@@ -71,7 +71,7 @@ struct CustomExercisesView: View {
         } message: { _ in
             Text("This removes the custom exercise and every workout set that uses it. This cannot be undone.")
         }
-        .sensoryFeedback(.success, trigger: deletionCount)
+        .sensoryFeedback(.success, trigger: deletionCount) { _, _ in SettingsStore.shared.workoutHaptics }
         .task(id: unreportedFailure) {
             await reportFailure()
         }

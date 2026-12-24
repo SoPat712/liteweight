@@ -81,6 +81,29 @@ final class SettingsAndBackupFileTests: XCTestCase {
         )
     }
 
+    func testTheWatchFollowsTheLoggingSettings() throws {
+        let watchSuite = suiteName + ".watch"
+        let watch = try XCTUnwrap(UserDefaults(suiteName: watchSuite))
+        defer { watch.removePersistentDomain(forName: watchSuite) }
+
+        XCTAssertFalse(LoggingSetting.store(LoggingSetting.values(in: defaults), in: watch), "Both start with the same settings")
+        defaults.logRPE = false
+        defaults.autoStartRestTimer = false
+        defaults.prefillPreviousValues = false
+        defaults.supersetAutoScroll = false
+        defaults.personalRecordAlerts = false
+        XCTAssertTrue(LoggingSetting.store(LoggingSetting.values(in: defaults), in: watch))
+        for setting in LoggingSetting.allCases {
+            XCTAssertFalse(setting.isOn(in: watch), setting.rawValue)
+        }
+        XCTAssertFalse(LoggingSetting.store(LoggingSetting.values(in: defaults), in: watch), "Nothing new")
+
+        // An iPhone with an older version sends only some of them.
+        XCTAssertTrue(LoggingSetting.store(["logRPE": true], in: watch))
+        XCTAssertTrue(LoggingSetting.logRPE.isOn(in: watch))
+        XCTAssertFalse(LoggingSetting.autoStartRestTimer.isOn(in: watch))
+    }
+
     func testHealthTestModeExistsOnlyInDebugBuilds() {
         #if DEBUG
         checkSetting("healthTestMode", \.healthTestMode, \.healthTestMode, default: false, other: true)

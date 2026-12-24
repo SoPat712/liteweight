@@ -815,7 +815,9 @@ private struct ExerciseTargetMuscleMap: View {
         }
         .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: selectedMuscle)
         .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: touchLocation)
-        .sensoryFeedback(.selection, trigger: selectedMuscle) { _, muscle in muscle != nil }
+        .sensoryFeedback(.selection, trigger: selectedMuscle) { _, muscle in
+            muscle != nil && SettingsStore.shared.workoutHaptics
+        }
         .task(id: selectionID) {
             guard selectedMuscle != nil else { return }
             do { try await Task.sleep(for: .seconds(2)) } catch { return }

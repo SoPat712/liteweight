@@ -1272,10 +1272,12 @@ private struct HomeWorkoutStartErrorFeedback: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.sensoryFeedback(.error, trigger: persistenceError) { _, error in error != nil }
+            content.sensoryFeedback(.error, trigger: persistenceError) { _, error in
+                error != nil && SettingsStore.shared.workoutHaptics
+            }
         } else {
             content.onChange(of: persistenceError) { error in
-                if error != nil {
+                if error != nil, SettingsStore.shared.workoutHaptics {
                     UINotificationFeedbackGenerator().notificationOccurred(.error)
                 }
             }
@@ -1452,7 +1454,7 @@ private struct WeeklyVolumeChart: View {
             .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: hasAppeared)
             .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: days.map(\.volume))
             .onAppear { hasAppeared = true }
-            .sensoryFeedback(.selection, trigger: selectedDay?.id)
+            .sensoryFeedback(.selection, trigger: selectedDay?.id) { _, _ in SettingsStore.shared.workoutHaptics }
 
             if let day = selectedDay ?? days.max(by: { $0.volume < $1.volume }), day.volume > 0 || selectedDay != nil {
                 (Text(selectedDay == nil ? "Best day \(day.date.formatted(.dateTime.weekday(.wide))) · " : "\(day.date.formatted(.dateTime.weekday(.wide))) · ")
@@ -1657,8 +1659,8 @@ struct BodyMeasurementsDashboardView: View {
                 }
             }
             .padding(.vertical, 6)
-            .sensoryFeedback(.selection, trigger: selectedKind)
-            .sensoryFeedback(.selection, trigger: selectedTimeFrame)
+            .sensoryFeedback(.selection, trigger: selectedKind) { _, _ in SettingsStore.shared.workoutHaptics }
+            .sensoryFeedback(.selection, trigger: selectedTimeFrame) { _, _ in SettingsStore.shared.workoutHaptics }
             if !trendSamples.isEmpty {
                 if let delta = selectedDelta {
                     LabeledContent("Change") {

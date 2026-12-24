@@ -115,7 +115,7 @@ final class WatchNavigation: ObservableObject {
               loggedSet.completed else { return }
         // Warm-ups skip the effort prompt; RPE stays one tap away on the set.
         setFlow = SetFlow(workoutID: snapshot.workoutID, exerciseID: pendingLog.exerciseID, setID: pendingLog.setID,
-                          needsRPE: WatchPreferences.logRPE && loggedSet.rpe == nil && loggedSet.tag != "warmUp")
+                          needsRPE: LoggingSetting.logRPE.isOn() && loggedSet.rpe == nil && loggedSet.tag != "warmUp")
         let stillAtLog = path == pendingLog.origin &&
             (pendingLog.fromEditor || (workoutPage == .now && nowVisible))
         cancelPendingLog()
@@ -228,12 +228,6 @@ final class WatchNavigation: ObservableObject {
 }
 
 enum WatchPreferences {
-    // The phone owns this setting. Match its default until its first context
-    // arrives, then keep the synchronized value for offline Watch logging.
-    static var logRPE: Bool {
-        get { UserDefaults.standard.object(forKey: "logRPE") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "logRPE") }
-    }
     static var defaultRestDuration: TimeInterval {
         get { UserDefaults.standard.object(forKey: "watch.defaultRestDuration") as? Double ?? 120 }
         set { UserDefaults.standard.set(newValue, forKey: "watch.defaultRestDuration") }

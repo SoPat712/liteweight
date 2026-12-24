@@ -321,7 +321,7 @@ struct ExerciseInlineProgressView: View {
         .background(LiteweightTheme.surface, in: RoundedRectangle(cornerRadius: LiteweightTheme.heroCornerRadius, style: .continuous))
         .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: selection)
         .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: selectedTimeFrame)
-        .sensoryFeedback(.selection, trigger: selection)
+        .sensoryFeedback(.selection, trigger: selection) { _, _ in SettingsStore.shared.workoutHaptics }
         .onChange(of: selection) { _, _ in selectedPoint = nil }
         .onChange(of: selectedTimeFrame) { _, _ in selectedPoint = nil }
     }
@@ -867,7 +867,9 @@ struct ExerciseProgressChart: View {
         .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: chartIdentity)
         .onChange(of: chartIdentity) { _, _ in selectedDate = nil }
         .onChange(of: selectedPoint?.id) { _, _ in onSelection(selectedPoint) }
-        .sensoryFeedback(.selection, trigger: selectedPoint?.id) { _, id in id != nil }
+        .sensoryFeedback(.selection, trigger: selectedPoint?.id) { _, id in
+            id != nil && SettingsStore.shared.workoutHaptics
+        }
         .task {
             withAnimation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion)) {
                 hasAppeared = true

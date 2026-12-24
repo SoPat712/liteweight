@@ -94,12 +94,11 @@ extension PhoneConnectionManager {
         guard !message.isEmpty else { return }
         connectivityQueue.async {
             self.preferenceSync.applyReceived(message)
-            // Apply the phone-owned setting independently of workout commands.
+            // Apply the phone-owned settings independently of workout commands.
             // Equal contexts do not write defaults, and receipt never resends.
-            if let enabled = message["logRPE"] as? Bool {
-                DispatchQueue.main.async {
-                    if enabled != WatchPreferences.logRPE { WatchPreferences.logRPE = enabled }
-                }
+            DispatchQueue.main.async {
+                guard LoggingSetting.store(message) else { return }
+                WatchTraining.shared.objectWillChange.send()
             }
             if let data = message[PayloadKey.workoutSnapshot] as? Data,
                let snapshot = WatchWorkoutWire.decode(WatchWorkoutSnapshot.self, from: data) {
@@ -159,10 +158,10 @@ extension PhoneConnectionManager {
     }
 
     /// Messages with only these were already dealt with when they came in.
-    private static let preferenceKeys: Set<String> = [
-        "logRPE", PayloadKey.healthTestMode, PayloadKey.plateInventory, PayloadKey.plateLoadouts,
+    private static let preferenceKeys: Set<String> = LoggingSetting.names.union([
+        PayloadKey.healthTestMode, PayloadKey.plateInventory, PayloadKey.plateLoadouts,
         SetTrackingPreferences.payloadKey, ExerciseNotes.payloadKey
-    ]
+    ])
 }
 
 // MARK: - Asking the phone

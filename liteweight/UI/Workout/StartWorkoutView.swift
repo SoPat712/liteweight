@@ -812,9 +812,15 @@ struct StartWorkoutView: View {
         .sheet(isPresented: $showingRepeatBlocked) {
             WorkoutRepeatBlockedSheet()
         }
-        .sensoryFeedback(.error, trigger: showingRepeatBlocked) { _, blocked in blocked }
-        .sensoryFeedback(.error, trigger: persistenceError) { _, error in error != nil }
-        .sensoryFeedback(.impact(weight: .medium), trigger: deletedWorkoutCount)
+        .sensoryFeedback(.error, trigger: showingRepeatBlocked) { _, blocked in
+            blocked && SettingsStore.shared.workoutHaptics
+        }
+        .sensoryFeedback(.error, trigger: persistenceError) { _, error in
+            error != nil && SettingsStore.shared.workoutHaptics
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: deletedWorkoutCount) { _, _ in
+            SettingsStore.shared.workoutHaptics
+        }
         .fileImporter(
             isPresented: $isShowingWorkoutImporter,
             allowedContentTypes: [.json],

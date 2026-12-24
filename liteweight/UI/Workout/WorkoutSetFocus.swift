@@ -14,7 +14,8 @@ import WorkoutDataKit
 /// A superset is treated as one ordered unit. Within that unit, the next round
 /// is the lowest incomplete set index among its members; the original exercise
 /// order breaks ties. This keeps alternating groups in round-robin order while
-/// never jumping over an unfinished set in an individual exercise.
+/// never jumping over an unfinished set in an individual exercise. With Advance Through
+/// Supersets off, linked exercises are finished one after the other like any others.
 struct WorkoutSetFocus: Equatable {
     let exerciseID: NSManagedObjectID
     let setID: NSManagedObjectID
@@ -45,7 +46,8 @@ struct WorkoutSetFocus: Equatable {
     /// they are separated in the workout's ordered relationship. Exercises
     /// without a superset remain independent units in their first-appearance
     /// order.
-    static func next(in workout: Workout) -> Self? {
+    static func next(in workout: Workout,
+                     alternatingSupersets: Bool = SettingsStore.shared.supersetAutoScroll) -> Self? {
         guard workout.isCurrentWorkout else { return nil }
 
         let exercises = workout.exercises.filter { !$0.isDeleted }
@@ -55,7 +57,7 @@ struct WorkoutSetFocus: Equatable {
         var supersetUnitIndex: [UUID: Int] = [:]
 
         for exercise in exercises {
-            if let supersetID = exercise.supersetUuid {
+            if alternatingSupersets, let supersetID = exercise.supersetUuid {
                 if let unitIndex = supersetUnitIndex[supersetID] {
                     units[unitIndex].members.append(exercise)
                 } else {

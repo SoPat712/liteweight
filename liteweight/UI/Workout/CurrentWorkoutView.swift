@@ -2616,7 +2616,8 @@ struct CurrentWorkoutView: View {
         return LoggerExerciseInput(
             exerciseID: workoutExercise.exerciseUuid, exercise: exercise, sets: sets,
             history: latestHistorySets(for: workoutExercise).map { LoggerSetSnapshot($0) },
-            prefillHistory: (prefillHistorySetsByExercise[workoutExercise.objectID] ?? []).map { LoggerSetSnapshot($0) },
+            prefillHistory: !settingsStore.prefillPreviousValues ? []
+                : (prefillHistorySetsByExercise[workoutExercise.objectID] ?? []).map { LoggerSetSnapshot($0) },
             trackingOverride: workoutExercise.exerciseUuid.flatMap { preferences.overrides[$0.uuidString]?.type },
             exerciseNote: ExerciseNotes.note(for: workoutExercise.exerciseUuid),
             planNote: planNote?.isEmpty == false ? planNote : nil, workoutNote: workoutExercise.comment,
@@ -3926,7 +3927,7 @@ struct CurrentWorkoutView: View {
         for (index, set) in workoutSets(for: exercise).enumerated() {
             guard SetTrackingPreferences.loggerFields(for: set.uuid) == nil else { continue }
             let target = plans.indices.contains(index) ? plans[index] : nil
-            let targets = SetValuePrefill.Values(weight: weights.indices.contains(index) ? weights[index] : nil,
+            var targets = SetValuePrefill.Values(weight: weights.indices.contains(index) ? weights[index] : nil,
                 repetitions: target == nil ? nil : (set.maxTargetRepetitionsValue.map(Int.init) ?? set.minTargetRepetitionsValue.map(Int.init)),
                 duration: target?.durationValue, distance: SetTrackingPreferences.routineDistance(for: target?.uuid))
             let old = previous.indices.contains(index) ? previous[index] : previous.last
@@ -3940,6 +3941,11 @@ struct CurrentWorkoutView: View {
             // typed into a saved workout or this session.
             let copiedRepeat = workout.plan == nil &&
                 (set.minTargetRepetitionsValue != nil || set.maxTargetRepetitionsValue != nil)
+            if copiedRepeat, !settingsStore.prefillPreviousValues {
+                // Repeating asks for these reps, so they stay when nothing carries over from last time.
+                targets = .init(repetitions: (set.maxTargetRepetitionsValue ?? set.minTargetRepetitionsValue).map(Int.init),
+                                duration: values.duration, distance: values.distance)
+            }
             for column in exercise.setTrackingType.columns {
                 guard let value = values[column] else { continue }
                 if set.isCompleted || (!copiedRepeat && value != baseline[column] && value != targets[column]
@@ -4207,9 +4213,9 @@ struct CurrentWorkoutView: View {
         UserDefaults.standard.syncFinishedWorkoutsWithHealth = syncWithHealth
         showingFinishEditor = false
 
-        let feedback = UINotificationFeedbackGenerator()
-        feedback.prepare()
-        feedback.notificationOccurred(.success)
+        if settingsStore.workoutHaptics {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
         LiteweightSoundPlayer.shared.play(.workoutFinish)
 
         UserDefaults.standard.finishedWorkoutsCount += 1
@@ -4234,9 +4240,9 @@ struct CurrentWorkoutView: View {
         if let workoutUUID {
             FinishWorkoutMediaStore.remove(for: workoutUUID)
         }
-        let feedback = UINotificationFeedbackGenerator()
-        feedback.prepare()
-        feedback.notificationOccurred(.warning)
+        if settingsStore.workoutHaptics {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        }
     }
 
     @discardableResult

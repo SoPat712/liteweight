@@ -226,7 +226,9 @@ struct WorkoutDetailView: View {
         .sheet(isPresented: $showingRepeatBlocked) {
             WorkoutRepeatBlockedSheet()
         }
-        .sensoryFeedback(.error, trigger: showingRepeatBlocked) { _, blocked in blocked }
+        .sensoryFeedback(.error, trigger: showingRepeatBlocked) { _, blocked in
+            blocked && SettingsStore.shared.workoutHaptics
+        }
         .sheet(isPresented: $showingShareUnavailable) {
             LiteweightStatusSheet(
                 headerTitle: "Share workout",

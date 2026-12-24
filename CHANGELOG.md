@@ -18,6 +18,8 @@ The first release under the name liteweight.
 - Plate calculator that shows the closest weight your plates can make, and a warm-up calculator.
 - Warm-up, drop and failure sets, RPE, supersets, notes, and sets measured by time or distance.
 - Finished exercises fold up to one line of colored pills, and tapping one opens it again.
+- Settings for whether last time's numbers are filled in, whether supersets take turns, whether a rest starts by itself
+  and whether RPE is asked for. The Watch follows them.
 
 ### Reviewing
 

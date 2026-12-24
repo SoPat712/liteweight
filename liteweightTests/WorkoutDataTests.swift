@@ -536,6 +536,52 @@ final class WorkoutLiveActivityReconciliationTests: XCTestCase {
         XCTAssertEqual(WorkoutSetFocus.next(in: workout)?.setID, sets[1].objectID)
     }
 
+    func testLinkedExercisesFinishOneByOneWithoutAdvancingThroughSupersets() {
+        let context = persistentContainer.viewContext
+        let group = UUID()
+        exercise.supersetUuid = group
+        let partner = WorkoutExercise.create(context: context)
+        partner.workout = workout
+        partner.supersetUuid = group
+        let partnerSet = WorkoutSet.create(context: context)
+        partnerSet.workoutExercise = partner
+        partner.workoutSets = NSOrderedSet(object: partnerSet)
+        workout.workoutExercises = NSOrderedSet(array: [exercise!, partner])
+
+        XCTAssertEqual(WorkoutSetFocus.next(in: workout, alternatingSupersets: true)?.setID, partnerSet.objectID)
+        XCTAssertEqual(WorkoutSetFocus.next(in: workout, alternatingSupersets: false)?.setID, sets[1].objectID)
+        sets.forEach { $0.isCompleted = true }
+        XCTAssertEqual(WorkoutSetFocus.next(in: workout, alternatingSupersets: false)?.setID, partnerSet.objectID)
+    }
+
+    func testCarryOverDecidesWhetherTheLastWorkoutFillsSets() {
+        let context = persistentContainer.viewContext
+        let previous = WorkoutSet.create(context: context)
+        previous.weightValue = 60
+        previous.repetitionsValue = 8
+        previous.isCompleted = true
+        let next = WorkoutExercise.create(context: context)
+        next.workout = workout
+        let first = WorkoutSet.create(context: context), second = WorkoutSet.create(context: context)
+        next.workoutSets = NSOrderedSet(array: [first, second])
+
+        let filled = next.prefilledValues(for: first, previousSets: [previous], carryingOver: true)
+        XCTAssertEqual(filled?.weight, 60)
+        XCTAssertEqual(filled?.repetitions, 8)
+        let empty = next.prefilledValues(for: first, previousSets: [previous], carryingOver: false)
+        XCTAssertNotNil(empty)
+        XCTAssertNil(empty?.weight)
+        XCTAssertNil(empty?.repetitions)
+
+        // What was logged in this workout still fills the sets after it.
+        first.weightValue = 70
+        first.repetitionsValue = 6
+        first.isCompleted = true
+        let following = next.prefilledValues(for: second, previousSets: [previous], carryingOver: false)
+        XCTAssertEqual(following?.weight, 70)
+        XCTAssertEqual(following?.repetitions, 6)
+    }
+
     func testReconciliationFinishesWithoutReopeningCompletedSets() {
         sets.forEach { $0.isCompleted = true }
 

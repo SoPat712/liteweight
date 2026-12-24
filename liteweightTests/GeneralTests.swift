@@ -2056,6 +2056,19 @@ final class WatchAutomaticSetScheduleTests: XCTestCase {
         XCTAssertTrue(snapshot.exercises.flatMap(\.sets).allSatisfy(\.completed))
     }
 
+    func testAutomaticFlowFinishesLinkedExercisesOneByOneWhenTheyDoNotAlternate() {
+        let group = UUID()
+        let first = exercise(1, sets: 2, group: group), second = exercise(2, sets: 1, group: group)
+        var snapshot = WatchWorkoutSnapshot(workoutID: UUID(), exercises: [first, second])
+        XCTAssertEqual(WatchWorkoutEditing.schedule(in: snapshot, alternatingSupersets: true),
+                       [first.sets[0].id, second.sets[0].id, first.sets[1].id])
+        XCTAssertEqual(WatchWorkoutEditing.schedule(in: snapshot, alternatingSupersets: false),
+                       [first.sets[0].id, first.sets[1].id, second.sets[0].id])
+        snapshot.exercises[0].sets[0].completed = true
+        XCTAssertEqual(WatchWorkoutEditing.nextSet(in: snapshot, after: first.sets[0].id, alternatingSupersets: false),
+                       first.sets[1].id)
+    }
+
     func testAutomaticFlowAlternatesUnequalSupersetRoundsAndSkipsEmptyMembers() {
         let group = UUID()
         let first = exercise(1, sets: 2, group: group)

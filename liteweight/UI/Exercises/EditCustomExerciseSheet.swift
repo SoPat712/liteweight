@@ -34,9 +34,9 @@ struct EditCustomExerciseSheet: View {
             )
             dismiss()
 
-            let feedbackGenerator = UINotificationFeedbackGenerator()
-            feedbackGenerator.prepare()
-            feedbackGenerator.notificationOccurred(.success)
+            if SettingsStore.shared.workoutHaptics {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
         } catch {
             saveFailure = CustomExerciseSaveFailure(error: error)
         }
