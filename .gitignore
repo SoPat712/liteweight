@@ -12,9 +12,8 @@ xcuserdata/
 *.xccheckout
 *.xcscmblueprint
 
-# Local-only material: third-party references, signing scratch files and the signing team
+# Local-only material: third-party references and the signing team
 reference-material/
-codesign[0-9]*
 Config/Signing.local.xcconfig
 
 # Docs stay local unless listed here

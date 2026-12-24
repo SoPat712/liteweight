@@ -65,13 +65,11 @@ xcodebuild -project liteweight.xcodeproj -scheme liteweight \
 
 ## Documentation
 
-| | |
-| --- | --- |
-| [Help and support](SUPPORT.md) | Common questions, and how to get in touch |
-| [Contributing](CONTRIBUTING.md) | Setup, tests, debug launch arguments, pull requests |
-| [Architecture](docs/ARCHITECTURE.md) | How the code fits together |
-| [Releasing](docs/RELEASING.md) | Versions, archives and the release checklist |
-| [Security](SECURITY.md) | Reporting a vulnerability |
+- [Help and support](SUPPORT.md): common questions, and how to get in touch
+- [Contributing](CONTRIBUTING.md): setup, tests, debug launch arguments, pull requests
+- [Architecture](docs/ARCHITECTURE.md): how the code fits together
+- [Releasing](docs/RELEASING.md): versions, archives and the release checklist
+- [Security](SECURITY.md): reporting a vulnerability
 
 ## Credits and license
 
