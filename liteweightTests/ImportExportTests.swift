@@ -91,6 +91,7 @@ final class ImportExportTests: XCTestCase {
                 XCTAssertEqual(workout.importSource, "sample")
                 XCTAssertTrue(workout.isImported)
             }
+            XCTAssertNoThrow(try context.save())
 
             let native = Workout.create(context: context)
             XCTAssertNil(native.importSource)

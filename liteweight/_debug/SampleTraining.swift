@@ -117,9 +117,9 @@ enum LiteweightSampleTraining {
                     set.completedAt = min(clock, Date().addingTimeInterval(-5))
                 } else {
                     // Left empty, as in a real workout: the logger fills them in.
-                    set.setValue(nil, forKey: #keyPath(WorkoutSet.weight))
-                    set.setValue(nil, forKey: #keyPath(WorkoutSet.repetitions))
-                    set.setValue(nil, forKey: #keyPath(WorkoutSet.rpe))
+                    set.weight = nil
+                    set.repetitions = nil
+                    set.rpeValue = nil
                 }
             }
         }
