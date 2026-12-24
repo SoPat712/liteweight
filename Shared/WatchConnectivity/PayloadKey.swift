@@ -9,6 +9,8 @@ enum PayloadKey {
     static let workoutEvent = "workoutEvent"
     static let workoutMetrics = "workoutMetrics"
     static let requestWorkoutLibrary = "requestWorkoutLibrary"
+    /// Goes with a request for the library: the version the Watch has. Without it the Watch has none or wants a fresh one.
+    static let libraryRevision = "libraryRevision"
     static let requestWorkoutSnapshot = "requestWorkoutSnapshot"
 
     // From the phone, with a transferred file.

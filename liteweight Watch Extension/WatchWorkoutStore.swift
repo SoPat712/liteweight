@@ -160,6 +160,10 @@ final class WatchWorkoutStore {
     func snapshot() -> WatchWorkoutSnapshot? { read { state.snapshot } }
     func pendingEvents() -> [WatchWorkoutEvent] { read { state.outbox } }
     func library() -> WatchWorkoutLibrary { read { cachedLibrary } }
+    /// The version last received, also when it brought nothing new. Answers on this store's own queue.
+    func readLibraryRevision(_ use: @escaping (Int64?) -> Void) {
+        mutationQueue.async { use(self.baseLibrary.revision) }
+    }
     func libraryPresentation() -> (library: WatchWorkoutLibrary, historyIndex: WatchWorkoutHistoryIndex, version: UInt64) {
         read { (cachedLibrary, cachedHistoryIndex, cachedLibraryVersion) }
     }

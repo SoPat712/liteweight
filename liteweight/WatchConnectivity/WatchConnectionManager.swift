@@ -100,6 +100,10 @@ class WatchConnectionManager: NSObject, ObservableObject {
     private var logRPEObserver: AnyCancellable?
     private var lastSentLogRPE: Bool?
     private var pendingLibrarySync: DispatchWorkItem?
+    /// Main thread only. True at launch: what changed before is unknown.
+    private var libraryHasUnsentChanges = true
+    private var lastLibraryWeightUnit: WeightUnit?
+    private var lastLibraryRevision: Int64?
     private var libraryBuildGeneration: UInt64 = 0
     private var retainedTransferFiles = Set<URL>()
 
@@ -459,7 +463,7 @@ extension WatchConnectionManager: WCSessionDelegate {
             self.syncHealthTestMode()
             #endif
             self.syncCurrentWorkoutSnapshot()
-            self.scheduleWorkoutLibrarySync(immediate: true)
+            self.sendChangedWorkoutLibrary()
         }
     }
 
@@ -475,7 +479,7 @@ extension WatchConnectionManager: WCSessionDelegate {
         )
         publishConnectionStatus()
         if paired && installed {
-            scheduleWorkoutLibrarySync(immediate: true)
+            sendChangedWorkoutLibrary()
         }
     }
 
@@ -491,6 +495,7 @@ extension WatchConnectionManager: WCSessionDelegate {
             if let error {
                 os_log("Watch workout file transfer failed: %@", log: .watch, type: .error,
                        error.localizedDescription)
+                if isLibrary { DispatchQueue.main.async { self.libraryHasUnsentChanges = true } }
             }
         }
     }
@@ -513,7 +518,7 @@ extension WatchConnectionManager {
             }
         }
         if message[PayloadKey.requestWorkoutLibrary] as? Bool == true {
-            scheduleWorkoutLibrarySync(immediate: true)
+            answerLibraryRequest(watchRevision: (message[PayloadKey.libraryRevision] as? NSNumber)?.int64Value)
             replyHandler?([:])
         } else if message[PayloadKey.requestWorkoutSnapshot] as? Bool == true {
             syncCurrentWorkoutSnapshot(allowWatchAdoption: true)
@@ -2239,6 +2244,32 @@ extension WatchConnectionManager {
         return snapshot
     }
 
+    /// The Watch comes into reach with every raised wrist, so this builds the library only when something changed
+    /// since the last one went out. A Watch that has none asks for it.
+    private func sendChangedWorkoutLibrary() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.libraryHasUnsentChanges
+                || self.lastLibraryWeightUnit != SettingsStore.shared.weightUnit else { return }
+            self.scheduleWorkoutLibrarySync()
+        }
+    }
+
+    /// The Watch asks whenever its app wakes up. `watchRevision` is nil when it has no library or its user asked for a
+    /// fresh one; only that can't wait for the end of a workout.
+    private func answerLibraryRequest(watchRevision: Int64?) {
+        dispatchPrecondition(condition: .onQueue(connectivityQueue))
+        guard let watchRevision else { return scheduleWorkoutLibrarySync(immediate: true) }
+        let isOnItsWay = session.outstandingFileTransfers.contains {
+            $0.file.metadata?[Self.libraryTransferMarker] as? Bool == true
+        }
+        DispatchQueue.main.async {
+            if let sent = self.lastLibraryRevision, sent != watchRevision, !isOnItsWay {
+                self.libraryHasUnsentChanges = true
+            }
+            self.sendChangedWorkoutLibrary()
+        }
+    }
+
     func scheduleWorkoutLibrarySync(immediate: Bool = false) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in
@@ -2246,6 +2277,7 @@ extension WatchConnectionManager {
             }
             return
         }
+        libraryHasUnsentChanges = true
         pendingLibrarySync?.cancel()
         libraryBuildGeneration &+= 1
         let generation = libraryBuildGeneration
@@ -2305,10 +2337,14 @@ extension WatchConnectionManager {
                 var library = WatchWorkoutLibrary(generatedAt: Date(), exercises: picks,
                                                   savedWorkouts: saved, history: history,
                                                   weightUnit: wireUnit)
-                library.revision = Int64(Date().timeIntervalSince1970 * 1_000_000)
+                let revision = Int64(Date().timeIntervalSince1970 * 1_000_000)
+                library.revision = revision
                 guard let data = WatchWorkoutWire.encode(library) else { return }
                 DispatchQueue.main.async { [weak self] in
                     guard let self, generation == self.libraryBuildGeneration else { return }
+                    self.libraryHasUnsentChanges = false
+                    self.lastLibraryWeightUnit = appUnit
+                    self.lastLibraryRevision = revision
                     self.transferWorkoutLibrary(data)
                 }
             } catch {

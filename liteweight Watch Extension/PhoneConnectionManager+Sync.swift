@@ -168,9 +168,15 @@ extension PhoneConnectionManager {
 // MARK: - Asking the phone
 
 extension PhoneConnectionManager {
+    /// Asked every time the app wakes up. With the version it has, the iPhone reads its whole history again only
+    /// for a newer one.
     func requestLibrary() {
         guard isActivated, isReachable else { return }
-        session.sendMessage([PayloadKey.requestWorkoutLibrary: true], replyHandler: nil, errorHandler: nil)
+        WatchWorkoutStore.shared.readLibraryRevision { [session] revision in
+            var message: [String: Any] = [PayloadKey.requestWorkoutLibrary: true]
+            if let revision { message[PayloadKey.libraryRevision] = NSNumber(value: revision) }
+            session.sendMessage(message, replyHandler: nil, errorHandler: nil)
+        }
     }
 
     /// Asks the iPhone for a fresh library and snapshot and flushes queued edits.
