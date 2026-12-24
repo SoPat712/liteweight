@@ -1,11 +1,3 @@
-//
-//  WatchConnectionManager.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 02.11.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
-
 import Foundation
 import WatchConnectivity
 import CoreData

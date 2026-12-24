@@ -1,11 +1,3 @@
-//
-//  ExerciseStatisticsView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 06.07.19.
-//  Rebuilt for liteweight's focused exercise progress view.
-//
-
 import SwiftUI
 import Charts
 import CoreData

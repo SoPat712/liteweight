@@ -1,5 +1,15 @@
 # Third-party notices
 
+liteweight's own code is licensed under the AGPL-3.0 (see `LICENSE` and `LICENSE-EXCEPTION.md`). The parts below come
+from other projects and keep their own licenses.
+
+## Iron
+
+liteweight was inspired by [Iron](https://github.com/karimknaebel/Iron) by Karim Abou Zeid, the app it grew out of.
+
+The current app icon is Iron's. Copyright (C) Karim Abou Zeid, licensed under the GNU General Public License version 3,
+whose text is in `LICENSES/GPL-3.0.txt` in the source and at https://www.gnu.org/licenses/gpl-3.0.html.
+
 ## Exercise catalogue and instructions
 
 liteweight's generated exercise catalogue uses metadata and English instruction text from the

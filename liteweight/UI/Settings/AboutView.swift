@@ -1,11 +1,3 @@
-//
-//  AboutView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 04.03.20.
-//  Copyright © 2020 Karim Abou Zeid Software. All rights reserved.
-//
-
 import SwiftUI
 
 enum LiteweightLinks {
@@ -44,7 +36,7 @@ struct AboutView: View {
                 }
                 .accessibilityHint("Opens in your browser")
                 Link(destination: URL(string: "https://github.com/karimknaebel/Iron")!) {
-                    SettingsActionLabel("Built on Iron", systemImage: "hammer.fill",
+                    SettingsActionLabel("Inspired by Iron", systemImage: "heart.fill",
                                         tint: LiteweightTheme.accent, trailingSymbol: "arrow.up.forward")
                 }
                 .accessibilityHint("Opens in your browser")
@@ -52,7 +44,7 @@ struct AboutView: View {
                     SettingsRowLabel("Licenses & Attributions", systemImage: "doc.text.fill", tint: LiteweightTheme.secondaryText)
                 }
             } footer: {
-                Text("Original app by Karim Abou Zeid · GPL v3")
+                Text("liteweight is open source under the AGPL v3. It was inspired by Iron, an app by Karim Abou Zeid.")
             }
 
             Section("Privacy") {

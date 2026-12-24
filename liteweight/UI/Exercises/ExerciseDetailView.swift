@@ -1,11 +1,3 @@
-//
-//  ExerciseDetailView.swift
-//  Sunrise Fit
-//
-//  Created by Karim Abou Zeid on 04.07.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
-
 import SwiftUI
 import CoreData
 import ImageIO

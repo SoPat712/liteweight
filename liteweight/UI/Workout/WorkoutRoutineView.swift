@@ -1,11 +1,3 @@
-//
-//  WorkoutRoutineView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 21.03.20.
-//  Copyright © 2020 Karim Abou Zeid Software. All rights reserved.
-//
-
 import SwiftUI
 import CoreData
 import WorkoutDataKit

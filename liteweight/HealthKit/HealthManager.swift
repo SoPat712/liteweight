@@ -1,11 +1,3 @@
-//
-//  HealthManager.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 02.10.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
-
 import Foundation
 import HealthKit
 import WorkoutDataKit

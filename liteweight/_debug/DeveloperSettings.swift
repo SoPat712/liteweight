@@ -1,11 +1,3 @@
-//
-//  DeveloperSettings.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 17.03.20.
-//  Copyright © 2020 Karim Abou Zeid Software. All rights reserved.
-//
-
 #if DEBUG
 
 import SwiftUI

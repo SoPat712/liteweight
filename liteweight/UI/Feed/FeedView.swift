@@ -1,11 +1,3 @@
-//
-//  FeedView.swift
-//  Sunrise Fit
-//
-//  Created by Karim Abou Zeid on 19.06.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
-
 import SwiftUI
 import Charts
 import CoreData

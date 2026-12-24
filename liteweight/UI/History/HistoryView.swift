@@ -1,10 +1,3 @@
-//
-//  HistoryView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 22.06.19.
-//
-
 import SwiftUI
 import CoreData
 import WorkoutDataKit

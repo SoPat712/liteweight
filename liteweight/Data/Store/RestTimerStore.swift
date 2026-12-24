@@ -1,11 +1,3 @@
-//
-//  RestTimerStore.swift
-//  Sunrise Fit
-//
-//  Created by Karim Abou Zeid on 12.08.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
-
 import Foundation
 import Combine
 import UIKit

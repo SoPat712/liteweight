@@ -55,4 +55,5 @@ Search the code for `"-liteweight` to see them all. Never use the sample data on
 - Register new Swift files in `liteweight.xcodeproj/project.pbxproj`.
 - No personal data in code, tests or screenshots: device IDs, signing teams, accounts, real workouts.
 
-liteweight is licensed under the [GPL v3](LICENSE), and contributions are accepted under the same license.
+By contributing, you agree that your contribution is licensed under the project's license, the [AGPL-3.0](LICENSE) with the
+additional permission in [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).

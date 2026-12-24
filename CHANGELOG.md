@@ -2,7 +2,8 @@
 
 What changed in each release of liteweight, in plain words. Versions follow [semantic versioning](https://semver.org).
 
-liteweight continues [Iron](https://github.com/karimknaebel/Iron). Iron's own releases went up to 1.6.0.
+liteweight was inspired by [Iron](https://github.com/karimknaebel/Iron), the app it grew out of. Its code has since been
+rewritten and is licensed under the AGPL-3.0.
 
 ## Unreleased
 

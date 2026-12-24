@@ -1,11 +1,3 @@
-//
-//  AddExercisesSheet.swift
-//  Sunrise Fit
-//
-//  Created by Karim Abou Zeid on 03.09.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
-
 import SwiftUI
 import UIKit
 import Combine

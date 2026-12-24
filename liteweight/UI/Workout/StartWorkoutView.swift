@@ -1,11 +1,3 @@
-//
-//  StartWorkoutView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 19.07.19.
-//  Rebuilt for liteweight's focused workout experience.
-//
-
 import SwiftUI
 import Combine
 import Charts

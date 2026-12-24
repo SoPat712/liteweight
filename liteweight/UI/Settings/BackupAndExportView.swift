@@ -1,11 +1,3 @@
-//
-//  BackupAndExportView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 17.09.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
-
 import SwiftUI
 import CoreData
 import WorkoutDataKit

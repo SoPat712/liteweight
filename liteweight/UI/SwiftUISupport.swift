@@ -1,11 +1,3 @@
-//
-//  SwiftUISupport.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 18.09.20.
-//  Copyright © 2020 Karim Abou Zeid Software. All rights reserved.
-//
-
 import SwiftUI
 import Charts
 import UIKit

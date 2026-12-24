@@ -1417,7 +1417,6 @@
 			attributes = {
 				LastSwiftUpdateCheck = 1200;
 				LastUpgradeCheck = 1400;
-				ORGANIZATIONNAME = "Karim Abou Zeid Software";
 				TargetAttributes = {
 					8A7D6E93200BF92E00AA0FA7 = {
 						CreatedOnToolsVersion = 9.2;

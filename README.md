@@ -11,7 +11,7 @@
 [![CI](https://github.com/SoPat712/liteweight/actions/workflows/ci.yml/badge.svg)](https://github.com/SoPat712/liteweight/actions/workflows/ci.yml)
 ![iOS 17+](https://img.shields.io/badge/iOS-17%2B-000000?logo=apple)
 ![watchOS 10+](https://img.shields.io/badge/watchOS-10%2B-000000?logo=apple)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 
 </div>
 
@@ -75,8 +75,11 @@ xcodebuild -project liteweight.xcodeproj -scheme liteweight \
 
 ## Credits and license
 
-liteweight continues [Iron](https://github.com/karimknaebel/Iron), created by **Karim Abou Zeid**, and builds on its
-foundation. Like Iron, it's licensed under the [GPL v3](LICENSE).
+liteweight is licensed under the [GNU Affero General Public License v3.0](LICENSE), with an
+[additional permission](LICENSE-EXCEPTION.md) that lets it ship through app stores as long as the source stays available.
 
-Exercise text, pictures and the body map come from other projects with their own licenses, listed in
+It was inspired by [Iron](https://github.com/karimknaebel/Iron) by **Karim Abou Zeid**, the app it grew out of. The code has
+since been rewritten.
+
+The app icon, exercise text, pictures and the body map come from other projects with their own licenses, listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Hevy is a trademark of its owner, and liteweight isn't affiliated with it.

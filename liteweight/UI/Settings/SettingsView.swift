@@ -1,11 +1,3 @@
-//
-//  SettingsView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 11.07.19.
-//  Rebuilt as liteweight's private profile and device hub.
-//
-
 import SwiftUI
 import MessageUI
 import CoreData
@@ -630,7 +622,7 @@ enum LicenseDocument: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .liteweight: return "liteweight and Iron (GPL v3)"
+        case .liteweight: return "liteweight (AGPL v3)"
         case .notices: return "Third-Party Notices"
         case .openGym: return "OpenGym Catalog (AGPL v3)"
         }

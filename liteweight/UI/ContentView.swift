@@ -1,11 +1,3 @@
-//
-//  SessionContentView.swift
-//  SwiftUI Playground
-//
-//  Created by Karim Abou Zeid on 19.06.19.
-//  Copyright © 2019 Karim Abou Zeid. All rights reserved.
-//
-
 import SwiftUI
 import CoreData
 import WorkoutDataKit

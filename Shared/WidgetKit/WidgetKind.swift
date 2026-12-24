@@ -1,11 +1,3 @@
-//
-//  WidgetKind.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 12.10.20.
-//  Copyright © 2020 Karim Abou Zeid Software. All rights reserved.
-//
-
 import Foundation
 import WidgetKit
 import AppIntents

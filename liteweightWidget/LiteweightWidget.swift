@@ -1,11 +1,3 @@
-//
-//  LiteweightWidget.swift
-//  liteweightWidget
-//
-//  Created by Karim Abou Zeid on 12.10.20.
-//  Copyright © 2020 Karim Abou Zeid Software. All rights reserved.
-//
-
 import WidgetKit
 import SwiftUI
 import WorkoutDataKit

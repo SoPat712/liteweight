@@ -1,11 +1,3 @@
-//
-//  ExerciseHistoryView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 06.07.19.
-//  Rebuilt for liteweight's focused exercise history.
-//
-
 import SwiftUI
 import CoreData
 import WorkoutDataKit

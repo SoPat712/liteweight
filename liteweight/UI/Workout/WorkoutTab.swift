@@ -1,11 +1,3 @@
-//
-//  WorkoutTab.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 11.09.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
-
 import SwiftUI
 import WorkoutDataKit
 

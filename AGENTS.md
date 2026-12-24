@@ -16,8 +16,9 @@ change people would notice.
 
 ## What it is
 
-liteweight is a SwiftUI strength-training app for iPhone and Apple Watch, continued from
-[Iron](https://github.com/karimknaebel/Iron) under the GPL v3. Workouts live in Core Data (`WorkoutDataKit`), sync
+liteweight is a SwiftUI strength-training app for iPhone and Apple Watch, licensed under the AGPL-3.0 with an additional
+permission for app stores (`LICENSE-EXCEPTION.md`). It was inspired by [Iron](https://github.com/karimknaebel/Iron) and has
+since been rewritten, so don't copy code from Iron. Workouts live in Core Data (`WorkoutDataKit`), sync
 between phone and Watch over WatchConnectivity, and finished workouts can be saved to Apple Health. There is no
 account, server or social feed.
 
@@ -76,8 +77,8 @@ Nothing tied to one machine or person lives in the repository.
 - No new package dependencies (today: only the vendored MuscleMap). Register new Swift files in
   `liteweight.xcodeproj/project.pbxproj`.
 - Comments explain why the code is the way it is. Keep them about the code: no names, quotes or conversation dates.
-- Keep the upstream copyright notices and `THIRD_PARTY_NOTICES.md`; catalog text and artwork carry their own
-  licenses.
+- Keep `THIRD_PARTY_NOTICES.md` and the copyright notices of the projects listed there; the app icon, catalog text and
+  artwork carry their own licenses.
 
 ## Commits and privacy
 

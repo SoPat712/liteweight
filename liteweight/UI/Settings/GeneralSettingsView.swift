@@ -1,11 +1,3 @@
-//
-//  GeneralSettingsView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 31.10.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
-
 import SwiftUI
 
 struct GeneralSettingsView: View {

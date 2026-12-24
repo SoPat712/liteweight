@@ -1,11 +1,3 @@
-//
-//  WatchSettingsView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 12.11.19.
-//  Copyright © 2019 Karim Abou Zeid Software. All rights reserved.
-//
-
 import SwiftUI
 import UIKit
 import WatchConnectivity

@@ -1,11 +1,3 @@
-//
-//  WorkoutExerciseDetailView.swift
-//  liteweight
-//
-//  Created by Karim Abou Zeid on 23.06.19.
-//  Rebuilt around liteweight's inline set editor.
-//
-
 import SwiftUI
 import CoreData
 import UIKit
