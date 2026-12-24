@@ -2312,10 +2312,18 @@ extension WatchConnectionManager {
         libraryBuildGeneration &+= 1
         let generation = libraryBuildGeneration
         let work = DispatchWorkItem { [weak self] in
+            // Reading the whole history and sending it takes a while, and in the logger this landed right in the
+            // middle of the next touch. The end of the workout asks for the library again.
+            guard immediate || !Self.isWorkoutRunning else { return }
             self?.buildAndTransferWorkoutLibrary(generation: generation)
         }
         pendingLibrarySync = work
         DispatchQueue.main.asyncAfter(deadline: .now() + (immediate ? 0 : 0.75), execute: work)
+    }
+
+    private static var isWorkoutRunning: Bool {
+        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
+        return (try? context.count(for: Workout.currentWorkoutFetchRequest)) ?? 0 > 0
     }
 
     private func buildAndTransferWorkoutLibrary(generation: UInt64) {

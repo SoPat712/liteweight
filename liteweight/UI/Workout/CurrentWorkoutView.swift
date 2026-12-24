@@ -3813,11 +3813,9 @@ struct CurrentWorkoutView: View {
     }
 
     private func deferScheduledWatchWork() {
-        // Re-arm both existing 750ms debounces. A snapshot/library build queued
-        // by the last typed value must not land during dismissal or the 650ms
-        // focus motion; the final durable save will coalesce these again.
+        // Starts the 750 ms wait again. A snapshot queued by the last typed value must not land during dismissal
+        // or the 650 ms focus motion; the final durable save sends one more.
         WatchConnectionManager.shared.syncCurrentWorkoutSnapshot()
-        WatchConnectionManager.shared.scheduleWorkoutLibrarySync()
     }
 
     private func flushDeferredLoggerChanges() {
