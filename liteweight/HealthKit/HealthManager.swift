@@ -152,14 +152,6 @@ extension HealthManager {
         }
     }
     
-    // completion is called on a background queue!
-    func requestReadBodyWeightPermission(completion: @escaping (Result<Void, Error>) -> Void) {
-        let read = Set([
-            HKObjectType.quantityType(forIdentifier: .bodyMass)
-        ].compactMap { $0 })
-        requestPermissions(toShare: nil, read: read, completion: completion)
-    }
-
     /// Requests the body-composition types liteweight can exchange with Apple Health.  Limb and
     /// chest circumferences remain local because HealthKit has no matching quantity types.
     func requestBodyMeasurementPermission(completion: @escaping (Result<Void, Error>) -> Void) {
@@ -424,12 +416,6 @@ extension HealthManager {
         samples.allSatisfy(isPhoneOwned)
     }
 
-    var workoutConfiguration: HKWorkoutConfiguration {
-        let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .traditionalStrengthTraining
-        return configuration
-    }
-    
     func saveWorkout(workout: Workout, exerciseStore: ExerciseStore) {
         syncWorkoutIfNeeded(workout: workout, exerciseStore: exerciseStore) { result in
             if case .failure(let error) = result {
@@ -1066,17 +1052,6 @@ extension HealthManager {
 
 import CoreData
 extension HealthManager {
-    enum UpdateError: Error {
-        case noSuccess
-        case noHKWorkouts
-    }
-    
-    struct WorkoutUpdates {
-        let created: Int
-        let deleted: Int
-        let modified: Int
-    }
-    
     func updateHealthWorkouts(managedObjectContext: NSManagedObjectContext, exerciseStore: ExerciseStore,
                               completion: @escaping (Result<WorkoutUpdates, Error>) -> Void) {
         enqueueExportPass(in: managedObjectContext, exerciseStore: exerciseStore,
@@ -1378,13 +1353,6 @@ extension HealthManager {
         healthStore.relateWorkoutEffortSample(sample, with: workout, activity: nil) { success, error in
             completion(success ? .success(()) : .failure(error ?? AuthorizationError.denied))
         }
-    }
-}
-
-extension HKWorkout {
-    var externalUuid: UUID? {
-        guard let externalUuidString = metadata?[HKMetadataKeyExternalUUID] as? String else { return nil }
-        return UUID(uuidString: externalUuidString)
     }
 }
 

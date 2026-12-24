@@ -1,0 +1,98 @@
+// The values a planned or logged set starts with, looked up in the workout history.
+
+import CoreData
+import WorkoutDataKit
+
+extension PlanWeightPrefill {
+    static func latestHistory(for exerciseID: UUID?, excluding workout: Workout? = nil,
+                              in context: NSManagedObjectContext) -> WorkoutExercise? {
+        guard let exerciseID else { return nil }
+        let request = WorkoutExercise.historyFetchRequest(of: exerciseID)
+        var predicates = [request.predicate ?? NSPredicate(value: true),
+                          NSPredicate(format: "%K != nil", #keyPath(WorkoutExercise.workout.end))]
+        if let workout { predicates.append(NSPredicate(format: "workout != %@", workout)) }
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: predicates)
+        request.sortDescriptors = [NSSortDescriptor(keyPath: \WorkoutExercise.workout?.end, ascending: false)]
+        request.fetchLimit = 1
+        request.returnsObjectsAsFaults = false
+        request.relationshipKeyPathsForPrefetching = ["workoutSets"]
+        return (try? context.fetch(request))?.first
+    }
+
+    static func weights(for exercise: WorkoutRoutineExercise, type: SetTrackingType, excluding workout: Workout? = nil,
+                        defaults: UserDefaults = .standard) -> [Double?] {
+        let history = exercise.managedObjectContext.flatMap {
+            latestHistory(for: exercise.exerciseUuid, excluding: workout, in: $0)
+        }
+        return weights(for: exercise, type: type, history: history, defaults: defaults)
+    }
+
+    static func weights(for exercise: WorkoutRoutineExercise, type: SetTrackingType, history: WorkoutExercise?,
+                        defaults: UserDefaults = .standard) -> [Double?] {
+        let sets = exercise.workoutRoutineSets?.array as? [WorkoutRoutineSet] ?? []
+        let warmups = sets.map { $0.tagValue == .warmUp }
+        let previous = (history?.workoutSets?.array as? [WorkoutSet] ?? []).map {
+            HistorySet(weight: $0.weight?.doubleValue, isWarmup: $0.tagValue == .warmUp)
+        }
+        return sets.enumerated().map { index, set in
+            resolve(planWeight: set.weightValue, editedAt: PlanWeightEdits.editedAt(for: set.uuid, defaults: defaults),
+                    lastWeight: matchingWeight(at: index, planWarmups: warmups, history: previous, type: type),
+                    lastEnd: history?.workout?.end)
+        }
+    }
+}
+
+extension WorkoutSet {
+    /// The stored measurements, with nil for anything not filled in yet.
+    var prefillValues: SetValuePrefill.Values {
+        .init(weight: weight?.doubleValue, repetitions: repetitions?.intValue,
+              duration: durationValue, distance: distanceValue)
+    }
+}
+
+extension WorkoutExercise {
+    /// The values the logger shows for an unfinished set: typed ones, then what this workout, its plan or
+    /// the last workout suggests. The set itself keeps only what was typed until it is logged, so every
+    /// surface that shows or logs a set has to resolve them here.
+    /// - Parameter trustsStoredValues: Use a set's stored values when the logger hasn't recorded yet
+    ///   which ones were typed, as when the workout was started from the Watch.
+    func prefilledValues(for set: WorkoutSet, previousSets: [WorkoutSet],
+                         trustsStoredValues: Bool = false) -> SetValuePrefill.Values? {
+        guard !set.isCompleted else { return nil }
+        let sets = workoutSets?.array.compactMap { $0 as? WorkoutSet }.filter { !$0.isDeleted } ?? []
+        guard let index = sets.firstIndex(of: set) else { return nil }
+        let type = setTrackingType
+        let hasPlan = workout?.workoutRoutine != nil
+        let ownership = SetTrackingPreferences.load().loggerFields ?? [:]
+        let inputs = sets.map { row -> SetValuePrefill.SetInput in
+            let entry = row.uuid.flatMap { ownership[$0.uuidString] }
+            let values = row.prefillValues
+            let stored = trustsStoredValues ? Set(type.columns.filter { (values[$0] ?? 0) != 0 }) : []
+            let targets = entry?.targets
+                ?? .init(repetitions: hasPlan
+                    ? (row.maxTargetRepetitionsValue.map(Int.init) ?? row.minTargetRepetitionsValue.map(Int.init)) : nil)
+            return .init(values: values, userEnteredFields: entry?.fields ?? stored, targets: targets,
+                         isCompleted: row.isCompleted, isWarmup: row.tagValue == .warmUp)
+        }
+        return SetValuePrefill.resolve(
+            currentSets: inputs,
+            previousSets: previousSets.map { .init(values: $0.prefillValues, isWarmup: $0.tagValue == .warmUp) },
+            trackingType: type
+        )[index]
+    }
+
+    /// The same values for surfaces outside the logger, which has its own cached history.
+    func prefilledValues(for set: WorkoutSet) -> SetValuePrefill.Values? {
+        guard !set.isCompleted else { return nil }
+        let sets = workoutSets?.array.compactMap { $0 as? WorkoutSet } ?? []
+        // Once a set of this kind is logged, the last workout no longer informs the ones after it.
+        let isInformedByThisWorkout = sets.prefix { $0 != set }.contains {
+            $0.isCompleted && ($0.tagValue == .warmUp) == (set.tagValue == .warmUp)
+        }
+        let history = isInformedByThisWorkout ? nil : managedObjectContext.flatMap {
+            PlanWeightPrefill.latestHistory(for: exerciseUuid, excluding: workout, in: $0)
+        }
+        return prefilledValues(for: set, previousSets: history?.workoutSets?.array as? [WorkoutSet] ?? [],
+                               trustsStoredValues: true)
+    }
+}

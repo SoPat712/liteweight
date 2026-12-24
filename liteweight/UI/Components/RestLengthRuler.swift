@@ -31,7 +31,7 @@ struct RestLengthRuler: View {
     // Finger updates must not repeatedly invoke DateComponentsFormatter.
     private static let durationTitles: [TimeInterval: String] = Dictionary(uniqueKeysWithValues:
         stride(from: 30.0, through: 300.0, by: 15.0).map {
-            ($0, restTimerDurationFormatter.string(from: $0) ?? "0:00")
+            ($0, restTimerText($0))
         }
     )
     private var ticks: [TimeInterval] {
@@ -185,7 +185,7 @@ struct RestLengthRuler: View {
     }
 
     private func timeTitle(_ duration: TimeInterval) -> String {
-        let title = Self.durationTitles[duration] ?? restTimerDurationFormatter.string(from: max(0, duration)) ?? "0:00"
+        let title = Self.durationTitles[duration] ?? restTimerText(max(0, duration))
         // Rest lengths read as "2:30", not the clock-style "02:30".
         return title.count == 5 && title.hasPrefix("0") ? String(title.dropFirst()) : title
     }

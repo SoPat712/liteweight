@@ -185,9 +185,8 @@ extension NotificationManager {
 
     /// Replaces the planned rest alert. Without a deadline it is only removed.
     func updateRestTimerUpNotificationRequest(deadline: Date?, totalTime: TimeInterval? = nil, playsSound: Bool) {
-        // Written here and not on the queue, because the screens use the same formatter.
         var title = "You've rested enough!"
-        if let length = totalTime.flatMap({ restTimerDurationFormatter.string(from: $0) }) {
+        if let length = totalTime.map(restTimerText) {
             title += " (\(length))"
         }
         let restAlert = deadline.map { RestAlert(title: title, deadline: $0, playsSound: playsSound) }

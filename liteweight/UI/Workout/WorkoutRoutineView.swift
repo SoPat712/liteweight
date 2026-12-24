@@ -470,7 +470,7 @@ private struct WorkoutRoutineExerciseSection: View {
 
     private var restTimerTitle: String {
         let duration = routineExercise.restTimerDurationValue ?? workoutDefaultRestTimerDuration
-        let formatted = restTimerDurationFormatter.string(from: duration) ?? "0:00"
+        let formatted = restTimerText(duration)
         let time = formatted.count == 5 && formatted.hasPrefix("0") ? String(formatted.dropFirst()) : formatted
         return "Rest \(time)"
     }
@@ -723,7 +723,7 @@ private struct WorkoutRoutineExerciseSection: View {
                 title: "Rest Timer",
                 subtitle: "Recovery after each completed set",
                 initialDuration: routineExercise.restTimerDurationValue ?? workoutDefaultRestTimerDuration,
-                secondaryActionTitle: "Use Workout Default · \(restTimerDurationFormatter.string(from: workoutDefaultRestTimerDuration) ?? "0:00")",
+                secondaryActionTitle: "Use Workout Default · \(restTimerText(workoutDefaultRestTimerDuration))",
                 onSecondaryAction: {
                     routineExercise.restTimerDurationValue = nil
                     onSave()

@@ -292,11 +292,3 @@ struct SkipWorkoutRestTimerIntent: LiveActivityIntent {
     }
 }
 #endif
-
-@available(iOS 14.0, *)
-extension WidgetKind {
-    func reloadTimelines() {
-        os_log("Reload timeline", log: .widgets, type: .debug)
-        WidgetCenter.shared.reloadTimelines(ofKind: rawValue)
-    }
-}

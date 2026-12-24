@@ -167,7 +167,7 @@ struct WorkoutExerciseDetailView: View {
                 title: "Rest Timer",
                 subtitle: "Recovery after each completed set",
                 initialDuration: workoutExercise.restTimerDurationValue ?? restTimerDuration,
-                secondaryActionTitle: "Use Workout Default · \(restTimerDurationFormatter.string(from: workoutDefaultRestTimerDuration) ?? "0:00")",
+                secondaryActionTitle: "Use Workout Default · \(restTimerText(workoutDefaultRestTimerDuration))",
                 onSecondaryAction: { setRestTimer(nil) },
                 shouldDismiss: { persistenceError == nil },
                 onApply: { duration in setRestTimer(duration) }
@@ -432,7 +432,7 @@ struct WorkoutExerciseDetailView: View {
             } label: {
                 LabeledContent(
                     "Rest Timer",
-                    value: restTimerDurationFormatter.string(from: restTimerDuration) ?? "Off"
+                    value: restTimerText(restTimerDuration)
                 )
                 .frame(minHeight: LiteweightTheme.controlHeight)
             }
@@ -1087,7 +1087,7 @@ private struct HistoryWorkoutSetRow: View {
             return SetTrackingType.durationText(set.durationValue ?? 0)
         }
         let elapsed = max(0, now.timeIntervalSince(inlineTimerStart))
-        return restTimerDurationFormatter.string(from: elapsed) ?? "0:00"
+        return restTimerText(elapsed)
     }
 
     private func toggleInlineTimer() {

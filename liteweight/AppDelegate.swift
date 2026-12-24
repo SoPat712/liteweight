@@ -1,167 +1,73 @@
-//
-//  AppDelegate.swift
-//  Rhino Fit
-//
-//  Created by Karim Abou Zeid on 14.01.18.
-//  Copyright © 2018 Karim Abou Zeid Software. All rights reserved.
-//
+// The app's entry point: opens the database and starts everything that runs independently of a window.
 
-import UIKit
-import CoreData
 import Combine
+import CoreData
+import UIKit
 import WorkoutDataKit
-import os.log
 
-@UIApplicationMain
-class AppDelegate: UIResponder, UIApplicationDelegate {
-    private var protectedDataObserver: NSObjectProtocol?
-    private var planWeightObserver: NSObjectProtocol?
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    private var subscriptions = Set<AnyCancellable>()
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        // Without a database the app shows its recovery screen, and nothing below may touch the storage.
         guard DatabaseRecovery.openDatabase() else { return true }
+        let mainContext = WorkoutDataStorage.shared.persistentContainer.viewContext
+
         SettingsStore.resetHealthTestModeForRealUseIfNeeded()
+        // It has to be the notification delegate before a tapped alert is delivered.
+        _ = NotificationManager.shared
         LiteweightSoundPlayer.shared.preload()
         LiteweightTips.configure()
-        planWeightObserver = NotificationCenter.default.addObserver(
-            forName: .NSManagedObjectContextWillSave,
-            object: WorkoutDataStorage.shared.persistentContainer.viewContext, queue: nil
-        ) { notification in
-            guard let context = notification.object as? NSManagedObjectContext else { return }
-            let inserted = context.insertedObjects.compactMap { $0 as? WorkoutRoutineSet }
-                .filter { $0.weightValue != nil }
-            let updated = context.updatedObjects.compactMap { $0 as? WorkoutRoutineSet }
-                .filter { $0.changedValues().keys.contains(#keyPath(WorkoutRoutineSet.weight)) }
-            PlanWeightEdits.record((inserted + updated).compactMap(\.uuid), at: Date())
-        }
-        
         LiteweightSegmentedAppearance.apply()
 
+        recordPlanWeightEdits(in: mainContext)
+
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-liteweightFrameMeterReset") {
-            LiteweightFrameMeter.shared.reset()
-        }
-        if ProcessInfo.processInfo.arguments.contains("-liteweightFrameMeter") {
-            LiteweightFrameMeter.shared.start()
-        }
-        LiteweightScrollTour.startIfRequested()
-        seedSampleDataIfRequested()
-        if ProcessInfo.processInfo.arguments.contains("-liteweightRunImportedDataSmokeCheck") {
-            Task { await LiteweightImportedDataSmokeCheck.run() }
-        }
+        DebugLaunch.run()
         #endif
 
-        ExerciseStore.shared.observeWorkoutHistory(in: WorkoutDataStorage.shared.persistentContainer.viewContext)
+        ExerciseStore.shared.observeWorkoutHistory(in: mainContext)
         WatchConnectionManager.shared.activateSession()
-        protectedDataObserver = NotificationCenter.default.addObserver(
-            forName: UIApplication.protectedDataDidBecomeAvailableNotification,
-            object: nil, queue: .main
-        ) { _ in HealthManager.shared.retryPendingWorkouts() }
+
+        retryHealthExportsAfterUnlock()
+
         SiriShortcuts.refresh()
         ExerciseMediaStore.shared.prefetchUsedExercises(from: ExerciseStore.shared)
-        if #available(iOS 14.0, *) {
-            WidgetKind.lastWorkout.reloadTimelines()
-        }
-        
-        // disable the transparent tab bar in iOS 15, there is a bug and it doesn't work correctly with the TimerBannerView for now
-        if #available(iOS 15.0, *) {
-            if #unavailable(iOS 16.0) { // fixed in iOS 16
-                let barAppearance = UITabBarAppearance()
-                barAppearance.configureWithOpaqueBackground()
-                UITabBar.appearance().scrollEdgeAppearance = barAppearance
-            }
-        }
+        WidgetKind.lastWorkout.reload()
         return true
     }
 
-    #if DEBUG
-    private func seedSampleDataIfRequested() {
-        let arguments = ProcessInfo.processInfo.arguments
-        let wantsActiveWorkout = arguments.contains("-liteweightSeedActiveWorkout")
-        guard arguments.contains("-liteweightSeedSampleData") || wantsActiveWorkout else { return }
-        // Reset first so repeated launches stay idempotent instead of stacking
-        // duplicate history.
-        LiteweightSampleDataSeeder.seed(reset: true, includeActiveWorkout: wantsActiveWorkout)
-        if arguments.contains("-liteweightSeedHealthSaved") {
-            LiteweightSampleDataSeeder.markSavedToHealth()
-        }
-        if wantsActiveWorkout && arguments.contains("-liteweightSeedNotes") {
-            seedActiveWorkoutNotes()
-        }
-        if wantsActiveWorkout && arguments.contains("-liteweightSeedRecordSet") {
-            seedActiveRecordSet()
-        }
-        if wantsActiveWorkout && arguments.contains("-liteweightSeedAllSetsLogged") {
-            logAllActiveSets()
-        }
-    }
-
-    /// Logs every set of the active workout, to look at the logger, the bar and the Live Activity with
-    /// nothing left to do.
-    private func logAllActiveSets() {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
-        guard let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first else { return }
-        for case let exercise as WorkoutExercise in workout.workoutExercises ?? [] {
-            for case let set as WorkoutSet in exercise.workoutSets ?? [] where !set.isCompleted {
-                if let values = exercise.prefilledValues(for: set) {
-                    if let weight = values.weight { set.weightValue = weight }
-                    if let repetitions = values.repetitions { set.repetitionsValue = Int16(clamping: repetitions) }
+    private func recordPlanWeightEdits(in context: NSManagedObjectContext) {
+        // Delivered on the saving queue: once the save is through, the context no longer knows what had changed.
+        NotificationCenter.default.publisher(for: .NSManagedObjectContextWillSave, object: context)
+            .sink { _ in
+                let editedSetIDs = Self.setsWithEditedPlanWeight(in: context)
+                if !editedSetIDs.isEmpty {
+                    PlanWeightEdits.record(editedSetIDs, at: Date())
                 }
-                set.isCompleted = true
             }
-        }
-        context.saveOrCrash()
+            .store(in: &subscriptions)
     }
 
-    /// Makes the active workout's first exercise end on a set heavier than its history,
-    /// so the logger's PR badge can be screenshotted (build 121).
-    private func seedActiveRecordSet() {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
-        guard let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first,
-              let exercise = workout.workoutExercises?.firstObject as? WorkoutExercise,
-              let set = (exercise.workoutSets?.array as? [WorkoutSet])?.last(where: \.isCompleted) else { return }
-        set.weightValue += WeightUnit.convert(weight: 10, from: .imperial, to: .metric)
-        context.saveOrCrash()
+    private static func setsWithEditedPlanWeight(in context: NSManagedObjectContext) -> [UUID] {
+        let inserted = context.insertedObjects
+            .compactMap { $0 as? WorkoutRoutineSet }
+            .filter { $0.weightValue != nil }
+        let updated = context.updatedObjects
+            .compactMap { $0 as? WorkoutRoutineSet }
+            .filter { $0.changedValues().keys.contains("weight") }
+        return (inserted + updated).compactMap(\.uuid)
     }
 
-    private func seedActiveWorkoutNotes() {
-        let context = WorkoutDataStorage.shared.persistentContainer.viewContext
-        guard let workout = try? context.fetch(Workout.currentWorkoutFetchRequest).first,
-              let exercise = workout.workoutExercises?.firstObject as? WorkoutExercise,
-              let exerciseID = exercise.exerciseUuid, let loggedID = exercise.uuid else { return }
-
-        // Use a real saved-plan row so the existing pinned-note resolver and
-        // Watch snapshot include the plan cue and its stable source identity.
-        let request: NSFetchRequest<WorkoutRoutine> = WorkoutRoutine.fetchRequest()
-        let routines = (try? context.fetch(request)) ?? []
-        guard let source = routines.compactMap({ routine in
-            (routine.workoutRoutineExercises?.array as? [WorkoutRoutineExercise])?
-                .first(where: { $0.exerciseUuid == exerciseID })
-        }).first, let sourceID = source.uuid else { return }
-        source.comment = "Superset with lateral raises"
-        workout.workoutRoutine = source.workoutRoutine
-        exercise.comment = "Controlled tempo today"
-        context.saveOrCrash()
-        WorkoutRoutineNoteLinks.setRoutineExerciseID(sourceID, for: loggedID)
-        ExerciseNotes.setNote("Perform lateral flexion; keep elbows soft", for: exerciseID)
-    }
-    #endif
-
-    // MARK: UISceneSession Lifecycle
-    
-    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        // Called when a new scene session is being created.
-        // Use this method to select a configuration to create the new scene with.
-        return UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
-    }
-    
-    func application(_ application: UIApplication, didDiscardSceneSessions sceneSessions: Set<UISceneSession>) {
-        // Called when the user discards a scene session.
-        // If any sessions were discarded while the application was not running, this will be called shortly after application:didFinishLaunchingWithOptions.
-        // Use this method to release any resources that were specific to the discarded scenes, as they will not return.
-    }
-    
-    // MARK: - Custom
-    
-    static var instance: AppDelegate {
-        UIApplication.shared.delegate as! AppDelegate
+    private func retryHealthExportsAfterUnlock() {
+        // Health can't be written while the phone is locked.
+        NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { _ in HealthManager.shared.retryPendingWorkouts() }
+            .store(in: &subscriptions)
     }
 }

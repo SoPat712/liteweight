@@ -134,7 +134,7 @@ struct RestTimerView: View {
     }
 
     private func timeTitle(_ duration: TimeInterval) -> String {
-        restTimerDurationFormatter.string(from: duration.rounded(.up)) ?? "0:00"
+        restTimerText(duration.rounded(.up))
     }
 
     private func adjustRunningTimer(by interval: TimeInterval) {
@@ -181,7 +181,7 @@ struct RestTimerConfigurationSheet: View {
                         onApply(selection)
                         if shouldDismiss() { dismiss() }
                     } label: {
-                        Text("Use \(restTimerDurationFormatter.string(from: selection) ?? "0:00")")
+                        Text("Use \(restTimerText(selection))")
                             .frame(maxWidth: .infinity)
                     }
                     .liteweightProminentGlassButtonStyle()

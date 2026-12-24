@@ -10,19 +10,6 @@ import Foundation
 import Combine
 import UIKit
 
-let restTimerDurationFormatter: DateComponentsFormatter = {
-    let formatter = DateComponentsFormatter()
-    formatter.unitsStyle = .positional
-    formatter.allowedUnits = [.minute, .second]
-    formatter.zeroFormattingBehavior = .pad
-    return formatter
-}()
-
-/// "+00:12" once a rest is over, padded like the countdown.
-func restTimerOvertimeText(_ overtime: TimeInterval) -> String {
-    "+" + (restTimerDurationFormatter.string(from: overtime.rounded(.down)) ?? "0:00")
-}
-
 final class RestTimerStore: ObservableObject {
     static let shared = RestTimerStore(userDefaults: .standard)
 
@@ -239,11 +226,6 @@ extension RestTimerStore {
         guard start.timeIntervalSinceReferenceDate.isFinite,
               end.timeIntervalSinceReferenceDate.isFinite, end > start else { return nil }
         return start...end
-    }
-
-    var restTimerEnd: Date? {
-        guard let duration = restTimerDuration else { return nil }
-        return restTimerStart?.addingTimeInterval(duration)
     }
 
     var restTimerRemainingTime: TimeInterval? {

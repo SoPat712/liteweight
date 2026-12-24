@@ -1797,7 +1797,7 @@ struct CurrentWorkoutView: View {
                 .contentTransition(reduceMotion ? .opacity : .numericText())
                 .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: Int(overtime))
                 .padding(.horizontal, 10)
-                .accessibilityValue("Over by \(restTimerDurationFormatter.string(from: overtime.rounded(.down)) ?? "0:00")")
+                .accessibilityValue("Over by \(restTimerText(overtime.rounded(.down)))")
         } else if let remaining = restTimerStore.restTimerRemainingTime, remaining > 0 {
             Text(restTimerCountdownText(remaining))
                 .font(.liteweightMetric(.subheadline, weight: .semibold))
@@ -2843,7 +2843,7 @@ struct CurrentWorkoutView: View {
     }
 
     private func restTimerTimeText(_ remaining: TimeInterval) -> String {
-        restTimerDurationFormatter.string(from: abs(remaining.rounded(.up))) ?? "0:00"
+        restTimerText(abs(remaining.rounded(.up)))
     }
 
     private func restTimerCountdownText(_ remaining: TimeInterval) -> String {
@@ -4445,12 +4445,12 @@ private struct LoggerExerciseCard: View, Equatable {
         timer?.isPaused == true ? LiteweightTheme.warning : LiteweightTheme.metricTime
     }
     private var restTimerTitle: String {
-        let title = restTimerDurationFormatter.string(from: input.restDuration) ?? "0:00"
+        let title = restTimerText(input.restDuration)
         // "03:00" reads as a clock; rest lengths read better as "3:00".
         return title.count == 5 && title.hasPrefix("0") ? String(title.dropFirst()) : title
     }
     private func restTimerCountdownText(_ remaining: TimeInterval) -> String {
-        restTimerDurationFormatter.string(from: max(0, remaining).rounded(.up)) ?? "0:00"
+        restTimerText(max(0, remaining).rounded(.up))
     }
 
     var body: some View {
