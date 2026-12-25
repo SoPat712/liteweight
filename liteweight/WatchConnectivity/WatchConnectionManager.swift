@@ -53,6 +53,8 @@ class WatchConnectionManager: NSObject, ObservableObject {
     private static let droppedSetsDefaultsKey = finalizationDatesDefaultsKey + ".droppedSets"
     private static let terminalDefaultsLock = NSLock()
     private var eventLedger: EventLedger
+    /// Main thread only.
+    private lazy var parkedEvents = ParkedWatchEvents(url: ParkedWatchEvents.defaultURL)
     private var selectedWatchSetUuid: UUID?
     private var pendingSnapshot: WatchWorkoutSnapshot?
     private var pendingSnapshotBuild: DispatchWorkItem?
@@ -363,6 +365,7 @@ extension WatchConnectionManager: WCSessionDelegate {
                 self.preferenceSync.requestSync()
             }
             self.syncWatchSettings()
+            self.retryParkedEvents()
             #if DEBUG
             self.syncHealthTestMode()
             #endif
@@ -715,10 +718,17 @@ extension WatchConnectionManager {
         didPersist()
     }
 
-    private func handleWorkoutEvent(_ event: WatchWorkoutEvent,
+    /// Gives the changes the database refused another chance, in the order they were made.
+    private func retryParkedEvents() {
+        for event in parkedEvents.events.sorted(by: { $0.sequence < $1.sequence }) {
+            handleWorkoutEvent(event, isRetry: true, replyHandler: nil)
+        }
+    }
+
+    private func handleWorkoutEvent(_ event: WatchWorkoutEvent, isRetry: Bool = false,
                                     replyHandler: (([String: Any]) -> Void)?) {
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { self.handleWorkoutEvent(event, replyHandler: replyHandler) }
+            DispatchQueue.main.async { self.handleWorkoutEvent(event, isRetry: isRetry, replyHandler: replyHandler) }
             return
         }
         guard event.schemaVersion <= WatchWorkoutWire.schemaVersion else {
@@ -733,6 +743,11 @@ extension WatchConnectionManager {
             // Watch burst, a phone response must be newer than that projection.
             self.lastSnapshotRevision = max(self.lastSnapshotRevision, event.snapshot?.revision ?? 0)
             if self.eventLedger.recentEventIDs.contains(event.id) {
+                self.parkedEvents.remove(event.id)
+                self.acknowledge(eventID: event.id, replyHandler: replyHandler)
+                return
+            }
+            if !isRetry, self.parkedEvents.contains(event.id) {
                 self.acknowledge(eventID: event.id, replyHandler: replyHandler)
                 return
             }
@@ -755,6 +770,7 @@ extension WatchConnectionManager {
                             self.recordProcessed(event, fieldKey: fieldKey)
                             self.acknowledge(eventID: event.id, replyHandler: replyHandler)
                             self.scheduleWorkoutLibrarySync()
+                            self.retryParkedEvents()
                         }
                     )
                     return
@@ -814,6 +830,7 @@ extension WatchConnectionManager {
                         }
                         self.recordProcessed(event, fieldKey: fieldKey)
                         self.acknowledge(eventID: event.id, replyHandler: replyHandler)
+                        self.retryParkedEvents()
                     }
                 )
 
@@ -825,8 +842,15 @@ extension WatchConnectionManager {
             } catch {
                 os_log("Could not apply Watch workout event %@: %@", log: .watch, type: .error,
                        event.id.uuidString, error.localizedDescription)
-                // No acknowledgement: the durable Watch outbox will retry.
-                replyHandler?([:])
+                guard !isRetry else { return }
+                do {
+                    guard ParkedWatchEvents.isRefusal(error) else { throw error }
+                    try self.parkedEvents.park(event)
+                    self.acknowledge(eventID: event.id, replyHandler: replyHandler)
+                } catch {
+                    // No acknowledgement: the durable Watch outbox will retry.
+                    replyHandler?([:])
+                }
             }
         }
     }
@@ -2000,6 +2024,11 @@ extension WatchConnectionManager {
     }
 
     private func recordProcessed(_ event: WatchWorkoutEvent, fieldKey: String) {
+        parkedEvents.remove(event.id)
+        if event.kind == .workoutFinished || event.kind == .workoutDiscarded {
+            // The finished workout comes with all of its sets, so what was refused before is in it or was undone.
+            parkedEvents.removeChanges(of: event.workoutID, before: event.sequence)
+        }
         eventLedger.recentEventIDs.append(event.id)
         if eventLedger.recentEventIDs.count > 512 {
             eventLedger.recentEventIDs.removeFirst(eventLedger.recentEventIDs.count - 512)

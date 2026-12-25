@@ -753,6 +753,68 @@ final class WatchEventPersistenceTests: XCTestCase {
         XCTAssertTrue(context.hasChanges)
     }
 
+    func testAChangeTheDatabaseRefusesIsKeptAndTheDiskIsNotToBlame() throws {
+        let end = workout.start!.addingTimeInterval(-60)
+        XCTAssertThrowsError(try WatchConnectionManager.persistWatchEventMutation(
+            in: context,
+            save: { try self.context.save() },
+            mutation: {
+                self.workout.end = end
+                return .none
+            }
+        )) { XCTAssertTrue(ParkedWatchEvents.isRefusal($0), "\($0)") }
+        XCTAssertThrowsError(try WatchConnectionManager.persistWatchEventMutation(
+            in: context,
+            save: { try self.context.save() },
+            mutation: {
+                self.workout.end = end
+                self.sets[0].workoutExercise = nil
+                self.sets[1].workoutExercise = nil
+                return .none
+            }
+        )) { XCTAssertTrue(ParkedWatchEvents.isRefusal($0), "\($0)") }
+        XCTAssertNil(workout.end)
+        XCTAssertFalse(ParkedWatchEvents.isRefusal(CocoaError(.fileWriteOutOfSpace)))
+        XCTAssertFalse(ParkedWatchEvents.isRefusal(NSError(domain: NSSQLiteErrorDomain, code: 13)))
+        XCTAssertFalse(ParkedWatchEvents.isRefusal(ExpectedError.saveFailed))
+    }
+
+    func testRefusedChangesSurviveARestartUntilTheyAreDone() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true).appendingPathComponent("parked.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let update = event(kind: .setUpdated, setID: sets[0].uuid, weight: 60, reps: 5)
+        let deletion = event(kind: .setDeleted, setID: sets[1].uuid)
+        let old = WatchWorkoutEvent(workoutID: UUID(), sequence: 1, kind: .setAdded,
+                                    createdAt: Date(timeIntervalSinceNow: -ParkedWatchEvents.lifetime - 60))
+
+        let parked = ParkedWatchEvents(url: url)
+        try [update, deletion, old, update].forEach(parked.park)
+        XCTAssertEqual(parked.events.map(\.id), [update, deletion, old].map(\.id))
+
+        let afterRestart = ParkedWatchEvents(url: url)
+        XCTAssertEqual(afterRestart.events.map(\.id), [update, deletion].map(\.id))
+        XCTAssertEqual(afterRestart.events.first?.weight, 60)
+        afterRestart.remove(update.id)
+        XCTAssertFalse(ParkedWatchEvents(url: url).contains(update.id))
+
+        afterRestart.removeChanges(of: workout.uuid!, before: 1)
+        XCTAssertTrue(afterRestart.contains(deletion.id))
+        afterRestart.removeChanges(of: UUID(), before: 2)
+        XCTAssertTrue(afterRestart.contains(deletion.id))
+        afterRestart.removeChanges(of: workout.uuid!, before: 2)
+        XCTAssertTrue(ParkedWatchEvents(url: url).events.isEmpty)
+    }
+
+    func testTooManyRefusedChangesWaitOnTheWatch() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let parked = ParkedWatchEvents(url: url)
+        for _ in 0..<ParkedWatchEvents.limit { try parked.park(event(kind: .setAdded, setID: UUID())) }
+        XCTAssertThrowsError(try parked.park(event(kind: .setAdded, setID: UUID())))
+        XCTAssertEqual(parked.events.count, ParkedWatchEvents.limit)
+    }
+
     func testFailedSetInsertionRemovesInsertedObject() {
         let insertedID = UUID()
         let add = event(kind: .setAdded, setID: insertedID, weight: 140, reps: 8)
