@@ -13,7 +13,8 @@
 1. Make sure CI passed on the commit you're releasing.
 2. In `CHANGELOG.md`, rename **Unreleased** to the version and date, and start a new empty **Unreleased**.
 3. Set the version and build number, and commit.
-4. Archive and check it:
+4. Archive and check it. `Config/Signing.local.xcconfig` needs your team and the key for Hevy links; the check fails without
+   the key:
 
    ```sh
    xcodebuild archive -project liteweight.xcodeproj -scheme liteweight -configuration Release \

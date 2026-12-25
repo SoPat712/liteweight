@@ -37,6 +37,14 @@ for key in NSHealthShareUsageDescription NSHealthUpdateUsageDescription; do
 done
 [[ $(/usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" $app/Info.plist 2>/dev/null) == false ]] \
   && pass "export compliance answered" || fail "ITSAppUsesNonExemptEncryption is missing"
+# GitHub's test build has no key; a build for people must have one, or the import quietly isn't offered.
+if [[ -n $(/usr/libexec/PlistBuddy -c "Print :LiteweightHevyWebKey" $app/Info.plist 2>/dev/null) ]]; then
+  pass "routines can be imported from Hevy links"
+elif [[ -n $CI ]]; then
+  echo "skip  no key for Hevy links in the test build"
+else
+  fail "LITEWEIGHT_HEVY_WEB_KEY isn't set, so routines can't be imported from Hevy links"
+fi
 for text in LICENSE THIRD_PARTY_NOTICES.md; do
   [[ -f $app/$text ]] && pass "$text is bundled" || fail "$text isn't bundled"
 done
