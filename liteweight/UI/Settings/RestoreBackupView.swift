@@ -281,18 +281,13 @@ struct RestoreBackupView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             Task { @MainActor in
                 do {
-                    let data = try await Task.detached(priority: .userInitiated) {
-                        try Data(contentsOf: url)
+                    let file = try await Task.detached(priority: .userInitiated) {
+                        // A backup with videos may not fit into the memory, so it stays on the disk.
+                        try Data(contentsOf: url, options: .mappedIfSafe)
                     }.value
-                    // LiteweightBackup.restoreBackupData owns a main-queue child context and
-                    // publishes shared stores. Its decoding/transaction must stay on main
-                    // until that API can support background preparation outside Settings.
-                    RestoreActionSheet.restore(
-                        context: managedObjectContext,
-                        exerciseStore: exerciseStore,
-                        data: { data },
-                        completion: finishRestoring
-                    )
+                    finishRestoring(await RestoreActionSheet.restore(
+                        file, from: url, context: managedObjectContext, exerciseStore: exerciseStore
+                    ))
                 } catch {
                     finishRestoring(.failure(error))
                 }
@@ -335,37 +330,48 @@ struct RestoreBackupView: View {
 
 import CoreData
 enum RestoreActionSheet {
-    typealias RestoreResult = Result<Void, Error>
+    typealias RestoreResult = Result<Summary, Error>
+
+    struct Summary {
+        /// Photos and videos in the file that couldn't be put back.
+        var isMissingMedia = false
+    }
 
     static let confirmationTitle = "Restore this backup?"
-    static let confirmationMessage = "Completed workouts, saved workouts, custom exercises, body measurements if the backup has them, and the settings saved with the backup will be replaced. Any workout in progress stays unchanged. This cannot be undone."
+    static let confirmationMessage = "Completed workouts and their photos and videos, saved workouts, custom exercises, body measurements if the backup has them, and the settings saved with the backup will be replaced. Any workout in progress stays unchanged. This cannot be undone."
 
+    /// `url` is where the backup is, if that is known: photos and videos of a backup in iCloud Drive are next to it.
+    @MainActor
     static func restore(
-        context: NSManagedObjectContext,
-        exerciseStore: ExerciseStore,
-        data: @escaping () throws -> Data,
-        completion: @escaping (RestoreResult) -> Void
-    ) {
+        _ file: Data, from url: URL? = nil, context: NSManagedObjectContext, exerciseStore: ExerciseStore
+    ) async -> RestoreResult {
         do {
-            try LiteweightBackup.restoreBackupData(
-                data: data(),
-                managedObjectContext: context,
-                exerciseStore: exerciseStore
-            )
+            let (contents, archive) = try await Task.detached(priority: .userInitiated) {
+                let contents = BackupFileMedia.read(file)
+                return (contents, try BackupArchive.read(contents.archive))
+            }.value
+            try LiteweightBackup.restore(archive, managedObjectContext: context, exerciseStore: exerciseStore)
             BodyMetricsStore.shared.reload()
             BackupFileStore.noteRestore()
-            completion(.success(()))
+            ICloudWorkoutMedia.startRestoring(forBackup: url)
+
+            let workouts = Set(archive.workouts.map(\.uuid))
+            let failures = await Task.detached(priority: .userInitiated) {
+                BackupFileMedia.install(contents, of: file, into: .shared, workouts: workouts)
+            }.value
+            return .success(Summary(isMissingMedia: contents.isListDamaged || failures > 0))
         } catch {
-            completion(.failure(error))
+            return .failure(error)
         }
     }
 
     static func restoreResultDetails(_ restoreResult: RestoreResult) -> (title: String, message: String, isSuccess: Bool) {
         switch restoreResult {
-        case .success():
+        case .success(let summary):
             return (
                 "Restore complete",
-                "Your completed workouts, saved workouts, and custom exercises are ready.",
+                "Your completed workouts, saved workouts, and custom exercises are ready."
+                    + (summary.isMissingMedia ? " Some photos or videos of your workouts could not be read." : ""),
                 true
             )
         case .failure(let error):

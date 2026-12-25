@@ -4073,7 +4073,7 @@ struct CurrentWorkoutView: View {
         isFinishingWorkout = false
 
         if let workoutUUID = workout.uuid,
-           let mediaURL = FinishWorkoutMediaStore.existingURL(for: workoutUUID) {
+           let mediaURL = WorkoutMediaStore.shared.url(for: workoutUUID) {
             finishMediaURL = mediaURL
             finishMediaKind = FinishWorkoutMediaKind(url: mediaURL)
         } else {
@@ -4101,7 +4101,7 @@ struct CurrentWorkoutView: View {
                 throw FinishWorkoutMediaError.unreadableMedia
             }
             defer { try? FileManager.default.removeItem(at: file.url) }
-            let mediaURL = try FinishWorkoutMediaStore.save(
+            let mediaURL = try WorkoutMediaStore.shared.save(
                 fileAt: file.url,
                 for: workoutUUID,
                 fileExtension: fileExtension
@@ -4124,7 +4124,7 @@ struct CurrentWorkoutView: View {
 
     private func removeFinishMedia() {
         if let workoutUUID = workout.uuid {
-            FinishWorkoutMediaStore.remove(for: workoutUUID)
+            WorkoutMediaStore.shared.remove(for: workoutUUID)
         }
         finishMediaItem = nil
         finishMediaURL = nil
@@ -4238,7 +4238,7 @@ struct CurrentWorkoutView: View {
         activeSheet = nil
         showingFinishEditor = false
         if let workoutUUID {
-            FinishWorkoutMediaStore.remove(for: workoutUUID)
+            WorkoutMediaStore.shared.remove(for: workoutUUID)
         }
         if settingsStore.workoutHaptics {
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
@@ -5526,72 +5526,6 @@ private struct FinishWorkoutMediaFile: Transferable {
             .appendingPathExtension(received.file.pathExtension)
         try FileManager.default.copyItem(at: received.file, to: url)
         return Self(url: url)
-    }
-}
-
-enum FinishWorkoutMediaStore {
-    private static let directoryName = "LiteweightWorkoutMedia"
-
-    static func existingURL(for workoutUUID: UUID) -> URL? {
-        guard let directoryURL = directoryURL(createIfNeeded: false),
-              let files = try? FileManager.default.contentsOfDirectory(
-                at: directoryURL,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-              ) else {
-            return nil
-        }
-
-        return files.first {
-            $0.deletingPathExtension().lastPathComponent.caseInsensitiveCompare(workoutUUID.uuidString) == .orderedSame
-        }
-    }
-
-    /// Moves the file in, and removes the workout's earlier photo or video only once that worked.
-    @discardableResult
-    static func save(fileAt source: URL, for workoutUUID: UUID, fileExtension: String) throws -> URL {
-        guard let directoryURL = directoryURL(createIfNeeded: true) else {
-            throw FinishWorkoutMediaError.unreadableMedia
-        }
-
-        let previousURL = existingURL(for: workoutUUID)
-        let safeExtension = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        let mediaURL = directoryURL
-            .appendingPathComponent(workoutUUID.uuidString, isDirectory: false)
-            .appendingPathExtension(safeExtension.isEmpty ? "bin" : safeExtension)
-        if FileManager.default.fileExists(atPath: mediaURL.path) {
-            _ = try FileManager.default.replaceItemAt(mediaURL, withItemAt: source)
-        } else {
-            try FileManager.default.moveItem(at: source, to: mediaURL)
-        }
-        if let previousURL, previousURL.lastPathComponent != mediaURL.lastPathComponent {
-            try? FileManager.default.removeItem(at: previousURL)
-        }
-        return mediaURL
-    }
-
-    static func remove(for workoutUUID: UUID) {
-        guard let mediaURL = existingURL(for: workoutUUID) else { return }
-        try? FileManager.default.removeItem(at: mediaURL)
-    }
-
-    private static func directoryURL(createIfNeeded: Bool) -> URL? {
-        guard let applicationSupportURL = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first else {
-            return nil
-        }
-
-        let directoryURL = applicationSupportURL.appendingPathComponent(directoryName, isDirectory: true)
-        if createIfNeeded {
-            try? FileManager.default.createDirectory(
-                at: directoryURL,
-                withIntermediateDirectories: true,
-                attributes: nil
-            )
-        }
-        return directoryURL
     }
 }
 

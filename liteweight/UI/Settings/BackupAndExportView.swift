@@ -50,6 +50,7 @@ struct BackupAndExportView: View {
         return (settingsStore.autoBackup
             ? "When you leave liteweight, it saves that day's backup to iCloud Drive."
             : "Backups go to your own iCloud Drive. Automatic ones are saved when you leave liteweight, one for each day.")
+            + " Photos and videos of your workouts are saved with them."
             + " iCloud backups leave out body measurements and progress photos; Share Full Backup has them."
     }
 
@@ -324,7 +325,10 @@ struct BackupAndExportView: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         prepareExport(.fullBackup, filename: "\(formatter.string(from: Date())).\(LiteweightBackup.backupFilenameExtension)",
-                      errorTitle: "Could Not Create Backup") { context in
+                      errorTitle: "Could Not Create Backup", media: { context in
+            let workouts = try ICloudWorkoutMedia.finishedWorkouts(in: context)
+            return WorkoutMediaStore.shared.files().filter { workouts.contains($0.key) }
+        }) { context in
             return try LiteweightBackup.createBackupData(managedObjectContext: context, exerciseStore: store)
         }
     }
@@ -421,6 +425,7 @@ struct BackupAndExportView: View {
         _ action: SettingsDataActionCoordinator.Action,
         filename: String,
         errorTitle: String,
+        media: @escaping (NSManagedObjectContext) throws -> [UUID: URL] = { _ in [:] },
         makeData: @escaping (NSManagedObjectContext) throws -> Data
     ) {
         guard dataActions.begin(action) else { return }
@@ -429,7 +434,7 @@ struct BackupAndExportView: View {
         Task { @MainActor in
             do {
                 let url = try await reader.perform {
-                    try SettingsExportFiles.write(data: makeData(reader), name: filename)
+                    try SettingsExportFiles.write(data: makeData(reader), media: media(reader), name: filename)
                 }
                 dataActions.finish()
                 successFeedback += 1
@@ -536,12 +541,12 @@ private enum SettingsExportFiles {
         return try context.fetch(request)
     }
 
-    static func write(data: Data, name: String) throws -> URL {
+    static func write(data: Data, media: [UUID: URL], name: String) throws -> URL {
         // Separate share sessions so a later export cannot overwrite a file still being shared.
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent(name)
-        try data.write(to: url, options: .atomic)
+        try BackupFileMedia.write(data, media: media, to: url)
         return url
     }
 }

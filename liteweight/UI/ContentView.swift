@@ -22,7 +22,7 @@ struct ContentView : View {
     private var inspectionCompletedWorkouts: FetchedResults<Workout>
     #endif
 
-    @State private var restoreResult: SheetItem<Result<Void, Error>>?
+    @State private var restoreResult: SheetItem<RestoreActionSheet.RestoreResult>?
     @State private var restoreBackupData: Data?
     @State private var hevyImportOutcome: HevyCSVImportOutcome?
     @State private var watchOpenError: String?
@@ -149,12 +149,10 @@ struct ContentView : View {
     private func restoreIncomingBackup() {
         guard let data = restoreBackupData else { return }
         restoreBackupData = nil
-        RestoreActionSheet.restore(
-            context: WorkoutStore.shared.viewContext,
-            exerciseStore: ExerciseStore.shared,
-            data: { data }
-        ) { result in
-            restoreResult = SheetItem(value: result)
+        Task { @MainActor in
+            restoreResult = SheetItem(value: await RestoreActionSheet.restore(
+                data, context: WorkoutStore.shared.viewContext, exerciseStore: ExerciseStore.shared
+            ))
         }
     }
 

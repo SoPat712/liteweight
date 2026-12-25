@@ -210,13 +210,25 @@ extension BackupFileStore {
                 let folder = try await ICloudBackupFolder.url()
                 let url = try await Task.detached(priority: .userInitiated) {
                     let deviceFolder = try makeDeviceFolder(named: name, in: folder)
-                    return try writeBackup(data: data(), directory: deviceFolder)
+                    let url = try writeBackup(data: data(), directory: deviceFolder)
+                    copyWorkoutMedia(forBackupsIn: deviceFolder, backups: folder)
+                    return url
                 }.value
                 completion(.success(url))
             } catch {
                 os_log(.error, log: log, "Writing a backup failed: %{public}@", error.localizedDescription)
                 completion(.failure(error))
             }
+        }
+    }
+
+    /// The backup is complete without them, and the next one tries again.
+    private static func copyWorkoutMedia(forBackupsIn deviceFolder: URL, backups: URL) {
+        do {
+            let folder = ICloudWorkoutMedia.folder(ofDevice: deviceFolder.lastPathComponent, backups: backups)
+            try ICloudWorkoutMedia.update(folder, from: .shared)
+        } catch {
+            os_log(.error, log: log, "Copying photos and videos to iCloud failed: %{public}@", error.localizedDescription)
         }
     }
 

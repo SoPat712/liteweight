@@ -5,11 +5,7 @@ import os
 import WorkoutDataKit
 
 extension LiteweightBackup {
-    /// Replaces the finished workouts, the plans and the person's own exercises by those in the file. A workout in progress
-    /// stays as it is. When this throws, nothing has changed.
-    ///
-    /// Call this on the main thread with the main context. The `userDefaults` are those of the app group. `saveParent`
-    /// takes the place of saving `managedObjectContext`.
+    /// Reads the file and restores it. Large files are better read in the background, with `BackupArchive.read`.
     static func restoreBackupData(
         data: Data,
         managedObjectContext: NSManagedObjectContext,
@@ -20,10 +16,28 @@ extension LiteweightBackup {
         settingsDefaults: UserDefaults = .standard,
         saveParent: ((NSManagedObjectContext) throws -> Void)? = nil
     ) throws {
+        try restore(BackupArchive.read(data), managedObjectContext: managedObjectContext, exerciseStore: exerciseStore,
+                    userDefaults: userDefaults, trackingDefaults: trackingDefaults, notesDefaults: notesDefaults,
+                    settingsDefaults: settingsDefaults, saveParent: saveParent)
+    }
+
+    /// Replaces the finished workouts, the plans and the person's own exercises by those in the archive. A workout in
+    /// progress stays as it is. When this throws, nothing has changed.
+    ///
+    /// Call this on the main thread with the main context. The `userDefaults` are those of the app group. `saveParent`
+    /// takes the place of saving `managedObjectContext`.
+    static func restore(
+        _ archive: BackupArchive,
+        managedObjectContext: NSManagedObjectContext,
+        exerciseStore: ExerciseStore,
+        userDefaults: UserDefaults = .appGroup,
+        trackingDefaults: UserDefaults = .standard,
+        notesDefaults: UserDefaults = .standard,
+        settingsDefaults: UserDefaults = .standard,
+        saveParent: ((NSManagedObjectContext) throws -> Void)? = nil
+    ) throws {
         restoringBackupData = true
         defer { restoringBackupData = false }
-
-        let archive = try BackupArchive.read(data)
 
         // Everything happens in a context of its own first, so that the given one sees all of it or nothing.
         let context = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)

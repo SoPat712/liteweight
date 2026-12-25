@@ -44,6 +44,9 @@ them. Body measurements and progress photos are a file in the app group, `BodyMe
 **Backups** (`Shared/Data/Model/LiteweightBackup.swift`, with the file format in `BackupArchive.swift`) are one JSON file
 with all of it. The ones for iCloud Drive leave out body measurements and progress photos, since Apple doesn't allow
 personal health information there. The version history is at the top of `BackupArchive`. Backups from Iron still restore.
+The photo or video of a workout is a file (`WorkoutMediaStore`). Share Full Backup writes those into the JSON file, piece
+by piece because videos can be large (`BackupFileMedia`). In iCloud Drive each is stored once, beside the daily backups
+(`ICloudWorkoutMedia`).
 
 ## Logging a workout
 

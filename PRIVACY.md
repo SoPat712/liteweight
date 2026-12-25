@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: December 22, 2026
+Last updated: December 25, 2026
 
 liteweight is a strength-training log for iPhone and Apple Watch. It has no accounts, no ads, no analytics and no
 tracking. There is no liteweight server: your training data is never sent to the developer.
@@ -27,8 +27,10 @@ any time in the Health app under Sharing, or in the Settings app.
 ## iCloud backups
 
 Backups to iCloud Drive are off until you turn them on. They go to your own iCloud account, where the developer can't
-see them, and they contain your workouts, saved workouts, custom exercises, notes and settings. Body measurements and
-progress photos are left out. You can delete these backups in liteweight or in the Files app.
+see them, and they contain your workouts, saved workouts, custom exercises, notes and settings. Photos and videos you
+attach to a workout are copied into a folder next to the backups, and removed from it with the next backup after you
+remove them in liteweight. Body measurements and progress photos are left out. You can delete backups in liteweight or in
+the Files app, and the photos and videos in the Files app.
 
 ## Exercise pictures
 

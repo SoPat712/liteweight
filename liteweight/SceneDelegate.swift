@@ -44,6 +44,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         guard isDatabaseLoaded else { return }
         HealthManager.shared.retryPendingWorkouts()
+        ICloudWorkoutMedia.continueRestoring()
 
         let urlContexts = waitingURLContexts
         waitingURLContexts = []

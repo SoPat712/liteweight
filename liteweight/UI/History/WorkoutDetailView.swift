@@ -608,7 +608,7 @@ struct WorkoutDetailView: View {
 
     private var workoutMediaURL: URL? {
         guard let workoutUUID = workout.uuid else { return nil }
-        return FinishWorkoutMediaStore.existingURL(for: workoutUUID)
+        return WorkoutMediaStore.shared.url(for: workoutUUID)
     }
 
     private var workoutMediaIsVideo: Bool {

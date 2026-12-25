@@ -83,7 +83,8 @@ enum IncomingFiles {
             }
         }
         try await waitForDownload(file.url)
-        let data = try Data(contentsOf: file.url)
+        // A backup with videos may not fit into the memory, so it stays on the disk.
+        let data = try Data(contentsOf: file.url, options: .mappedIfSafe)
         let contentType = try? file.url.resourceValues(forKeys: [.contentTypeKey]).contentType
         return (data, isWorkoutExport(file.url, contentType: contentType))
     }

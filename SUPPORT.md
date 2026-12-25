@@ -22,10 +22,10 @@ paste it. The link doesn't bring the other person's weights: your last ones are 
 
 ### How do I move to a new iPhone?
 
-On the old one, **Settings → Import & Export → Share Full Backup** makes one file with your workouts, saved workouts,
-custom exercises, measurements, progress photos and settings. Open that file on the new one. Restoring replaces the
-workouts already there. Photos and videos attached to a workout aren't in the backup. Backups in iCloud Drive also leave
-out body measurements and progress photos, so use Share Full Backup to move those.
+On the old one, **Settings → Import & Export → Share Full Backup** makes one file with your workouts and their photos and
+videos, saved workouts, custom exercises, measurements, progress photos and settings. With videos in it, the file can get
+large. Open it on the new iPhone. Restoring replaces the workouts already there. Backups in iCloud Drive leave out body
+measurements and progress photos, so use Share Full Backup to move those.
 
 ### Why don't my imported workouts show up in Apple Health?
 

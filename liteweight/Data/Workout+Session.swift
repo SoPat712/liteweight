@@ -74,7 +74,7 @@ extension Workout {
         }
 
         guard let workoutID else { return }
-        FinishWorkoutMediaStore.remove(for: workoutID)
+        WorkoutMediaStore.shared.remove(for: workoutID)
         HealthManager.shared.deleteWorkout(uuid: workoutID, eligibility: eligibility)
         SiriShortcuts.workoutDiscarded(id: workoutID)
     }
