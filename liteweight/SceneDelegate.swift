@@ -148,13 +148,20 @@ private extension SceneDelegate {
 
     func startAutomaticBackup() {
         guard SettingsStore.shared.autoBackup else { return }
-        let context = mainContext
+        // Everything is saved by now, so the database has it all and can be read in the background. If saving failed, only
+        // the main context knows the latest changes.
+        let isSaved = !mainContext.hasChanges
+        let reader = isSaved ? WorkoutStore.shared.persistentContainer.newBackgroundContext() : mainContext
         AutomaticBackupCoordinator.shared.start {
-            try LiteweightBackup.createBackupData(
-                managedObjectContext: context,
-                exerciseStore: ExerciseStore.shared,
-                includesBodyMeasurements: false
-            )
+            try reader.performAndWait {
+                // Reading takes several queries. They all have to see the same workouts.
+                if isSaved { try? reader.setQueryGenerationFrom(.current) }
+                return try LiteweightBackup.createBackupData(
+                    managedObjectContext: reader,
+                    exerciseStore: ExerciseStore.shared,
+                    includesBodyMeasurements: false
+                )
+            }
         }
     }
 }

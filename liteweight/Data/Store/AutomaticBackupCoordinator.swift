@@ -4,13 +4,14 @@ import Foundation
 import os.log
 import UIKit
 
-/// Captures Core Data on its owning queue before the asynchronous iCloud write.
-/// Never block the main queue waiting for work that may need that same queue.
+/// Keeps the app awake while the backup is read, packed and written, all of it in the background: with hundreds of
+/// workouts that takes long enough to freeze the app for someone who comes straight back.
 @MainActor
 final class AutomaticBackupCoordinator {
     static let shared = AutomaticBackupCoordinator()
 
-    typealias Writer = (Data, @escaping (Result<URL, Error>) -> Void) -> Void
+    /// Calls the first closure for the contents, away from the main thread.
+    typealias Writer = (@escaping () throws -> Data, @escaping (Result<URL, Error>) -> Void) -> Void
     private let write: Writer
     private let begin: (@escaping () -> Void) -> UIBackgroundTaskIdentifier
     private let end: (UIBackgroundTaskIdentifier) -> Void
@@ -18,8 +19,8 @@ final class AutomaticBackupCoordinator {
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
     init(
-        write: @escaping Writer = { data, completion in
-            BackupFileStore.create(data: { data }, completion: completion)
+        write: @escaping Writer = { makeData, completion in
+            BackupFileStore.create(data: makeData, completion: completion)
         },
         begin: @escaping (@escaping () -> Void) -> UIBackgroundTaskIdentifier = { expiration in
             UIApplication.shared.beginBackgroundTask(withName: "Automatic backup", expirationHandler: expiration)
@@ -33,26 +34,20 @@ final class AutomaticBackupCoordinator {
         self.end = end
     }
 
-    func start(makeData: () throws -> Data) {
+    func start(makeData: @escaping () throws -> Data) {
         guard runID == nil else { return }
         let id = UUID()
         runID = id
         backgroundTask = begin { [weak self] in
             Task { @MainActor in self?.endBackgroundTime(id: id) }
         }
-        do {
-            let data = try makeData()
-            write(data) { [weak self] result in
-                Task { @MainActor in
-                    if case .failure(let error) = result {
-                        os_log("Auto backup failed: %@", log: .backup, type: .error, error.localizedDescription)
-                    }
-                    self?.finish(id: id)
+        write(makeData) { [weak self] result in
+            Task { @MainActor in
+                if case .failure(let error) = result {
+                    os_log("Auto backup failed: %@", log: .backup, type: .error, error.localizedDescription)
                 }
+                self?.finish(id: id)
             }
-        } catch {
-            os_log("Could not capture auto backup: %@", log: .backup, type: .error, error.localizedDescription)
-            finish(id: id)
         }
     }
 

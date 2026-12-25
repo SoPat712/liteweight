@@ -1131,14 +1131,14 @@ final class LiteweightBackupTests: XCTestCase {
 
 final class AutomaticBackupCoordinatorTests: XCTestCase {
     @MainActor
-    func testCapturesBeforeAsyncWriteAndCoalescesOverlappingRequests() async {
+    func testLeavesReadingToTheWriterAndCoalescesOverlappingRequests() async {
         let finished = expectation(description: "Background task ended")
         var events: [String] = []
         var complete: ((Result<URL, Error>) -> Void)?
         let coordinator = AutomaticBackupCoordinator(
-            write: { data, completion in
-                XCTAssertEqual(data, Data([1, 2, 3]))
+            write: { makeData, completion in
                 events.append("write")
+                XCTAssertEqual(try? makeData(), Data([1, 2, 3]))
                 complete = completion
             },
             begin: { _ in events.append("begin"); return UIBackgroundTaskIdentifier(rawValue: 1) },
@@ -1146,24 +1146,33 @@ final class AutomaticBackupCoordinatorTests: XCTestCase {
         )
         coordinator.start { events.append("capture"); return Data([1, 2, 3]) }
         coordinator.start { XCTFail("Overlapping backup must be coalesced"); return Data() }
-        XCTAssertEqual(events, ["begin", "capture", "write"])
+        XCTAssertEqual(events, ["begin", "write", "capture"])
         complete?(.success(URL(fileURLWithPath: "/tmp/test.liteweightbackup")))
         await fulfillment(of: [finished], timeout: 10)
         XCTAssertEqual(events.last, "end")
     }
 
     @MainActor
-    func testCaptureFailureEndsTaskWithoutWritingAndAllowsRetry() {
+    func testReadingFailureEndsTaskAndAllowsRetry() async {
         struct Failure: Error {}
-        var endCount = 0
+        var ended = expectation(description: "First background task ended")
         let coordinator = AutomaticBackupCoordinator(
-            write: { _, _ in XCTFail("Failed snapshot cannot be written") },
+            write: { makeData, completion in
+                do {
+                    _ = try makeData()
+                    XCTFail("Reading has to fail")
+                } catch {
+                    completion(.failure(error))
+                }
+            },
             begin: { _ in UIBackgroundTaskIdentifier(rawValue: 1) },
-            end: { _ in endCount += 1 }
+            end: { _ in ended.fulfill() }
         )
         coordinator.start { throw Failure() }
+        await fulfillment(of: [ended], timeout: 10)
+        ended = expectation(description: "Second background task ended")
         coordinator.start { throw Failure() }
-        XCTAssertEqual(endCount, 2)
+        await fulfillment(of: [ended], timeout: 10)
     }
 
     @MainActor
