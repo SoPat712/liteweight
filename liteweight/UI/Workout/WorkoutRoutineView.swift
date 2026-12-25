@@ -92,6 +92,8 @@ struct WorkoutRoutineView: View {
     @State private var workoutRoutineCommentInput: String?
     @State private var routineExerciseToDelete: PlanExercise?
     @State private var hasDraftChanges = false
+    /// The sets of last time, for every exercise that has been looked up.
+    @State private var lastSets: [NSManagedObjectID: [WorkoutSet]] = [:]
     @State private var confirmingDiscard = false
     @State private var selectionFeedback = 0
     @State private var deleteFeedback = 0
@@ -201,6 +203,29 @@ struct WorkoutRoutineView: View {
         routineExercise.sets
     }
 
+    /// Covers the exercises further down too, whose rows aren't built yet: Update saves the weights of all of them.
+    private func loadHistory() async {
+        var loaded = lastSets
+        for routineExercise in planExercises where loaded[routineExercise.objectID] == nil {
+            loaded[routineExercise.objectID] = fillOpenWeights(of: routineExercise)
+            // One look-up per turn, so that the sheet can slide up in between.
+            await Task.yield()
+            // An exercise was added or removed, and the look-up for the new list has started.
+            guard !Task.isCancelled else { return }
+        }
+        lastSets = loaded
+    }
+
+    /// Not a change to ask about when closing: a workout would start with the same weights.
+    private func fillOpenWeights(of routineExercise: PlanExercise) -> [WorkoutSet] {
+        let last = PlanWeightPrefill.latestHistory(for: routineExercise.exerciseUuid, in: managedObjectContext)
+        if settingsStore.prefillPreviousValues {
+            let type = trackingDraft.override(for: routineExercise.exerciseUuid) ?? routineExercise.setTrackingType
+            routineExercise.fillOpenWeights(from: last, type: type)
+        }
+        return last?.workoutSets?.array as? [WorkoutSet] ?? []
+    }
+
     private func addSet(to routineExercise: PlanExercise) {
         let previousSet = sets(for: routineExercise).last
         let routineSet = PlanSet.create(context: managedObjectContext)
@@ -284,7 +309,8 @@ struct WorkoutRoutineView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            // Lazy, because a long workout has dozens of rows and only a few fit on the screen.
+            LazyVStack(spacing: 12) {
                 workoutDetailsCard
 
                 if planExercises.isEmpty {
@@ -306,6 +332,7 @@ struct WorkoutRoutineView: View {
                             exercise: routineExercise.exercise(in: exerciseStore.exercises),
                             index: index,
                             exerciseCount: planExercises.count,
+                            historySets: lastSets[routineExercise.objectID] ?? [],
                             onEdit: { hasDraftChanges = true },
                             onSave: recordDraftChange,
                             onSaveNote: { saveRoutineExerciseNote($0, for: routineExercise) },
@@ -337,6 +364,7 @@ struct WorkoutRoutineView: View {
         }
         .background(LiteweightTheme.background)
         .environmentObject(trackingDraft)
+        .task(id: planExercises.map(\.objectID)) { await loadHistory() }
         .sensoryFeedback(.selection, trigger: selectionFeedback) { _, _ in settingsStore.workoutHaptics }
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteFeedback) { _, _ in settingsStore.workoutHaptics }
         .animation(LiteweightMotion.preferred(LiteweightMotion.collapse, reduceMotion: reduceMotion), value: planExercises.map(\.objectID))
@@ -396,6 +424,10 @@ struct WorkoutRoutineView: View {
     }
 
     private func commitEditor() {
+        // Someone can be faster than the look-up.
+        for routineExercise in planExercises where lastSets[routineExercise.objectID] == nil {
+            _ = fillOpenWeights(of: routineExercise)
+        }
         saveRoutineFields()
         if let onCommit {
             onCommit()
@@ -413,7 +445,6 @@ struct WorkoutRoutineView: View {
 private struct WorkoutRoutineExerciseSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.managedObjectContext) private var managedObjectContext
     @EnvironmentObject private var settingsStore: SettingsStore
 
     @EnvironmentObject private var trackingDraft: RoutineSetTrackingDraft
@@ -421,10 +452,10 @@ private struct WorkoutRoutineExerciseSection: View {
     @State private var showingRestTimerEditor = false
     @State private var showingNoteEditor = false
     @State private var selectionFeedback = 0
-    @State private var historySets: [WorkoutSet] = []
     let exercise: Exercise?
     let index: Int
     let exerciseCount: Int
+    let historySets: [WorkoutSet]
     let onEdit: () -> Void
     let onSave: () -> Void
     let onSaveNote: (String) -> Bool
@@ -438,13 +469,6 @@ private struct WorkoutRoutineExerciseSection: View {
     // Observe the relationship's owner instead of retaining a parent-render snapshot.
     private var sets: [PlanSet] {
         routineExercise.sets
-    }
-
-    private func loadHistory() {
-        let last = PlanWeightPrefill.latestHistory(for: routineExercise.exerciseUuid, in: managedObjectContext)
-        historySets = last?.workoutSets?.array as? [WorkoutSet] ?? []
-        // Not a change to ask about when closing: a workout would start with the same weights.
-        if settingsStore.prefillPreviousValues { routineExercise.fillOpenWeights(from: last, type: trackingType) }
     }
 
     private func latestHistorySet(at index: Int) -> WorkoutSet? {
@@ -692,8 +716,6 @@ private struct WorkoutRoutineExerciseSection: View {
         .clipShape(RoundedRectangle(cornerRadius: LiteweightTheme.heroCornerRadius, style: .continuous))
         .animation(LiteweightMotion.preferred(LiteweightMotion.collapse, reduceMotion: reduceMotion), value: sets.map(\.objectID))
         .sensoryFeedback(.selection, trigger: selectionFeedback) { _, _ in settingsStore.workoutHaptics }
-        .task(id: routineExercise.exerciseUuid) { loadHistory() }
-        .onDisappear(perform: onSave)
         .sheet(isPresented: $showingNoteEditor) {
             ExerciseNoteEditorSheet(
                 title: "Workout Plan Note",
@@ -738,6 +760,8 @@ private struct WorkoutRoutineSetRow: View {
     @State private var showingDurationPicker = false
     @State private var showingPlateCalculator = false
     @State private var selectionFeedback = 0
+    /// The number that is a text field at the moment. The others are drawn as text, which is far quicker to build.
+    @State private var editingField: EntryField?
     @FocusState private var focusedField: EntryField?
     let index: Int
     let setCount: Int
@@ -997,37 +1021,52 @@ private struct WorkoutRoutineSetRow: View {
         }
     }
 
+    /// Puts the text field in the place of a number, or the number back when `field` is nil.
+    private func edit(_ field: EntryField?) {
+        guard field != editingField else { return }
+        // What was typed is in the workout already. From here on it is shown the way the app writes numbers.
+        weightInput = field == .weight ? displayedWeightTitle : nil
+        repetitionsInput = field == .repetitions ? repetitionsTitle : nil
+        distanceInput = nil
+        editingField = field
+        saveTypedChange()
+    }
+
+    @ViewBuilder
+    private func numberField(_ field: EntryField, text: Binding<String>, keyboard: UIKeyboardType) -> some View {
+        if editingField == field {
+            TextField("—", text: text)
+                .keyboardType(keyboard)
+                .focused($focusedField, equals: field)
+                .onAppear {
+                    // The field can't take the keyboard in the update that creates it.
+                    DispatchQueue.main.async {
+                        if editingField == field { focusedField = field }
+                    }
+                }
+        } else {
+            Text(text.wrappedValue.isEmpty ? "—" : text.wrappedValue)
+                .foregroundStyle(text.wrappedValue.isEmpty
+                                 ? AnyShapeStyle(Color(uiColor: .placeholderText)) : AnyShapeStyle(.foreground))
+                .accessibilityHint("Double tap to edit")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { edit(field) }
+        }
+    }
+
     private var weightField: some View {
         setField(field: .weight, isFocused: focusedField == .weight) {
-            TextField("—", text: weightText, onEditingChanged: { isEditing in
-                if isEditing {
-                    weightInput = displayedWeightTitle
-                } else {
-                    weightInput = nil
-                    saveTypedChange()
-                }
-            })
-            .keyboardType(.decimalPad)
-            .focused($focusedField, equals: .weight)
-            .accessibilityLabel("\(weightTitle) in \(settingsStore.weightUnit.unit.symbol)")
-            .accessibilityValue(weightText.wrappedValue.isEmpty ? "Not set" : "\(weightText.wrappedValue) \(settingsStore.weightUnit.unit.symbol)")
+            numberField(.weight, text: weightText, keyboard: .decimalPad)
+                .accessibilityLabel("\(weightTitle) in \(settingsStore.weightUnit.unit.symbol)")
+                .accessibilityValue(weightText.wrappedValue.isEmpty ? "Not set" : "\(weightText.wrappedValue) \(settingsStore.weightUnit.unit.symbol)")
         }
     }
 
     private var repetitionsField: some View {
         setField(field: .repetitions, isFocused: focusedField == .repetitions) {
-            TextField("—", text: repetitionsText, onEditingChanged: { isEditing in
-                if isEditing {
-                    repetitionsInput = repetitionsTitle
-                } else {
-                    repetitionsInput = nil
-                    saveTypedChange()
-                }
-            })
-            .keyboardType(.numbersAndPunctuation)
-            .focused($focusedField, equals: .repetitions)
-            .accessibilityLabel("Target reps")
-            .accessibilityValue(repetitionsText.wrappedValue.isEmpty ? "Not set" : "\(repetitionsText.wrappedValue) reps")
+            numberField(.repetitions, text: repetitionsText, keyboard: .numbersAndPunctuation)
+                .accessibilityLabel("Target reps")
+                .accessibilityValue(repetitionsText.wrappedValue.isEmpty ? "Not set" : "\(repetitionsText.wrappedValue) reps")
         }
     }
 
@@ -1063,10 +1102,9 @@ private struct WorkoutRoutineSetRow: View {
     }
     private var distanceField: some View {
         setField(field: .distance, isFocused: focusedField == .distance) {
-            TextField("—", text: distanceText)
-                .keyboardType(.decimalPad)
-                .focused($focusedField, equals: .distance)
+            numberField(.distance, text: distanceText, keyboard: .decimalPad)
                 .accessibilityLabel("Distance in \(WorkoutSet.distanceUnit(settingsStore.weightUnit))")
+                .accessibilityValue(distanceText.wrappedValue.isEmpty ? "Not set" : distanceText.wrappedValue)
         }
     }
     private var weightTitle: String {
@@ -1190,7 +1228,7 @@ private struct WorkoutRoutineSetRow: View {
             .frame(minHeight: LiteweightTheme.controlHeight)
             .contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded {
-                if let field { focusedField = field }
+                if let field { edit(field) }
             }, including: field == nil ? .subviews : .all)
             .animation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion), value: isFocused)
     }
@@ -1243,6 +1281,10 @@ private struct WorkoutRoutineSetRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(routineSet.tagValue.map { "Set \(index + 1), \($0.title)" } ?? "Set \(index + 1)")
+        .onChange(of: focusedField) { previous, field in
+            // Going from one number to the next leaves nothing focused for a moment, with the next one already set.
+            if field == nil, editingField == previous { edit(nil) }
+        }
         .onChange(of: trackingType) { _, _ in
             focusedField = nil
             weightInput = nil
