@@ -12,15 +12,30 @@ struct HevyRoutineImport {
         /// Nil when liteweight doesn't know the exercise. Saving adds it to the person's own ones.
         let exercise: Exercise?
         let trackingType: SetTrackingType
-        /// Whether the person has ever finished a set of it.
+        /// Whether the exercise has never been in a finished workout.
         let isFirstTime: Bool
-        /// The heaviest set of the last workout that had a weight for this exercise, in kilograms.
-        let lastWeight: Double?
-        /// What the person entered, in kilograms. Nil leaves it to the logger, which fills in the last weight.
-        var weight: Double?
+        /// What each planned set weighed last time, in kilograms.
+        let lastWeights: [Double?]
+        /// What the person entered for the working sets, in kilograms. Nil leaves them open.
+        var weight: Double? {
+            didSet { keepsLastWeights = false }
+        }
+        private(set) var keepsLastWeights = true
 
         var title: String { exercise?.title ?? planned.title }
         var asksForWeight: Bool { trackingType.usesWeight }
+
+        /// The heaviest working set of last time.
+        var lastWeight: Double? {
+            zip(planned.sets, lastWeights).compactMap { $0.tag == .warmUp ? nil : $1 }.filter { $0 > 0 }.max()
+        }
+
+        /// The weight that is saved for a set. An entered one counts for the working sets, warm-ups keep theirs.
+        func weight(ofSetAt index: Int) -> Double? {
+            guard asksForWeight else { return nil }
+            if keepsLastWeights { return lastWeights[index] }
+            return planned.sets[index].tag == .warmUp ? weight.flatMap { _ in lastWeights[index] } : weight
+        }
     }
 
     let title: String
@@ -34,19 +49,23 @@ struct HevyRoutineImport {
         exerciseStore: ExerciseStore,
         context: NSManagedObjectContext,
         defaults: UserDefaults = .standard
-    ) throws {
+    ) {
         title = routine.title
         note = routine.note
         let matcher = HevyCSV.ExerciseMatcher(exerciseStore.exercises)
-        items = try routine.exercises.enumerated().map { index, planned in
+        items = routine.exercises.enumerated().map { index, planned in
             let exercise = matcher.match(planned.title)
+            let type = Self.trackingType(of: planned, exercise: exercise, defaults: defaults)
+            let last = PlanWeightPrefill.latestHistory(for: exercise?.uuid, in: context)
             return Item(
                 id: index,
                 planned: planned,
                 exercise: exercise,
-                trackingType: Self.trackingType(of: planned, exercise: exercise, defaults: defaults),
-                isFirstTime: try exercise.map { try !Self.wasLogged($0.uuid, in: context) } ?? true,
-                lastWeight: try exercise.flatMap { try Self.lastWeight(of: $0.uuid, in: context) }
+                trackingType: type,
+                isFirstTime: last == nil,
+                lastWeights: PlanWeightPrefill.lastWeights(
+                    planWarmups: planned.sets.map { $0.tag == .warmUp }, history: last, type: type
+                )
             )
         }
     }
@@ -71,30 +90,6 @@ struct HevyRoutineImport {
         let equipment = HevyCSV.inferredExerciseType(from: planned.title).equipment
         return .defaultType(name: planned.title, equipment: equipment.map { [$0] } ?? [], category: group)
     }
-
-    private static func wasLogged(_ exerciseID: UUID, in context: NSManagedObjectContext) throws -> Bool {
-        try context.count(for: finishedEntries(of: exerciseID, with: "$set.isCompleted == YES")) > 0
-    }
-
-    private static func finishedEntries(of exerciseID: UUID, with set: String) -> NSFetchRequest<WorkoutExercise> {
-        let request: NSFetchRequest<WorkoutExercise> = WorkoutExercise.fetchRequest()
-        request.predicate = NSPredicate(
-            format: "exerciseUuid == %@ AND workout.isCurrentWorkout == NO "
-                + "AND SUBQUERY(workoutSets, $set, \(set)).@count > 0",
-            exerciseID as CVarArg
-        )
-        return request
-    }
-
-    private static func lastWeight(of exerciseID: UUID, in context: NSManagedObjectContext) throws -> Double? {
-        let request = finishedEntries(of: exerciseID, with: "$set.isCompleted == YES AND $set.weight > 0")
-        request.sortDescriptors = [NSSortDescriptor(key: "workout.start", ascending: false)]
-        request.fetchLimit = 1
-        return try context.fetch(request).first?.sets
-            .filter { $0.isCompleted && $0.tagValue != .warmUp && $0.weightValue > 0 }
-            .map(\.weightValue)
-            .max()
-    }
 }
 
 // MARK: - What the list shows
@@ -109,50 +104,12 @@ extension HevyRoutineImport.Item {
         )
     }
 
-    /// "Warm-up + 3 × 5 · rest 3:00"
-    func planTitle(unit: WeightUnit) -> String {
-        let warmUps = planned.sets.filter { $0.tag == .warmUp }.count
-        let working = planned.sets.filter { $0.tag != .warmUp }
-        let sets = [
-            warmUps == 0 ? nil : warmUps == 1 ? "Warm-up" : "\(warmUps) warm-ups",
-            Self.title(of: working, unit: unit),
-        ].compactMap { $0 }.joined(separator: " + ")
-        let rest = planned.rest.map { "rest " + SetTrackingType.durationText($0) }
-        return [sets, rest].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    private static func title(of sets: [HevySharedRoutine.PlannedSet], unit: WeightUnit) -> String? {
-        let targets = sets.compactMap { $0.target(unit: unit) }
-        let open = sets.count - targets.count
-        let openTitle = open == 0 ? nil : open == 1 ? "1 set" : "\(open) sets"
-        guard let first = targets.first else { return openTitle }
-        let onlyReps = sets.allSatisfy { $0.duration == nil && $0.distance == nil }
-        if open == 0, targets.allSatisfy({ $0 == first }) {
-            return targets.count == 1 && !onlyReps ? first : "\(targets.count) × \(first)"
-        }
-        let list = targets.joined(separator: ", ") + (onlyReps ? " reps" : "")
-        return [list, openTitle].compactMap { $0 }.joined(separator: " + ")
-    }
-
     /// Takes over what was typed. Nothing, zero and half a number leave the weight open.
     mutating func enterWeight(_ text: String, unit: WeightUnit) {
         let value = unit.numberFormatter.number(from: text)?.doubleValue ?? 0
         weight = value > 0
             ? min(WeightUnit.convert(weight: value, from: unit, to: .metric), WorkoutSet.maximumWeight)
             : nil
-    }
-}
-
-extension HevySharedRoutine.PlannedSet {
-    /// "5", "8–12", "0:45" or "0.25 mi in 3:00". Nil when the set only says that there is one.
-    fileprivate func target(unit: WeightUnit) -> String? {
-        let time = duration.map(SetTrackingType.durationText)
-        if let distance {
-            return [WorkoutSet.distanceTitle(distance, weightUnit: unit), time].compactMap { $0 }.joined(separator: " in ")
-        }
-        if let time { return time }
-        guard let low = minRepetitions, let high = maxRepetitions else { return nil }
-        return low == high ? "\(low)" : "\(low)–\(high)"
     }
 }
 
@@ -189,11 +146,11 @@ extension HevyRoutineImport {
             return PlanExerciseRecord(
                 exerciseUuid: exercise.uuid,
                 comment: item.planned.note,
-                sets: item.planned.sets.map { planned in
+                sets: item.planned.sets.enumerated().map { index, planned in
                     let set = PlanSetRecord(
                         minRepetitions: planned.minRepetitions,
                         maxRepetitions: planned.maxRepetitions,
-                        weight: planned.tag == .warmUp || !item.asksForWeight ? nil : item.weight,
+                        weight: item.weight(ofSetAt: index),
                         tag: planned.tag,
                         duration: planned.duration
                     )

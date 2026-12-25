@@ -73,16 +73,6 @@ struct HevySharedRoutine: Equatable {
         var sets: [PlannedSet] = []
     }
 
-    struct PlannedSet: Equatable {
-        var tag: WorkoutSetTag?
-        var minRepetitions: Int16?
-        var maxRepetitions: Int16?
-        /// In seconds.
-        var duration: TimeInterval?
-        /// In meters.
-        var distance: Double?
-    }
-
     var title: String
     var note: String?
     var exercises: [Exercise]
@@ -194,7 +184,7 @@ extension HevySharedRoutine.Exercise {
     ]
 }
 
-extension HevySharedRoutine.PlannedSet {
+extension PlannedSet {
     fileprivate init(_ set: HevySharedRoutine.Answer.PlannedSet) {
         switch set.indicator {
         case "warmup": tag = .warmUp

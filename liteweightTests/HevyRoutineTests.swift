@@ -268,28 +268,28 @@ final class HevyRoutineTests: XCTestCase {
         }
     }
 
-    func testDescribesThePlan() throws {
-        func title(_ sets: [HevySharedRoutine.PlannedSet], rest: TimeInterval? = nil) throws -> String {
-            let shared = HevySharedRoutine(title: "A", exercises: [.init(title: "B", rest: rest, sets: sets)])
-            let routine = try HevyRoutineImport(shared, exerciseStore: store, context: context, defaults: defaults)
-            return routine.items[0].planTitle(unit: .metric)
+    func testDescribesThePlan() {
+        func title(_ sets: [PlannedSet], rest: TimeInterval? = nil) -> String {
+            sets.summary(rest: rest, unit: .metric)
         }
-        func reps(_ low: Int16, _ high: Int16? = nil) -> HevySharedRoutine.PlannedSet {
+        func reps(_ low: Int16, _ high: Int16? = nil) -> PlannedSet {
             .init(minRepetitions: low, maxRepetitions: high ?? low)
         }
-        let warmUp = HevySharedRoutine.PlannedSet(tag: .warmUp, minRepetitions: 10, maxRepetitions: 10)
+        let warmUp = PlannedSet(tag: .warmUp, minRepetitions: 10, maxRepetitions: 10)
 
-        XCTAssertEqual(try title([warmUp, reps(5), reps(5), reps(5)], rest: 180), "Warm-up + 3 × 5 · rest 3:00")
-        XCTAssertEqual(try title([warmUp, warmUp, reps(8, 12)]), "2 warm-ups + 1 × 8–12")
-        XCTAssertEqual(try title([reps(8), reps(10), reps(12)], rest: 90), "8, 10, 12 reps · rest 1:30")
-        XCTAssertEqual(try title([reps(8), reps(8), .init()]), "8, 8 reps + 1 set")
-        XCTAssertEqual(try title([.init(), .init(), .init()], rest: 60), "3 sets · rest 1:00")
-        XCTAssertEqual(try title([warmUp]), "Warm-up")
-        XCTAssertEqual(try title([], rest: 60), "rest 1:00")
-        XCTAssertEqual(try title([.init(duration: 1_200)]), "20:00")
-        XCTAssertEqual(try title([.init(duration: 45), .init(duration: 45)]), "2 × 0:45")
-        XCTAssertEqual(try title([.init(duration: 30), .init(duration: 45)]), "0:30, 0:45")
-        XCTAssertEqual(try title([.init(duration: 180, distance: 400)]),
+        XCTAssertEqual(title([warmUp, reps(5), reps(5), reps(5)], rest: 180), "Warm-up + 3 × 5 · rest 3:00")
+        XCTAssertEqual(title([warmUp, warmUp, reps(8, 12)]), "2 warm-ups + 1 × 8–12")
+        XCTAssertEqual(title([reps(8), reps(10), reps(12)], rest: 90), "8, 10, 12 reps · rest 1:30")
+        XCTAssertEqual(title([reps(8), reps(8), .init()]), "8, 8 reps + 1 set")
+        XCTAssertEqual(title([.init(), .init(), .init()], rest: 60), "3 sets · rest 1:00")
+        XCTAssertEqual(title([warmUp]), "Warm-up")
+        XCTAssertEqual(title([], rest: 60), "rest 1:00")
+        XCTAssertEqual(title([.init(minRepetitions: 5)]), "1 × 5+")
+        XCTAssertEqual(title([.init(maxRepetitions: 5)]), "1 × up to 5")
+        XCTAssertEqual(title([.init(duration: 1_200)]), "20:00")
+        XCTAssertEqual(title([.init(duration: 45), .init(duration: 45)]), "2 × 0:45")
+        XCTAssertEqual(title([.init(duration: 30), .init(duration: 45)]), "0:30, 0:45")
+        XCTAssertEqual(title([.init(duration: 180, distance: 400)]),
                        WorkoutSet.distanceTitle(400, weightUnit: .metric) + " in 3:00")
     }
 
@@ -322,6 +322,38 @@ final class HevyRoutineTests: XCTestCase {
         XCTAssertEqual(plan.exercises[1].supersetUuid, plan.exercises[2].supersetUuid)
         XCTAssertNil(plan.exercises[3].supersetUuid)
         XCTAssertEqual(plan.exercises[3].sets.map(\.durationValue), [45])
+    }
+
+    func testSavesTheWeightsOfLastTime() throws {
+        let bench = try XCTUnwrap(makeImport().items[0].exercise)
+        logBench([70, 72.5, 60], daysAgo: 2, exercise: bench)
+        try context.save()
+        func savedWeights(_ change: (inout HevyRoutineImport) -> Void) throws -> [Double?] {
+            var routine = try makeImport()
+            change(&routine)
+            try routine.save(into: context, exerciseStore: store, defaults: defaults)
+            let plan = try XCTUnwrap(context.fetch(TrainingPlan.listFetchRequest).last)
+            return plan.exercises[0].sets.map(\.weightValue)
+        }
+        XCTAssertEqual(try savedWeights { _ in }, [145, 70, 72.5, 60], "Set by set, warm-ups too")
+        XCTAssertEqual(try savedWeights { $0.items[0].enterWeight("80", unit: .metric) }, [145, 80, 80, 80])
+        XCTAssertEqual(try savedWeights { $0.items[0].enterWeight("", unit: .metric) }, [nil, nil, nil, nil])
+    }
+
+    func testKnowsTheWeightAPlanStartsWith() throws {
+        let bench = try XCTUnwrap(makeImport().items[0].exercise)
+        func startingWeight(carryingOver: Bool = true) throws -> Double? {
+            let exercise = try XCTUnwrap(context.fetch(TrainingPlan.listFetchRequest).first?.exercises.first)
+            return PlanWeightPrefill.startingWeight(
+                of: exercise, type: .weightReps, carryingOver: carryingOver, defaults: defaults
+            )
+        }
+        try makeImport().save(into: context, exerciseStore: store, defaults: defaults)
+        XCTAssertNil(try startingWeight())
+        logBench([70, 72.5, 60], daysAgo: 2, exercise: bench)
+        try context.save()
+        XCTAssertEqual(try startingWeight(), 72.5, "Left open, so the last workout fills it in. The warm-up doesn't count")
+        XCTAssertNil(try startingWeight(carryingOver: false))
     }
 
     func testAddsExercisesItDoesNotKnow() throws {

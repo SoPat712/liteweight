@@ -1317,6 +1317,39 @@ extension View {
     }
 }
 
+/// For a page whose big title is part of its content: the bar shows the title once that one has scrolled away.
+struct LiteweightScrolledTitle: ViewModifier {
+    let title: String
+    @State private var hasScrolledAway = false
+
+    func body(content: Content) -> some View {
+        Group {
+            if #available(iOS 18, *) {
+                content.onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top > 64
+                } action: { _, isAway in
+                    withAnimation(LiteweightMotion.fade) { hasScrolledAway = isAway }
+                }
+            } else {
+                // The scroll position isn't known there, so the title stays.
+                content.onAppear { hasScrolledAway = true }
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(LiteweightTheme.primaryText)
+                    .lineLimit(1)
+                    .opacity(hasScrolledAway ? 1 : 0)
+                    .accessibilityHidden(!hasScrolledAway)
+            }
+        }
+    }
+}
+
 /// Normalizes catalog muscle names for the detail and live-workout maps.
 func liteweightMapMuscle(_ rawName: String) -> Muscle? {
     switch rawName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) {

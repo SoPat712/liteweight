@@ -202,7 +202,7 @@ private struct HevyLinkView: View {
         do {
             if attempt.waits { try await Task.sleep(for: .milliseconds(700)) }
             let shared = try await loader.routine(for: attempt.link)
-            let routine = try HevyRoutineImport(shared, exerciseStore: exerciseStore, context: managedObjectContext)
+            let routine = HevyRoutineImport(shared, exerciseStore: exerciseStore, context: managedObjectContext)
             try Task.checkCancellation()
             onLoad(routine)
         } catch {
@@ -274,7 +274,7 @@ private struct HevyRoutineWeightsView: View {
         .scrollDismissesKeyboard(.interactively)
         .liteweightSelectsNumberOnFocus()
         .liteweightKeypadClearance()
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(LiteweightScrolledTitle(title: routine.title))
         .toolbar {
             if focusedItem != nil {
                 LiteweightKeypadToolbar(done: { focusedItem = nil })
@@ -384,7 +384,7 @@ private struct HevyWeightRow: View {
                 Text(item.title)
                     .font(.headline)
                     .foregroundStyle(LiteweightTheme.primaryText)
-                Text(item.planTitle(unit: unit))
+                Text(item.planned.sets.summary(rest: item.planned.rest, unit: unit))
                     .font(.subheadline)
                     .foregroundStyle(LiteweightTheme.secondaryText)
             }

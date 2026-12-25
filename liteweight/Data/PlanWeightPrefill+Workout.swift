@@ -32,15 +32,38 @@ extension PlanWeightPrefill {
     static func weights(for exercise: PlanExercise, type: SetTrackingType, history: WorkoutExercise?,
                         defaults: UserDefaults = .standard) -> [Double?] {
         let sets = exercise.sets
-        let warmups = sets.map { $0.tagValue == .warmUp }
+        let last = lastWeights(planWarmups: sets.map { $0.tagValue == .warmUp }, history: history, type: type)
+        return zip(sets, last).map { set, lastWeight in
+            resolve(planWeight: set.weightValue, editedAt: PlanWeightEdits.editedAt(for: set.uuid, defaults: defaults),
+                    lastWeight: lastWeight, lastEnd: history?.workout?.end)
+        }
+    }
+
+    /// What each planned set weighed last time: warm-ups by warm-ups and working sets by working sets.
+    static func lastWeights(planWarmups: [Bool], history: WorkoutExercise?, type: SetTrackingType) -> [Double?] {
         let previous = (history?.workoutSets?.array as? [WorkoutSet] ?? []).map {
             HistorySet(weight: $0.weight?.doubleValue, isWarmup: $0.tagValue == .warmUp)
         }
-        return sets.enumerated().map { index, set in
-            resolve(planWeight: set.weightValue, editedAt: PlanWeightEdits.editedAt(for: set.uuid, defaults: defaults),
-                    lastWeight: matchingWeight(at: index, planWarmups: warmups, history: previous, type: type),
-                    lastEnd: history?.workout?.end)
+        return planWarmups.indices.map {
+            matchingWeight(at: $0, planWarmups: planWarmups, history: previous, type: type)
         }
+    }
+
+    /// The heaviest working weight a workout from this plan starts with, in kilograms.
+    static func startingWeight(of exercise: PlanExercise, type: SetTrackingType,
+                               carryingOver: Bool = SettingsStore.shared.prefillPreviousValues,
+                               defaults: UserDefaults = .standard) -> Double? {
+        guard type.usesWeight else { return nil }
+        let history = !carryingOver ? nil : exercise.managedObjectContext.flatMap {
+            latestHistory(for: exercise.exerciseUuid, in: $0)
+        }
+        let warmups = exercise.sets.map { $0.tagValue == .warmUp }
+        let planned = weights(for: exercise, type: type, history: history, defaults: defaults)
+        let last = lastWeights(planWarmups: warmups, history: history, type: type)
+        return zip(warmups, zip(planned, last))
+            .compactMap { isWarmup, weights in isWarmup ? nil : weights.0 ?? weights.1 }
+            .filter { $0 > 0 }
+            .max()
     }
 }
 
