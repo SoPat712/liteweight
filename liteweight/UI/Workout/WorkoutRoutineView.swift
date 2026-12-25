@@ -213,6 +213,10 @@ struct WorkoutRoutineView: View {
         if type.usesDistance, let setID = routineSet.uuid {
             trackingDraft.setDistance(trackingDraft.distance(for: previousSet?.uuid), for: setID)
         }
+        if previousSet == nil, settingsStore.prefillPreviousValues {
+            let last = PlanWeightPrefill.latestHistory(for: routineExercise.exerciseUuid, in: managedObjectContext)
+            routineExercise.fillOpenWeights(from: last, type: type)
+        }
         recordDraftChange()
     }
 
@@ -437,17 +441,10 @@ private struct WorkoutRoutineExerciseSection: View {
     }
 
     private func loadHistory() {
-        let request = WorkoutExercise.historyFetchRequest(of: routineExercise.exerciseUuid)
-        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            request.predicate ?? NSPredicate(value: true),
-            NSPredicate(format: "%K != nil", #keyPath(WorkoutExercise.workout.end))
-        ])
-        request.sortDescriptors = [NSSortDescriptor(keyPath: \WorkoutExercise.workout?.end, ascending: false)]
-        request.fetchLimit = 1
-        request.returnsObjectsAsFaults = false
-        request.relationshipKeyPathsForPrefetching = ["workoutSets"]
-        let previousExercise = (try? managedObjectContext.fetch(request))?.first
-        historySets = previousExercise?.workoutSets?.array as? [WorkoutSet] ?? []
+        let last = PlanWeightPrefill.latestHistory(for: routineExercise.exerciseUuid, in: managedObjectContext)
+        historySets = last?.workoutSets?.array as? [WorkoutSet] ?? []
+        // Not a change to ask about when closing: a workout would start with the same weights.
+        if settingsStore.prefillPreviousValues { routineExercise.fillOpenWeights(from: last, type: trackingType) }
     }
 
     private func latestHistorySet(at index: Int) -> WorkoutSet? {

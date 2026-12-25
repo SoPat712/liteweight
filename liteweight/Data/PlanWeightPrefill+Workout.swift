@@ -67,6 +67,20 @@ extension PlanWeightPrefill {
     }
 }
 
+extension PlanExercise {
+    /// Gives the sets without a weight the one of last time, which is what a workout from this plan starts them with.
+    func fillOpenWeights(from history: WorkoutExercise?, type: SetTrackingType) {
+        guard type.usesWeight else { return }
+        let sets = sets
+        let last = PlanWeightPrefill.lastWeights(
+            planWarmups: sets.map { $0.tagValue == .warmUp }, history: history, type: type
+        )
+        for (set, weight) in zip(sets, last) where set.weightValue == nil {
+            set.weightValue = weight
+        }
+    }
+}
+
 extension WorkoutSet {
     /// The stored measurements, with nil for anything not filled in yet.
     var prefillValues: SetValuePrefill.Values {

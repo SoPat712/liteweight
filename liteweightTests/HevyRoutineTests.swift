@@ -356,6 +356,23 @@ final class HevyRoutineTests: XCTestCase {
         XCTAssertNil(try startingWeight(carryingOver: false))
     }
 
+    func testEditorFillsOpenWeightsFromLastTime() throws {
+        let bench = try XCTUnwrap(makeImport().items[0].exercise)
+        try makeImport().save(into: context, exerciseStore: store, defaults: defaults)
+        let plan = try XCTUnwrap(context.fetch(TrainingPlan.listFetchRequest).first?.exercises.first)
+        plan.fillOpenWeights(from: nil, type: .weightReps)
+        XCTAssertEqual(plan.sets.map(\.weightValue), [nil, nil, nil, nil], "Nothing to go by")
+
+        logBench([70, 72.5, 60], daysAgo: 2, exercise: bench)
+        try context.save()
+        let last = PlanWeightPrefill.latestHistory(for: bench.uuid, in: context)
+        plan.fillOpenWeights(from: last, type: .bodyweightReps)
+        XCTAssertEqual(plan.sets.map(\.weightValue), [nil, nil, nil, nil])
+        plan.sets[2].weightValue = 90
+        plan.fillOpenWeights(from: last, type: .weightReps)
+        XCTAssertEqual(plan.sets.map(\.weightValue), [145, 70, 90, 60], "A weight that is already there stays")
+    }
+
     func testAddsExercisesItDoesNotKnow() throws {
         try makeImport().save(into: context, exerciseStore: store, defaults: defaults)
         XCTAssertEqual(store.customExercises.map(\.title), ["Example Pulley Twist", "Example Sled Walk"])
