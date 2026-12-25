@@ -432,6 +432,24 @@ final class SettingsAndBackupFileTests: XCTestCase {
         XCTAssertEqual(listing.backups.first?.creationDate, try date(2026, 12, 22, hour: 8))
     }
 
+    func testOnlyThisDevicesOldDailyBackupsAreOld() throws {
+        func backup(_ path: String) -> BackupFile {
+            let url = directory.appendingPathComponent(path).appendingPathExtension(LiteweightBackup.backupFilenameExtension)
+            // The same date for all, as after a download from iCloud.
+            return BackupFile(url: url, creationDate: Date(timeIntervalSince1970: 0), fileSize: 1,
+                              deviceName: url.deletingLastPathComponent().lastPathComponent)
+        }
+        let newest = (1...29).map { backup(String(format: "iPhone 3F2A/2026-12-%02d", $0)) }
+        let earlier = [backup("iPhone/2026-11-30"), backup("iPhone/2026-11-29"), backup("iPhone 3F2A/2026-11-28 after restore"),
+                       backup("iPhone 3F2A/2026-11-28")]
+        let others = [backup("iPhone 77B1/2025-01-01"), backup("iPhone/before the new phone")]
+        let folders: Set = ["iPhone 3F2A", "iPhone"]
+
+        XCTAssertEqual(BackupFileStore.oldBackups(among: (others + earlier + newest).shuffled(), folders: folders).map(\.url),
+                       earlier.dropFirst().map(\.url))
+        XCTAssertTrue(BackupFileStore.oldBackups(among: newest + others + earlier.prefix(1), folders: folders).isEmpty)
+    }
+
     // MARK: - Helpers
 
     /// Checks one row of the settings table on the defaults and on the store.

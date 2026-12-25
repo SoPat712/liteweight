@@ -19,6 +19,8 @@ struct BackupAndExportView: View {
     @Environment(\.managedObjectContext) var managedObjectContext
 
     @ObservedObject var backupStore = BackupFileStore.shared
+    @AppStorage(BackupFileStore.deletesOldBackupsKey) private var deletesOldBackups = false
+    @State private var showingOldBackupsConfirmation = false
     @FetchRequest(
         sortDescriptors: [NSSortDescriptor(keyPath: \Workout.start, ascending: true)],
         predicate: HevyImportedWorkouts.predicate
@@ -311,6 +313,24 @@ struct BackupAndExportView: View {
             SettingsToggle("Back Up Automatically", systemImage: "clock.arrow.2.circlepath", tint: LiteweightTheme.accent,
                            isOn: $settingsStore.autoBackup)
                 .tint(LiteweightTheme.accent)
+            SettingsToggle("Keep Only the Newest \(BackupFileStore.keptBackups)", systemImage: "archivebox.fill",
+                           tint: LiteweightTheme.metricVolume, isOn: Binding(get: { deletesOldBackups }, set: { isOn in
+                if isOn, !backupStore.oldBackups.isEmpty {
+                    showingOldBackupsConfirmation = true
+                } else {
+                    deletesOldBackups = isOn
+                }
+            }))
+            .confirmationDialog(
+                "Delete \(backupStore.oldBackups.count.formatted()) Old Backups?",
+                isPresented: $showingOldBackupsConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Delete Old Backups", role: .destructive, action: deleteOldBackups)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The newest \(BackupFileStore.keptBackups) from this device stay in iCloud Drive. From now on, liteweight deletes the oldest one when it adds a new one.")
+            }
             Button(action: createCloudBackup) {
                 SettingsActionLabel("Back Up Now", systemImage: "icloud.and.arrow.up.fill", tint: LiteweightTheme.metricTime,
                                     trailingSymbol: "arrow.up.circle",
@@ -443,6 +463,19 @@ struct BackupAndExportView: View {
                 dataActions.finish()
                 errorFeedback += 1
                 operationError = DataOperationError(title: errorTitle, error: error)
+            }
+        }
+    }
+
+    private func deleteOldBackups() {
+        deletesOldBackups = true
+        Task {
+            do {
+                try await backupStore.deleteOldBackups()
+                successFeedback += 1
+            } catch {
+                errorFeedback += 1
+                operationError = DataOperationError(title: "Could Not Delete Old Backups", error: error)
             }
         }
     }

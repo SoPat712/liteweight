@@ -27,6 +27,9 @@ videos, saved workouts, custom exercises, measurements, progress photos and sett
 large. Open it on the new iPhone. Restoring replaces the workouts already there. Backups in iCloud Drive leave out body
 measurements and progress photos, so use Share Full Backup to move those.
 
+A backup is added to iCloud Drive every day you use liteweight. **Keep Only the Newest 30** on the same page deletes older
+ones.
+
 ### Why don't my imported workouts show up in Apple Health?
 
 On purpose. The app you imported them from may already have saved them there, and liteweight doesn't want to count them

@@ -101,7 +101,7 @@ extension BackupFileStore {
     }
 
     /// Lists the backups in the subfolders of `folder` and starts the download of files that are still in iCloud.
-    static func readBackups(in folder: URL) throws -> Listing {
+    static func readBackups(in folder: URL, downloads: Bool = true) throws -> Listing {
         let fileManager = FileManager.default
         let fileKeys: Set<URLResourceKey> = [
             .typeIdentifierKey, .creationDateKey, .fileSizeKey, .ubiquitousItemDownloadingStatusKey
@@ -131,7 +131,7 @@ extension BackupFileStore {
                 let status = values.ubiquitousItemDownloadingStatus
                 if isPlaceholder || (status != nil && status != .current) {
                     listing.isDownloading = true
-                    startDownload(of: file)
+                    if downloads { startDownload(of: file) }
                 }
 
                 // A placeholder's size isn't that of the backup.
@@ -176,6 +176,54 @@ extension BackupFileStore {
             fetchBackups()
         }
     }
+
+    static let keptBackups = 30
+
+    /// Whether the app deletes old backups by itself. Not one of the settings a backup contains: restored on another
+    /// device it would delete backups there without ever having asked.
+    static let deletesOldBackupsKey = "backup.deletesOldBackups"
+
+    /// This device's daily backups in the list, without the newest 30.
+    @MainActor var oldBackups: [BackupFile] {
+        Self.oldBackups(among: backups, folders: Self.ownFolders)
+    }
+
+    /// Deletes them and reads the list again.
+    @MainActor func deleteOldBackups() async throws {
+        let old = oldBackups
+        defer { fetchBackups() }
+        try await Task.detached(priority: .userInitiated) {
+            for backup in old { try FileManager.default.removeItem(at: backup.url) }
+        }.value
+    }
+
+    /// The first backups went to a folder without the identifier in its name.
+    @MainActor private static var ownFolders: Set<String> {
+        let device = UIDevice.current
+        return [folderName(device: device.name, identifier: device.identifierForVendor),
+                folderName(device: device.name, identifier: nil)]
+    }
+
+    /// The day comes from the file's name, since files that came back from iCloud can all have the same date. A file with
+    /// another kind of name was put there by someone.
+    static func oldBackups(among backups: [BackupFile], folders: Set<String>) -> [BackupFile] {
+        func name(_ backup: BackupFile) -> String { backup.url.deletingPathExtension().lastPathComponent }
+        return backups
+            .filter { folders.contains($0.deviceName) && name($0).prefixMatch(of: #/\d{4}-\d{2}-\d{2}/#) != nil }
+            .sorted { name($0) > name($1) }
+            .dropFirst(keptBackups)
+            .map { $0 }
+    }
+
+    private static func deleteOldBackups(in folder: URL, folders: Set<String>) {
+        do {
+            for backup in oldBackups(among: try readBackups(in: folder, downloads: false).backups, folders: folders) {
+                try FileManager.default.removeItem(at: backup.url)
+            }
+        } catch {
+            os_log(.error, log: log, "Deleting old backups failed: %{public}@", error.localizedDescription)
+        }
+    }
 }
 
 // MARK: - Writing
@@ -206,12 +254,15 @@ extension BackupFileStore {
     static func create(data: @escaping () throws -> Data, completion: @escaping (Result<URL, Error>) -> Void) {
         Task { @MainActor in
             let name = folderName(device: UIDevice.current.name, identifier: UIDevice.current.identifierForVendor)
+            let folders = ownFolders
+            let deletesOldBackups = UserDefaults.standard.bool(forKey: deletesOldBackupsKey)
             do {
                 let folder = try await ICloudBackupFolder.url()
                 let url = try await Task.detached(priority: .userInitiated) {
                     let deviceFolder = try makeDeviceFolder(named: name, in: folder)
                     let url = try writeBackup(data: data(), directory: deviceFolder)
                     copyWorkoutMedia(forBackupsIn: deviceFolder, backups: folder)
+                    if deletesOldBackups { deleteOldBackups(in: folder, folders: folders) }
                     return url
                 }.value
                 completion(.success(url))
