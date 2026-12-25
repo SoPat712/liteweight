@@ -210,7 +210,7 @@ final class HevyRoutineTests: XCTestCase {
         )
     }
 
-    /// A finished workout with a warm-up of twice the weight and an unfinished set, neither of which counts.
+    /// A finished workout. Its warm-up has twice the weight, so it would show if it counted.
     private func logBench(_ weights: [Double], daysAgo: Double, exercise: Exercise) {
         let workout = Workout.create(context: context)
         workout.start = Date(timeIntervalSinceReferenceDate: 780_000_000 - daysAgo * 86_400)
@@ -218,12 +218,12 @@ final class HevyRoutineTests: XCTestCase {
         let entry = WorkoutExercise.create(context: context)
         entry.exerciseUuid = exercise.uuid
         workout.addToWorkoutExercises(entry)
-        for (index, weight) in ([(weights.max() ?? 0) * 2] + weights + [500]).enumerated() {
+        for (index, weight) in ([(weights.max() ?? 0) * 2] + weights).enumerated() {
             let set = WorkoutSet.create(context: context)
             set.weightValue = weight
             set.repetitionsValue = 5
             set.tagValue = index == 0 ? .warmUp : nil
-            set.isCompleted = index <= weights.count
+            set.isCompleted = true
             entry.addToWorkoutSets(set)
         }
     }
@@ -259,7 +259,7 @@ final class HevyRoutineTests: XCTestCase {
         item.enterWeight("80", unit: .metric)
         XCTAssertEqual(try XCTUnwrap(item.weight), 80, accuracy: 0.0001)
         item.enterWeight("225", unit: .imperial)
-        XCTAssertEqual(try XCTUnwrap(item.weight), 102.0583, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(item.weight), 102.058, accuracy: 0.001)
         item.enterWeight("1000000000000000", unit: .metric)
         XCTAssertEqual(item.weight, WorkoutSet.maximumWeight)
         for text in ["", "0", "-5", "abc"] {

@@ -30,7 +30,6 @@ struct HevyLinkImportSheet: View {
                     .transition(.opacity)
                 }
             }
-            .background(LiteweightTheme.background)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
@@ -41,6 +40,8 @@ struct HevyLinkImportSheet: View {
         .liteweightScreen()
         .presentationDetents(routine == nil ? [.medium, .large] : [.large], selection: $height)
         .presentationDragIndicator(.visible)
+        // Behind the number pad too, which has round corners.
+        .presentationBackground(LiteweightTheme.background)
         .onAppear {
             if dynamicTypeSize.isAccessibilitySize { height = .large }
         }
@@ -268,6 +269,7 @@ private struct HevyRoutineWeightsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .liteweightSelectsNumberOnFocus()
@@ -333,10 +335,7 @@ private struct HevyRoutineWeightsView: View {
         let id = item.wrappedValue.id
         let unit = settingsStore.weightUnit
         return Binding {
-            texts[id] ?? item.wrappedValue.lastWeight.flatMap { kilograms in
-                let weight = WeightUnit.convert(weight: kilograms, from: .metric, to: unit)
-                return unit.numberFormatter.string(from: NSNumber(value: weight))
-            } ?? ""
+            texts[id] ?? item.wrappedValue.lastWeight.map(unit.fieldText) ?? ""
         } set: { typed in
             guard typed != text(for: item).wrappedValue else { return }
             let clean = WeightUnit.sanitizedDecimalInput(typed, maximumFractionDigits: WeightUnit.maximumFractionDigits)
@@ -355,6 +354,13 @@ private struct HevyRoutineWeightsView: View {
         } catch {
             saveError = error.localizedDescription
         }
+    }
+}
+
+extension WeightUnit {
+    fileprivate func fieldText(kilograms: Double) -> String {
+        let weight = WeightUnit.convert(weight: kilograms, from: .metric, to: self)
+        return numberFormatter.string(from: NSNumber(value: weight)) ?? ""
     }
 }
 
@@ -404,8 +410,10 @@ private struct HevyWeightRow: View {
     }
 
     private var caption: String {
-        if item.lastWeight != nil { return "Last time" }
-        return item.isFirstTime ? "First time" : "None last time"
+        guard let last = item.lastWeight else { return item.isFirstTime ? "First time" : "None last time" }
+        // Once there is another weight in the field, the old one moves down here.
+        let lastText = unit.fieldText(kilograms: last)
+        return text == lastText ? "Last time" : "Last time \(lastText)"
     }
 
     private var field: some View {
