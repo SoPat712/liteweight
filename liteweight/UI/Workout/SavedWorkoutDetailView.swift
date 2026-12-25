@@ -99,10 +99,7 @@ struct SavedWorkoutDetailView: View {
 
     private func history(_ workouts: [Workout]) -> Text {
         guard let last = workouts.first?.start else { return Text("Never done") }
-        let day = LiteweightFormat.daysAgo(last).lowercased()
-        return workouts.count == 1
-            ? Text("Done **once** · \(day)")
-            : Text("Done **\(workouts.count)** times · last \(day)")
+        return Text("Last done \(LiteweightFormat.daysAgo(last).lowercased())")
     }
 
     private var startButton: some View {
@@ -462,8 +459,10 @@ private struct WorkoutPlanTrendChart: View {
         ))
         .liteweightHorizontalChartScrubbing { selectedPointID = nil }
         .frame(height: dynamicTypeSize.isAccessibilitySize ? 260 : 150)
+        // Larger dates run into each other. The header above says the value and the day at full size.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Training trend chart with \(points.count) sessions")
+        .accessibilityLabel("Progress chart with \(points.count) sessions")
         .accessibilityValue(accessibilityValue)
         .accessibilityAdjustableAction(adjustSelection)
     }

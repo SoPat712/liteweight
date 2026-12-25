@@ -32,5 +32,7 @@ The first release under the name liteweight.
 - An Apple Watch app that logs whole workouts by itself, with live and average heart rate and calories.
 - Home Screen and Lock Screen widgets, Live Activities, and Siri.
 - Import from Hevy, export to CSV, full backups to a file, backups to iCloud Drive, and saving to Apple Health.
-- Import a routine shared from Hevy by pasting its link. It becomes a saved workout that asks for your own weights.
+- Import a routine shared from Hevy by pasting its link. It becomes a saved workout with the weights you did last time, or
+  the ones you type.
+- A saved workout's page shows the muscles it trains, what you'll do in each exercise and the weight you start with.
 - Starter plans for three, four or six days a week, and more than 5,000 exercises with instructions.
