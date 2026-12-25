@@ -76,6 +76,8 @@ WatchConnectivity, with the payloads defined in `Shared/WatchConnectivity/Payloa
 
 `HealthManager` does all the reading and writing on the phone. Only workouts finished in liteweight are saved, and each
 one remembers whether it has been, so none is saved twice. A workout with an `importSource` is never saved to Health.
+A workout recorded by the Watch belongs to the Watch: after an edit on the phone it replaces its own Health workout
+(`HealthWorkoutEditor`).
 When the Watch recorded the workout, the Watch saves it.
 
 ## Pictures

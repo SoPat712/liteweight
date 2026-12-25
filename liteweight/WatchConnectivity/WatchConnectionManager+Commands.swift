@@ -94,6 +94,11 @@ extension WatchConnectionManager {
         close(uuid, with: .discard(workoutID: uuid))
     }
 
+    /// The Watch gives the workout it saved to Health this name and these times.
+    func editHealthWorkout(_ edit: HealthWorkoutEdit) {
+        send(.editHealthWorkout(edit))
+    }
+
     /// The Watch answered that it is prepared.
     func watchIsPrepared() {
         DispatchQueue.main.async {

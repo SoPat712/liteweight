@@ -2254,13 +2254,14 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
         try container.viewContext.save()
         var written: [(uuid: UUID, title: String?, end: Date)] = []
         var ratings = 0
+        var watchEdits: [HealthWorkoutEdit] = []
         let manager = HealthManager(workoutWriter: { request, completion in
             written.append((request.uuid, request.title, request.end))
             completion(.success(.updated))
         }, workoutEffortWriter: { _, completion in
             ratings += 1
             completion(.success(()))
-        })
+        }, watchEditor: { watchEdits.append($0) })
         for row in [exported, watch, neverSent] {
             row.title = "Evening Push"
             row.end = row.end?.addingTimeInterval(600)
@@ -2273,6 +2274,13 @@ final class DurableWorkoutHealthExportTests: XCTestCase {
         XCTAssertEqual(written.first?.title, "Evening Push")
         XCTAssertEqual(written.first?.end, exported.end)
         XCTAssertGreaterThanOrEqual(ratings, 1)
+        // The Watch changes the one it saved, unless only something else than its name and times was edited.
+        let edit = HealthWorkoutEdit(workoutID: watch.uuid!, start: watch.start!, end: watch.end!, title: "Evening Push")
+        XCTAssertEqual(watchEdits, [edit])
+        let rated = expectation(description: "Rating synced")
+        manager.syncEditedWorkout(watch, exerciseStore: .shared, changesNameOrTimes: false) { rated.fulfill() }
+        wait(for: [rated], timeout: 10)
+        XCTAssertEqual(watchEdits, [edit])
         XCTAssertEqual(try storedState(exported), "exported")
         XCTAssertEqual(try storedState(watch), "watch")
         XCTAssertNil(try storedState(neverSent))

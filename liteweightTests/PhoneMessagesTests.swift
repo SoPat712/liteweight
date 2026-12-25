@@ -44,6 +44,8 @@ final class PhoneCommandTests: XCTestCase {
             finish(title: nil, savesToHealth: true, healthTestMode: nil),
             finish(title: "Leg day", savesToHealth: false, healthTestMode: nil),
             .discard(workoutID: workoutID),
+            .editHealthWorkout(HealthWorkoutEdit(workoutID: workoutID, start: start, end: end, title: "Leg day")),
+            .editHealthWorkout(HealthWorkoutEdit(workoutID: workoutID, start: start, end: end, title: nil)),
             .forgetPrepared
         ]
         #if DEBUG
@@ -71,7 +73,8 @@ final class PhoneCommandTests: XCTestCase {
         let complete: [String: [String: Any]] = [
             "startWorkoutSession": ["start": start, "uuid": workoutID.uuidString],
             "endWorkoutSession": ["start": start, "end": end, "uuid": workoutID.uuidString],
-            "discardWorkoutSession": ["uuid": workoutID.uuidString]
+            "discardWorkoutSession": ["uuid": workoutID.uuidString],
+            "editHealthWorkout": ["start": start, "end": end, "uuid": workoutID.uuidString]
         ]
         for (key, content) in complete {
             XCTAssertNotNil(PhoneCommand(message: [key: content]))

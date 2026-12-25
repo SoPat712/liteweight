@@ -62,6 +62,8 @@ final class PhoneConnectionManager: NSObject, ObservableObject {
                                        savesToHealth: savesToHealth, healthTestMode: healthTestMode)
         case let .discard(workoutID):
             training.discardWorkoutSession(uuid: workoutID, notifyPhone: false)
+        case let .editHealthWorkout(edit):
+            Task { await HealthWorkoutEditor.shared.add(edit) }
         case .forgetPrepared:
             training.discardUnusedRecording()
         }
@@ -89,6 +91,7 @@ final class PhoneConnectionManager: NSObject, ObservableObject {
         sendCurrentWorkoutMetrics()
         requestLibrary()
         requestCurrentSnapshotIfReady()
+        Task { await HealthWorkoutEditor.shared.runPending() }
     }
 }
 

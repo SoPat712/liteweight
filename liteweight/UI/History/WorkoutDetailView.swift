@@ -142,6 +142,8 @@ struct WorkoutDetailView: View {
                 onSave: { title, comment, effort, start, end in
                     let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
                     let trimmedComment = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let oldName = workout.optionalDisplayTitle(in: exerciseStore.exercises)
+                    let oldTimes = [workout.start, workout.end]
                     performMutation(
                         failureMessage: "The workout details were not updated."
                     ) {
@@ -153,7 +155,11 @@ struct WorkoutDetailView: View {
                         workout.start = start
                         workout.end = max(end, start)
                     } onSuccess: {
-                        HealthManager.shared.syncEditedWorkout(workout, exerciseStore: exerciseStore)
+                        HealthManager.shared.syncEditedWorkout(
+                            workout, exerciseStore: exerciseStore,
+                            changesNameOrTimes: oldTimes != [workout.start, workout.end]
+                                || oldName != workout.optionalDisplayTitle(in: exerciseStore.exercises)
+                        )
                         showingDetailsEditor = false
                     }
                 }

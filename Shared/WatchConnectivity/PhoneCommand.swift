@@ -5,10 +5,19 @@ import os.log
 
 private let commandLog = OSLog(subsystem: Bundle.main.bundleIdentifier ?? "liteweight", category: "phone-command")
 
+/// How a workout that the Watch saved to Apple Health should look after it was edited on the iPhone.
+struct HealthWorkoutEdit: Codable, Equatable {
+    let workoutID: UUID
+    let start: Date
+    let end: Date
+    let title: String?
+}
+
 enum PhoneCommand: Equatable {
     case start(workoutID: UUID, start: Date, healthTestMode: Bool, isHealthTestWorkout: Bool)
     case finish(workoutID: UUID, start: Date, end: Date, title: String?, savesToHealth: Bool, healthTestMode: Bool?)
     case discard(workoutID: UUID)
+    case editHealthWorkout(HealthWorkoutEdit)
     case forgetPrepared
 
     /// Nil for a message without a command, and for a command that is incomplete or holds a value of the wrong type.
@@ -41,6 +50,11 @@ enum PhoneCommand: Equatable {
         case let .discard(workoutID):
             return Kind.discard.message([Field.uuid: workoutID.uuidString])
 
+        case let .editHealthWorkout(edit):
+            var content: [String: Any] = [Field.uuid: edit.workoutID.uuidString, Field.start: edit.start, Field.end: edit.end]
+            content[Field.title] = edit.title
+            return Kind.editHealthWorkout.message(content)
+
         case .forgetPrepared:
             return [Kind.forgetPrepared.rawValue: true]
         }
@@ -62,6 +76,7 @@ private enum Kind: String, CaseIterable {
     case start = "startWorkoutSession"
     case finish = "endWorkoutSession"
     case discard = "discardWorkoutSession"
+    case editHealthWorkout = "editHealthWorkout"
     case forgetPrepared = "ignoredPreparedWorkoutSession"
 
     func message(_ content: [String: Any], debugOnly: [String: Any] = [:]) -> [String: Any] {
@@ -90,6 +105,14 @@ private enum Kind: String, CaseIterable {
                            healthTestMode: try fields.optional(Field.healthTestMode))
         case .discard:
             return .discard(workoutID: try Fields(content).workoutID())
+        case .editHealthWorkout:
+            let fields = try Fields(content)
+            return .editHealthWorkout(HealthWorkoutEdit(
+                workoutID: try fields.workoutID(),
+                start: try fields.required(Field.start),
+                end: try fields.required(Field.end),
+                title: try fields.optional(Field.title)
+            ))
         case .forgetPrepared:
             guard content as? Bool == true else { throw Unreadable.wrongType("value") }
             return .forgetPrepared

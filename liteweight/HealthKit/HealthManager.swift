@@ -60,10 +60,21 @@ class HealthManager {
     // daemon must never block the main thread at launch or foreground.
     private let healthStatusQueue = DispatchQueue(label: "me.joshpatra.liteweight.health-status", qos: .utility)
     private var effortWorkoutObserver: HKObserverQuery?
+    private let watchEditor: (HealthWorkoutEdit) -> Void
+    /// Workouts the Watch is replacing in Health, whose effort rating has to move to the new one. The Watch may only get
+    /// to it hours later, when this app has been closed.
+    private var workoutsReplacedByWatch: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "workoutsReplacedByWatch") ?? [] }
+        set { UserDefaults.standard.set(Array(newValue.suffix(50)), forKey: "workoutsReplacedByWatch") }
+    }
     
     // The injected writer receives values, never managed objects or real HealthKit.
-    init(workoutWriter: WorkoutWriter? = nil, workoutEffortWriter: WorkoutEffortWriter? = nil) {
+    init(workoutWriter: WorkoutWriter? = nil, workoutEffortWriter: WorkoutEffortWriter? = nil,
+         watchEditor: ((HealthWorkoutEdit) -> Void)? = nil) {
         self.healthStore = HKHealthStore()
+        self.watchEditor = watchEditor ?? { edit in
+            if workoutWriter == nil { WatchConnectionManager.shared.editHealthWorkout(edit) }
+        }
         self.workoutWriter = workoutWriter
         // Existing export tests replace all Health I/O with the workout seam.
         // Keep effort offline too unless a dedicated effort fake is supplied.
@@ -366,10 +377,18 @@ extension HealthManager {
         }
     }
 
-    /// Brings Apple Health in line with a workout edited in History. A workout that was never sent there stays out,
-    /// and one the Watch saved can't be changed from here, so those two only pass on their effort rating.
-    func syncEditedWorkout(_ workout: Workout, exerciseStore: ExerciseStore, completion: @escaping () -> Void = {}) {
+    /// Brings Apple Health in line with a workout edited in History. A workout that was never sent there stays out, and
+    /// one the Watch saved can only be changed by the Watch. The effort rating always comes from here.
+    func syncEditedWorkout(_ workout: Workout, exerciseStore: ExerciseStore, changesNameOrTimes: Bool = true,
+                           completion: @escaping () -> Void = {}) {
         guard workout.healthExportState == "exported" else {
+            if changesNameOrTimes, workout.healthExportState == "watch", workout.healthExportEligibility == .eligible,
+               !SettingsStore.shared.healthTestMode,
+               let uuid = workout.uuid, let start = workout.start, let end = workout.end {
+                workoutsReplacedByWatch = workoutsReplacedByWatch.filter { $0 != uuid.uuidString } + [uuid.uuidString]
+                watchEditor(HealthWorkoutEdit(workoutID: uuid, start: start, end: end,
+                                              title: workout.optionalDisplayTitle(in: exerciseStore.exercises)))
+            }
             syncWorkoutEffort(workout: workout, completion: completion)
             return
         }
@@ -989,8 +1008,10 @@ extension HealthManager {
                     let request: NSFetchRequest<Workout> = Workout.fetchRequest()
                     if pendingOnly { request.predicate = NSPredicate(format: "healthExportState == %@", "pending") }
                     if effortOnly, let effortSince {
-                        // Late Health arrivals only matter for recently rated workouts.
-                        request.predicate = NSPredicate(format: "end >= %@ AND sessionEffort > 0", effortSince as NSDate)
+                        // Late Health arrivals only matter for recently rated workouts, and for those the Watch replaced.
+                        let replaced = self.workoutsReplacedByWatch.compactMap(NSUUID.init(uuidString:))
+                        request.predicate = NSPredicate(format: "sessionEffort > 0 AND (end >= %@ OR uuid IN %@)",
+                                                        effortSince as NSDate, replaced)
                     }
                     let ids = try context.fetch(request).filter {
                         $0.healthExportEligibility == .eligible

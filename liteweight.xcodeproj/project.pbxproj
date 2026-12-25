@@ -235,6 +235,8 @@
 		1C0244A747126A09654CF289 /* WatchTraining.swift in Sources */ = {isa = PBXBuildFile; fileRef = B28B147239AFBAC50F875C6E /* WatchTraining.swift */; };
 		FDDCBE60E57BC5D4F22BBAB2 /* WatchTraining+Recording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6832F6AED4BD1A29FC7AD825 /* WatchTraining+Recording.swift */; };
 		40EB7D57114F14C7F736FDD8 /* WatchTraining+Recording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6832F6AED4BD1A29FC7AD825 /* WatchTraining+Recording.swift */; };
+		CC4A57E0A0074DD2A684B175 /* HealthWorkoutEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E38F6846135F4A8581018BF8 /* HealthWorkoutEditor.swift */; };
+		D431D38F716C4A08810A3B26 /* HealthWorkoutEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E38F6846135F4A8581018BF8 /* HealthWorkoutEditor.swift */; };
 		567E209FE9B7B37B1151B4EA /* WorkoutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF472322CAE2DA1277905B20 /* WorkoutRecorder.swift */; };
 		97DA8BBA60233CD1EE28117A /* WorkoutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF472322CAE2DA1277905B20 /* WorkoutRecorder.swift */; };
 		A822B6835A5F7222C4F28545 /* PhoneConnectionManager+Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC391A2C4FDEF2D3ED9898ED /* PhoneConnectionManager+Sync.swift */; };
@@ -577,6 +579,7 @@
 		8D897DFBE76ADF9AAB05E845 /* WatchWorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WatchWorkoutStore.swift"; sourceTree = "<group>"; };
 		B28B147239AFBAC50F875C6E /* WatchTraining.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WatchTraining.swift"; sourceTree = "<group>"; };
 		6832F6AED4BD1A29FC7AD825 /* WatchTraining+Recording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WatchTraining+Recording.swift"; sourceTree = "<group>"; };
+		E38F6846135F4A8581018BF8 /* HealthWorkoutEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthWorkoutEditor.swift; sourceTree = "<group>"; };
 		EF472322CAE2DA1277905B20 /* WorkoutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkoutRecorder.swift"; sourceTree = "<group>"; };
 		DC391A2C4FDEF2D3ED9898ED /* PhoneConnectionManager+Sync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhoneConnectionManager+Sync.swift"; sourceTree = "<group>"; };
 		0F67F11DD92BC13145E725EA /* WatchAppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WatchAppDelegate.swift"; sourceTree = "<group>"; };
@@ -976,6 +979,7 @@
 			children = (
 				0F67F11DD92BC13145E725EA /* WatchAppDelegate.swift */,
 				DC391A2C4FDEF2D3ED9898ED /* PhoneConnectionManager+Sync.swift */,
+				E38F6846135F4A8581018BF8 /* HealthWorkoutEditor.swift */,
 				EF472322CAE2DA1277905B20 /* WorkoutRecorder.swift */,
 				6832F6AED4BD1A29FC7AD825 /* WatchTraining+Recording.swift */,
 				B28B147239AFBAC50F875C6E /* WatchTraining.swift */,
@@ -1578,6 +1582,7 @@
 				A032ABB84303ECCBAF0C142D /* PhoneCommand.swift in Sources */,
 				1D1EE80B180B04A23ED5D013 /* WatchAppDelegate.swift in Sources */,
 				A822B6835A5F7222C4F28545 /* PhoneConnectionManager+Sync.swift in Sources */,
+				CC4A57E0A0074DD2A684B175 /* HealthWorkoutEditor.swift in Sources */,
 				567E209FE9B7B37B1151B4EA /* WorkoutRecorder.swift in Sources */,
 				FDDCBE60E57BC5D4F22BBAB2 /* WatchTraining+Recording.swift in Sources */,
 				E039E907BEBD313488B4B05C /* WatchTraining.swift in Sources */,
@@ -1801,6 +1806,7 @@
 				9FE98F9A8CCC1D813D790E90 /* PhoneCommand.swift in Sources */,
 				51E2F07A95BFD6AA9CB07C3A /* WatchAppDelegate.swift in Sources */,
 				9DA7F2EB96C5C1201753996F /* PhoneConnectionManager+Sync.swift in Sources */,
+				D431D38F716C4A08810A3B26 /* HealthWorkoutEditor.swift in Sources */,
 				97DA8BBA60233CD1EE28117A /* WorkoutRecorder.swift in Sources */,
 				40EB7D57114F14C7F736FDD8 /* WatchTraining+Recording.swift in Sources */,
 				1C0244A747126A09654CF289 /* WatchTraining.swift in Sources */,
