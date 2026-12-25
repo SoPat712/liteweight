@@ -42,6 +42,13 @@ into the app and need no connection.
 
 Hevy CSV files and backups are read and written on your device. An exported file goes only where you send it.
 
+## Routines shared from Hevy
+
+When you import a routine with a Hevy link, liteweight asks Hevy (`api.hevyapp.com`) for that routine. Hevy can see which
+routine you asked for and your IP address, and nothing about you or your training. The answer also contains the name and
+the weights of the person who shared it; liteweight doesn't read or keep them. Without such a link, liteweight never
+contacts Hevy.
+
 ## Crash reports
 
 liteweight contains no crash-reporting service. If you share analytics with app developers in your iPhone's settings,

@@ -1,2 +1,4 @@
 // Copy to Signing.local.xcconfig (git-ignored) and set your Apple development team.
 DEVELOPMENT_TEAM = ABCDE12345
+// Optional: the key for importing routines from Hevy links. Without it, the app doesn't offer that.
+// LITEWEIGHT_HEVY_WEB_KEY =

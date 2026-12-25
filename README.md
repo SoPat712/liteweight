@@ -47,6 +47,7 @@ offline, on the iPhone and on the Watch.
 
 **Your data**
 - Import your history from Hevy, and export workouts and measurements as CSV
+- Turn a routine someone shared from Hevy into a saved workout, with your own weights
 - Full backups to a file, and backups without body measurements to your own iCloud Drive
 - Finished workouts are saved to Apple Health if you allow it. Imported ones never are
 

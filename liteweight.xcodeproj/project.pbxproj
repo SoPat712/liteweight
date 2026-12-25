@@ -81,6 +81,7 @@
 		8A59283022BD8B5C00BFD57E /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A59282F22BD8B5C00BFD57E /* HistoryView.swift */; };
 		8A5A154C28E5FB23006A0A0F /* LiteweightApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A5A154B28E5FB23006A0A0F /* LiteweightApp.swift */; };
 		8A63B3772329463A001BD7B5 /* CurrentWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A63B3752329463A001BD7B5 /* CurrentWorkoutView.swift */; };
+		D4E6A1B27C3F48E59A0B1C21 /* HevyLinkImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E6A1B27C3F48E59A0B1C22 /* HevyLinkImportView.swift */; };
 		8A63B3782329463A001BD7B5 /* StartWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A63B3762329463A001BD7B5 /* StartWorkoutView.swift */; };
 		8A652C4422D1032A00DBE10E /* ExerciseStatisticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A652C4322D1032A00DBE10E /* ExerciseStatisticsView.swift */; };
 		8A6B1A6922BE8B210067DD41 /* WorkoutDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A6B1A6822BE8B210067DD41 /* WorkoutDetailView.swift */; };
@@ -156,6 +157,9 @@
 		8AFE11B0232CDDF6000E9393 /* EditCurrentWorkoutTimeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AFE11AF232CDDF6000E9393 /* EditCurrentWorkoutTimeView.swift */; };
 		F15D4B022C78000100F10001 /* MuscleMap in Frameworks */ = {isa = PBXBuildFile; productRef = F15D4B012C78000100F10001 /* MuscleMap */; };
 		F15D4B102C78000100F10001 /* HevyCSV.swift in Sources */ = {isa = PBXBuildFile; fileRef = F15D4B112C78000100F10001 /* HevyCSV.swift */; };
+		F7AAC2DB67FB24B63BB86D50 /* HevyRoutineLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8E57D76767B0A8075D4097D /* HevyRoutineLink.swift */; };
+		CA8A3B2E546C76C600EB0B2F /* HevyRoutineImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1840F903F3951607D1A7F2D /* HevyRoutineImport.swift */; };
+		F9D1CAB561AE399CAC2B78CC /* HevyRoutineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AA8058C6CACB55F25756DFB /* HevyRoutineTests.swift */; };
 		F15D4B202C78000200F10001 /* ExerciseMediaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F15D4B212C78000200F10001 /* ExerciseMediaStore.swift */; };
 		F559802ABBBC33C723B3F675 /* WatchLibraryCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BF6706D25BB203D4411E45C /* WatchLibraryCatalog.swift */; };
 		76780A1A5D9557513FCA53A2 /* WatchDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA6DDBBA1A9B78AECE577BC0 /* WatchDesign.swift */; };
@@ -425,6 +429,7 @@
 		8A59282F22BD8B5C00BFD57E /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		8A5A154B28E5FB23006A0A0F /* LiteweightApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteweightApp.swift; sourceTree = "<group>"; };
 		8A63B3752329463A001BD7B5 /* CurrentWorkoutView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CurrentWorkoutView.swift; sourceTree = "<group>"; };
+		D4E6A1B27C3F48E59A0B1C22 /* HevyLinkImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HevyLinkImportView.swift; sourceTree = "<group>"; };
 		8A63B3762329463A001BD7B5 /* StartWorkoutView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StartWorkoutView.swift; sourceTree = "<group>"; };
 		8A652C4322D1032A00DBE10E /* ExerciseStatisticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseStatisticsView.swift; sourceTree = "<group>"; };
 		8A6B1A6822BE8B210067DD41 /* WorkoutDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutDetailView.swift; sourceTree = "<group>"; };
@@ -501,6 +506,9 @@
 		8AFDEBC7236B422200ABE234 /* HealthSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSettingsView.swift; sourceTree = "<group>"; };
 		8AFE11AF232CDDF6000E9393 /* EditCurrentWorkoutTimeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditCurrentWorkoutTimeView.swift; sourceTree = "<group>"; };
 		F15D4B112C78000100F10001 /* HevyCSV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HevyCSV.swift; sourceTree = "<group>"; };
+		F8E57D76767B0A8075D4097D /* HevyRoutineLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HevyRoutineLink.swift; sourceTree = "<group>"; };
+		C1840F903F3951607D1A7F2D /* HevyRoutineImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HevyRoutineImport.swift; sourceTree = "<group>"; };
+		7AA8058C6CACB55F25756DFB /* HevyRoutineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HevyRoutineTests.swift; sourceTree = "<group>"; };
 		F15D4B212C78000200F10001 /* ExerciseMediaStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseMediaStore.swift; sourceTree = "<group>"; };
 		1BF6706D25BB203D4411E45C /* WatchLibraryCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "liteweight Watch Extension/WatchLibraryCatalog.swift"; sourceTree = SOURCE_ROOT; };
 		FA6DDBBA1A9B78AECE577BC0 /* WatchDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "liteweight Watch Extension/UI/WatchDesign.swift"; sourceTree = SOURCE_ROOT; };
@@ -720,6 +728,7 @@
 			isa = PBXGroup;
 			children = (
 				8A0ADC32232964E700081F4B /* WorkoutTab.swift */,
+				D4E6A1B27C3F48E59A0B1C22 /* HevyLinkImportView.swift */,
 				8A63B3762329463A001BD7B5 /* StartWorkoutView.swift */,
 				8A3A11522426661D006DA244 /* WorkoutRoutineView.swift */,
 				8A63B3752329463A001BD7B5 /* CurrentWorkoutView.swift */,
@@ -913,6 +922,7 @@
 				E44B4873D080CE10D1ADE4FD /* HealthWorkoutCopiesTests.swift */,
 				3A2D213BDAAB5DD19FA24414 /* CustomExerciseDeletionTests.swift */,
 				F103B6C1B56EAE0753F64230 /* ImportExportTests.swift */,
+				7AA8058C6CACB55F25756DFB /* HevyRoutineTests.swift */,
 				92BDF870D2C2D68568CCC960 /* BackupArchiveTests.swift */,
 				653FAD49AE8E258C0CC51539 /* ExerciseModelTests.swift */,
 				C86798FAC946F8AF9DAA2A78 /* WorkoutImportTests.swift */,
@@ -1213,6 +1223,8 @@
 				4DC98CB1BC2FE523F06DDF51 /* CustomExerciseDraft.swift */,
 				C790C9B8DB6A38295A3F2960 /* WorkoutExerciseChartData.swift */,
 				F15D4B112C78000100F10001 /* HevyCSV.swift */,
+				C1840F903F3951607D1A7F2D /* HevyRoutineImport.swift */,
+				F8E57D76767B0A8075D4097D /* HevyRoutineLink.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -1658,6 +1670,8 @@
 				8A0ADC33232964E700081F4B /* WorkoutTab.swift in Sources */,
 				8AE0A7972330FF100021EE23 /* BackupAndExportView.swift in Sources */,
 				F15D4B102C78000100F10001 /* HevyCSV.swift in Sources */,
+				CA8A3B2E546C76C600EB0B2F /* HevyRoutineImport.swift in Sources */,
+				F7AAC2DB67FB24B63BB86D50 /* HevyRoutineLink.swift in Sources */,
 				8AA8BE7B24367C87005CAD86 /* ActivitySheet.swift in Sources */,
 				8A59283022BD8B5C00BFD57E /* HistoryView.swift in Sources */,
 				8AC8063B22BABCAA00086032 /* ContentView.swift in Sources */,
@@ -1672,6 +1686,7 @@
 				8AA99C3B22CE39B900E0B6B9 /* ExerciseDetailView.swift in Sources */,
 				8AFE11B0232CDDF6000E9393 /* EditCurrentWorkoutTimeView.swift in Sources */,
 				8A652C4422D1032A00DBE10E /* ExerciseStatisticsView.swift in Sources */,
+				D4E6A1B27C3F48E59A0B1C21 /* HevyLinkImportView.swift in Sources */,
 				8A63B3782329463A001BD7B5 /* StartWorkoutView.swift in Sources */,
 				8A7D6E98200BF92E00AA0FA7 /* AppDelegate.swift in Sources */,
 				8A1D989822C7C6AC0071225D /* WorkoutSetEditor.swift in Sources */,
@@ -1723,6 +1738,7 @@
 				8A81C9C69621B77C1BBDEA51 /* HealthWorkoutCopiesTests.swift in Sources */,
 				9FDCC9D4662950412B270F38 /* CustomExerciseDeletionTests.swift in Sources */,
 				31AFE34A9D97F0BE77460276 /* ImportExportTests.swift in Sources */,
+				F9D1CAB561AE399CAC2B78CC /* HevyRoutineTests.swift in Sources */,
 				B577346AB0F5B29A96744D4B /* BackupArchiveTests.swift in Sources */,
 				0B8A891309C2EABE82EAF376 /* ExerciseModelTests.swift in Sources */,
 				147EF3150D9D3F07E76BF184 /* WorkoutImportTests.swift in Sources */,

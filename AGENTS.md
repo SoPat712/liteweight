@@ -64,6 +64,7 @@ Nothing tied to one machine or person lives in the repository.
 | Setting | Where |
 | --- | --- |
 | Apple development team | `Config/Signing.local.xcconfig` (git-ignored): copy `Signing.local.xcconfig.example` and set `DEVELOPMENT_TEAM` |
+| Key for importing Hevy links | `LITEWEIGHT_HEVY_WEB_KEY` in the same file; without it the app doesn't offer the import |
 | Device or simulator IDs, other local paths | environment variables or `~/.config/liteweight/local.env`, read by your own scripts |
 
 ## Code conventions

@@ -431,10 +431,19 @@ extension ExerciseStore {
     public struct CustomExerciseDefinition {
         public let title: String
         public let type: Exercise.ExerciseType
+        public let primaryMuscle: [String]
+        public let secondaryMuscle: [String]
 
-        public init(title: String, type: Exercise.ExerciseType) {
+        public init(
+            title: String,
+            type: Exercise.ExerciseType,
+            primaryMuscle: [String] = [],
+            secondaryMuscle: [String] = []
+        ) {
             self.title = title
             self.type = type
+            self.primaryMuscle = primaryMuscle
+            self.secondaryMuscle = secondaryMuscle
         }
     }
 
@@ -513,8 +522,8 @@ extension ExerciseStore {
                 title: title,
                 alias: [],
                 description: nil,
-                primaryMuscle: [],
-                secondaryMuscle: [],
+                primaryMuscle: definition.primaryMuscle,
+                secondaryMuscle: definition.secondaryMuscle,
                 equipment: definition.type.equipment.map { [$0] } ?? [],
                 steps: [],
                 tips: [],

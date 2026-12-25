@@ -79,7 +79,15 @@ When the Watch recorded the workout, the Watch saves it.
 
 `ExerciseMediaStore` downloads exercise pictures from ExerciseDB and keeps them on the iPhone: those of the exercises in
 workouts and saved workouts ahead of time, the others when they're first shown. The Watch app loads the few it shows by
-itself. Those are the only uses of the network, apart from iCloud Drive for backups.
+itself.
+
+## Hevy links
+
+`HevyRoutineLoader` asks Hevy for a shared routine the way Hevy's own website does, and `HevyRoutineImport` turns it into a
+saved workout. It isn't an official interface, so it can stop working when Hevy changes it. The key it needs is a build
+setting, `LITEWEIGHT_HEVY_WEB_KEY`; a build without one doesn't offer the import.
+
+Pictures and Hevy links are the only uses of the network, apart from iCloud Drive for backups.
 
 ## Look and feel
 

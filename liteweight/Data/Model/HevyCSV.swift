@@ -264,7 +264,7 @@ enum HevyCSV {
     /// Exercise lookup built once per import. Matching every CSV row against
     /// every library name (with fresh normalization each time) was quadratic and
     /// froze the app on large Hevy histories. First match wins, as before.
-    private struct ExerciseMatcher {
+    struct ExerciseMatcher {
         private var exact: [String: Exercise] = [:]
         private var tokens: [[String]: Exercise] = [:]
 
@@ -1104,7 +1104,7 @@ enum HevyCSV {
             .joined(separator: " ")
     }
 
-    private static func normalizedTokens(_ value: String) -> [String] {
+    static func normalizedTokens(_ value: String) -> [String] {
         normalizedName(value)
             .split(separator: " ")
             .map(String.init)
@@ -1120,7 +1120,7 @@ enum HevyCSV {
             .sorted()
     }
 
-    private static func inferredExerciseType(from title: String) -> Exercise.ExerciseType {
+    static func inferredExerciseType(from title: String) -> Exercise.ExerciseType {
         let normalized = normalizedName(title)
         if normalized.contains("barbell") || normalized.contains(" bb ") || normalized.hasPrefix("bb ") {
             return .barbell

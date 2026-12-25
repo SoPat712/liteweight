@@ -1778,6 +1778,8 @@ struct LiteweightMuscleFigure: View {
     @Environment(\.self) private var environment
     @Environment(\.displayScale) private var displayScale
     let exerciseIDs: [UUID]
+    /// Exercises that aren't in the store, such as the ones an import would add.
+    var otherExercises: [Exercise] = []
     /// History's rows use 52 pt; Home's Body Map draws it as This Week's hero (build 146).
     var height: CGFloat = Self.height
 
@@ -1902,7 +1904,7 @@ struct LiteweightMuscleFigure: View {
                 result[keyPath: keyPath][group, default: []].append(muscle)
             }
         }
-        let exercises = exerciseIDs.compactMap { exerciseStore.exercisesByUUID[$0] }
+        let exercises = exerciseIDs.compactMap { exerciseStore.exercisesByUUID[$0] } + otherExercises
         for exercise in exercises { add(exercise.primaryMuscle, fallback: exercise.muscleGroup, to: \.primary) }
         for exercise in exercises { add(exercise.secondaryMuscle, fallback: nil, to: \.secondary) }
         return result

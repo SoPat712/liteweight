@@ -66,6 +66,8 @@
 	<true/>
 	<key>LiteweightAppGroupIdentifier</key>
 	<string>$(LITEWEIGHT_APP_GROUP)</string>
+	<key>LiteweightHevyWebKey</key>
+	<string>$(LITEWEIGHT_HEVY_WEB_KEY)</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>liteweight reads your body weight, height, body fat, waist, heart rate, active calories, workouts, and workout effort to show them with your training and keep your measurements in sync.</string>
 	<key>NSHealthUpdateUsageDescription</key>

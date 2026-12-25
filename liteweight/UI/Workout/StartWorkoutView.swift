@@ -615,6 +615,7 @@ struct StartWorkoutView: View {
     @State private var planEditorRoute: WorkoutPlanEditorRoute?
     @State private var activityItems: [Any]?
     @State private var isShowingWorkoutImporter = false
+    @State private var isShowingHevyLink = false
     @State private var importResult: SavedWorkoutImportResult?
     @State private var persistenceError: String?
     @State private var showingRepeatBlocked = false
@@ -693,10 +694,8 @@ struct StartWorkoutView: View {
                             .controlSize(.large)
                             .labelStyle(.titleAndIcon)
                             .fixedSize(horizontal: false, vertical: true)
-                            Button("Import Saved Workout") {
-                                isShowingWorkoutImporter = true
-                            }
-                            .buttonStyle(.borderless)
+                            importButton { Text("Import Saved Workout") }
+                                .buttonStyle(.borderless)
                         }
                         .frame(maxWidth: .infinity)
                         .multilineTextAlignment(.center)
@@ -730,11 +729,7 @@ struct StartWorkoutView: View {
                         Button(action: newPlan) {
                             Label("New Saved Workout", systemImage: "plus")
                         }
-                        Button {
-                            isShowingWorkoutImporter = true
-                        } label: {
-                            Label("Import Saved Workout", systemImage: "square.and.arrow.down")
-                        }
+                        importButton { Label("Import Saved Workout", systemImage: "square.and.arrow.down") }
                     }
                 } header: {
                     Text("Saved Workouts")
@@ -769,6 +764,7 @@ struct StartWorkoutView: View {
                let plan = plans.first {
                 planEditorRoute = WorkoutPlanEditorRoute(kind: .edit(planID: plan.objectID))
             }
+            if ProcessInfo.processInfo.arguments.contains("-liteweightInspectHevyLink") { isShowingHevyLink = true }
             #endif
         }
         .onReceive(historyStore.$snapshot) { refreshWorkoutSuggestions(snapshot: $0) }
@@ -821,6 +817,11 @@ struct StartWorkoutView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: deletedWorkoutCount) { _, _ in
             SettingsStore.shared.workoutHaptics
         }
+        .sheet(isPresented: $isShowingHevyLink) {
+            if let loader = HevyRoutineLoader.configured {
+                HevyLinkImportSheet(loader: loader, link: Self.inspectedHevyLink ?? "")
+            }
+        }
         .fileImporter(
             isPresented: $isShowingWorkoutImporter,
             allowedContentTypes: [.json],
@@ -842,6 +843,33 @@ struct StartWorkoutView: View {
         } message: {
             Text(persistenceError ?? "Please try again.")
         }
+    }
+
+    /// Offers the Hevy link next to the file, or only the file in a build that can't load links.
+    @ViewBuilder
+    private func importButton(@ViewBuilder label: () -> some View) -> some View {
+        if HevyRoutineLoader.configured == nil {
+            Button { isShowingWorkoutImporter = true } label: { label() }
+        } else {
+            Menu {
+                Button("From a Hevy Link", systemImage: "link") { isShowingHevyLink = true }
+                Button("From a File", systemImage: "folder") { isShowingWorkoutImporter = true }
+            } label: {
+                label()
+            }
+        }
+    }
+
+    /// `-liteweightInspectHevyLink <link>` opens the import and loads that link.
+    private static var inspectedHevyLink: String? {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "-liteweightInspectHevyLink"),
+              arguments.indices.contains(flag + 1), !arguments[flag + 1].hasPrefix("-") else { return nil }
+        return arguments[flag + 1]
+        #else
+        return nil
+        #endif
     }
 
     private func refreshWorkoutSuggestions(snapshot: TrainingHistorySnapshot? = nil) {

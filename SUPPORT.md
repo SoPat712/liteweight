@@ -15,6 +15,11 @@ screenshot.
 In Hevy, export your workouts as a CSV file. Then in liteweight open **Settings → Import & Export** and choose the file.
 Body measurements import the same way. Importing a newer export again skips the workouts you already have.
 
+### Can I use a routine someone shared from Hevy?
+
+Yes. Copy its link in Hevy. In liteweight, open the **Workout** tab, tap **Import Saved Workout → From a Hevy Link** and
+paste it. The link doesn't bring the other person's weights: your last ones are filled in, and you can enter the others.
+
 ### How do I move to a new iPhone?
 
 On the old one, **Settings → Import & Export → Share Full Backup** makes one file with your workouts, saved workouts,
