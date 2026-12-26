@@ -82,12 +82,6 @@ Nothing tied to one machine or person lives in the repository.
 - Keep `THIRD_PARTY_NOTICES.md` and the copyright notices of the projects listed there; the app icon, catalog text and
   artwork carry their own licenses.
 
-## Words people read
-
-The maintainer words the text people read: app screens, errors, notifications, the website, the README, the support and
-privacy pages and the store listing. When a change adds or rewords such text, list it in the pull request so it can be
-reviewed. Leave existing wording alone unless what it describes has changed.
-
 ## Commits and privacy
 
 - Small commits with a [Conventional Commits](https://www.conventionalcommits.org) subject: `type(scope): summary`, the
