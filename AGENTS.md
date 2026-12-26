@@ -84,7 +84,10 @@ Nothing tied to one machine or person lives in the repository.
 
 ## Commits and privacy
 
-- Small commits, each message saying what changed and why. No assistant attribution or co-author trailers.
+- Small commits with a [Conventional Commits](https://www.conventionalcommits.org) subject: `type(scope): summary`, the
+  scope optional, the type one of `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore` or `revert`,
+  and `!` before the colon for a breaking change. The body says why the change is needed.
+- No assistant attribution or co-author trailers.
 - Never commit personal information: device IDs or names, home-network addresses, Mac paths with a username,
   account IDs, signing team IDs, credentials, or real workout and health data. Use made-up values in tests and
   previews.
