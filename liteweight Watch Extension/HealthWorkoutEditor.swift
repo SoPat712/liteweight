@@ -107,7 +107,7 @@ actor HealthWorkoutEditor {
             let all = try await readings(type, of: original)
             // Without permission to read them, Health hands out nothing instead of an error.
             if all.isEmpty, original.statistics(for: type) != nil { throw ReadingsMissing() }
-            samples += all.filter { belongs($0, to: edit) }
+            samples += try await readings(type, of: original, as: edit)
         }
         let builder = HKWorkoutBuilder(healthStore: healthStore, configuration: configuration, device: original.device)
         do {
@@ -156,8 +156,31 @@ actor HealthWorkoutEditor {
         return try await query.result(for: healthStore)
     }
 
+    /// The readings of a workout with its new times. If it gets longer, what the Watch measured in the added time is part
+    /// of it too. That way, readings that an earlier edit cut off come back.
+    private func readings(
+        _ type: HKQuantityType, of original: HKWorkout, as edit: HealthWorkoutEdit
+    ) async throws -> [HKQuantitySample] {
+        let own = try await readings(type, of: original)
+        let kept = own.filter { belongs($0, to: edit) }
+        let startsEarlier = original.startDate.timeIntervalSince(edit.start) >= 1
+        let endsLater = edit.end.timeIntervalSince(original.endDate) >= 1
+        guard startsEarlier || endsLater else { return kept }
+
+        let sources = Set(own.map(\.sourceRevision.source))
+        let known = Set(own.map(\.uuid))
+        let added = try await readings(type, matching: HKQuery.predicateForSamples(withStart: edit.start, end: edit.end))
+        return kept + added.filter {
+            belongs($0, to: edit) && sources.contains($0.sourceRevision.source) && !known.contains($0.uuid)
+                && ($0.startDate < original.startDate || $0.endDate > original.endDate)
+        }
+    }
+
     private func readings(_ type: HKQuantityType, of workout: HKWorkout) async throws -> [HKQuantitySample] {
-        let predicate = HKQuery.predicateForObjects(from: workout)
+        try await readings(type, matching: HKQuery.predicateForObjects(from: workout))
+    }
+
+    private func readings(_ type: HKQuantityType, matching predicate: NSPredicate) async throws -> [HKQuantitySample] {
         let query = HKSampleQueryDescriptor(
             predicates: [.quantitySample(type: type, predicate: predicate)],
             sortDescriptors: []
