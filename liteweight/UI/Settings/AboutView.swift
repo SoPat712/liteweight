@@ -2,8 +2,8 @@ import SwiftUI
 
 enum LiteweightLinks {
     static let source = URL(string: "https://github.com/SoPat712/liteweight")!
-    static let privacyPolicy = URL(string: "https://github.com/SoPat712/liteweight/blob/main/PRIVACY.md")!
-    static let support = URL(string: "https://github.com/SoPat712/liteweight/blob/main/SUPPORT.md")!
+    static let privacyPolicy = URL(string: "https://projects.joshpatra.me/liteweight/privacy/")!
+    static let support = URL(string: "https://projects.joshpatra.me/liteweight/support/")!
 
     /// Apple assigns the number when the app's App Store record is made. Settings shows Rate liteweight
     /// once it's filled in.
