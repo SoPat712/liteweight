@@ -27,8 +27,8 @@ videos, saved workouts, custom exercises, measurements, progress photos and sett
 large. Open it on the new iPhone. Restoring replaces the workouts already there. Backups in iCloud Drive leave out body
 measurements and progress photos, so use Share Full Backup to move those.
 
-A backup is added to iCloud Drive every day you use liteweight. **Keep Only the Newest 30** on the same page deletes older
-ones.
+Turn on **Back Up Automatically** on the same page, and a backup is added to iCloud Drive every day you use liteweight.
+**Keep Only the Newest 30** deletes older ones.
 
 ### Why don't my imported workouts show up in Apple Health?
 
@@ -52,7 +52,8 @@ look at it, and then kept on your phone. Those of the exercises in your workouts
 
 ### Does liteweight work offline?
 
-Yes. Everything except downloading new exercise pictures and iCloud backups works without a connection.
+Yes. Everything except downloading new exercise pictures, importing a Hevy link and iCloud backups works without a
+connection.
 
 ## Privacy and security
 
