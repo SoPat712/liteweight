@@ -36,6 +36,7 @@ account, server or social feed.
 | `scripts/` | Generators for the exercise catalog and the app's sounds, and the release archive check |
 | `Config/` | Signing settings (see below) |
 | `docs/` | Architecture and release guides |
+| `website/` | The website at `projects.joshpatra.me/liteweight`. `build.py` makes its support and privacy pages from `SUPPORT.md` and `PRIVACY.md` |
 
 ## Build and test
 

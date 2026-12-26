@@ -6,7 +6,7 @@
 
 **A private strength-training log for iPhone and Apple Watch.**
 
-[Features](#features) · [Building](#building) · [Support](SUPPORT.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
+[Website](https://projects.joshpatra.me/liteweight/) · [Features](#features) · [Building](#building) · [Support](SUPPORT.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
 
 [![CI](https://github.com/SoPat712/liteweight/actions/workflows/ci.yml/badge.svg)](https://github.com/SoPat712/liteweight/actions/workflows/ci.yml)
 ![iOS 17+](https://img.shields.io/badge/iOS-17%2B-000000?logo=apple)

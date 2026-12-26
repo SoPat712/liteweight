@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>liteweight: a workout log for iPhone and Apple Watch</title>
+<meta name="description" content="A strength-training log for iPhone and Apple Watch. Last time's weights are filled in, the plates are worked out, and your workouts stay on your devices.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://projects.joshpatra.me/liteweight/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="liteweight">
+<meta property="og:description" content="A strength-training log for iPhone and Apple Watch. No account, no ads, no tracking.">
+<meta property="og:url" content="https://projects.joshpatra.me/liteweight/">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="site.css">
+<script src="plates.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap">
+  <a class="name" href="./" aria-current="page">liteweight</a>
+  <nav aria-label="Main">
+    <a href="support/">Support</a>
+    <a href="privacy/">Privacy</a>
+    <a href="https://github.com/SoPat712/liteweight">Source</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <h1>The workout log that stays out of your way.</h1>
+      <p class="lede">For iPhone and Apple Watch. Your last weights are already filled in, so most sets take one tap.</p>
+      <p class="status">Not on the App Store yet. Until then, you can <a href="https://github.com/SoPat712/liteweight#building">build it from source</a>.</p>
+    </div>
+
+    <div class="rig" id="rig" data-unit="lb">
+      <div class="bar">
+        <div class="side left" aria-hidden="true"><i class="plate p45"></i><i class="plate p35"></i><i class="plate p5"></i></div>
+        <div class="grip">
+          <output class="load" for="weight"><b>215</b> <span>lb</span></output>
+          <p class="each">85 lb on each side</p>
+        </div>
+        <div class="side right" aria-hidden="true"><i class="plate p45"></i><i class="plate p35"></i><i class="plate p5"></i></div>
+      </div>
+      <div class="ruler wrap" hidden>
+        <label for="weight">Drag to load the bar. The app's plate calculator does the same.</label>
+        <div class="track">
+          <input id="weight" type="range" min="45" max="405" step="5" value="215">
+          <div class="marks" aria-hidden="true"><span>45</span><span>135</span><span>225</span><span>315</span><span>405</span></div>
+        </div>
+        <div class="units" role="group" aria-label="Unit">
+          <button type="button" data-unit="lb" aria-pressed="true">Pounds</button>
+          <button type="button" data-unit="kg" aria-pressed="false">Kilograms</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap duo">
+    <div class="words">
+      <h2>One tap a set</h2>
+      <p>Weight and reps come from your last workout. Change them if today is different, then tap the check mark. Finished exercises fold up to one line, so the next set stays in view.</p>
+      <p>Drag a ruler to set your rest. The timer keeps running on the Lock Screen and in the Dynamic Island.</p>
+      <p>Warm-up, drop and failure sets, RPE, supersets and notes are there when you want them.</p>
+    </div>
+    <div class="phones">
+      <picture><source srcset="img/log-light.webp" media="(prefers-color-scheme: light)"><img class="phone" src="img/log-dark.webp" width="603" height="1311" alt="Logging a workout: bench press is finished and folded up, and the next overhead press set shows 105 lb and 8 reps in big fields."></picture>
+      <img class="phone" src="img/rest-dark.webp" width="603" height="1311" alt="The rest timer: a ruler set to 1:30, with a Start Rest button.">
+    </div>
+  </section>
+
+  <section class="wrap duo flip">
+    <div class="words">
+      <h2>See what's rested</h2>
+      <p>The body map on Home colors the muscles you trained this week and tells you which have rested longest.</p>
+      <p>Every exercise has charts for estimated one-rep max, weight and volume. New records are marked as you set them.</p>
+    </div>
+    <div class="phones">
+      <picture><source srcset="img/home-light.webp" media="(prefers-color-scheme: light)"><img class="phone" src="img/home-dark.webp" width="603" height="1311" loading="lazy" alt="Home: a body map with the trained muscles in color, above this week's volume, sets and workouts."></picture>
+      <picture><source srcset="img/exercise-light.webp" media="(prefers-color-scheme: light)"><img class="phone" src="img/exercise-dark.webp" width="603" height="1311" loading="lazy" alt="Bench press: a chart of the estimated one-rep max over three months, with personal bests below."></picture>
+    </div>
+  </section>
+
+  <section class="wrist">
+    <div class="wrap">
+      <h2>Leave your iPhone in the locker</h2>
+      <p>Log a whole workout on Apple Watch, with live heart rate and calories. Turn the scroll wheel to change weight and reps. It all syncs when your iPhone is back.</p>
+    </div>
+    <ul class="watches" tabindex="0" aria-label="Apple Watch screens">
+      <li><img src="img/watch-log.webp" width="422" height="514" loading="lazy" alt="Bench press, set 2 of 3: 190 lb, 8 reps and a Log Set button."></li>
+      <li><img src="img/watch-rest.webp" width="422" height="514" loading="lazy" alt="A rest of 1:23 counting down in a ring."></li>
+      <li><img src="img/watch-plates.webp" width="422" height="514" loading="lazy" alt="The plates for 190 lb on a bar: 45, 25 and 2.5 on each side."></li>
+      <li><img src="img/watch-rpe.webp" width="422" height="514" loading="lazy" alt="Rating a set's effort: RPE 8, two reps in reserve."></li>
+      <li><img src="img/watch-history.webp" width="422" height="514" loading="lazy" alt="Past workouts, with their time, sets and volume."></li>
+    </ul>
+  </section>
+
+  <section class="wrap yours">
+    <h2>Your workouts are yours</h2>
+    <dl>
+      <div><dt>No account and no server</dt><dd>Workouts are stored on your iPhone and Watch, and the app works offline. There are no ads and no tracking. The <a href="privacy/">privacy policy</a> says what that means in detail.</dd></div>
+      <div><dt>Bring your history from Hevy</dt><dd>Import the CSV file Hevy gives you, or paste the link of a routine someone shared.</dd></div>
+      <div><dt>Take it with you</dt><dd>Export workouts and measurements as CSV, or save a full backup to a file. Daily backups to your own iCloud Drive are optional.</dd></div>
+      <div><dt>Apple Health, if you allow it</dt><dd>Workouts you finish in liteweight are saved there. Imported ones never are, so nothing is counted twice.</dd></div>
+      <div><dt>More than 5,000 exercises</dt><dd>Each has instructions, and there are starter plans for three, four or six days a week.</dd></div>
+      <div><dt>Open source</dt><dd>The code is on <a href="https://github.com/SoPat712/liteweight">GitHub</a> under the AGPL-3.0.</dd></div>
+    </dl>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p><a href="support/">Support</a> <a href="privacy/">Privacy</a> <a href="https://github.com/SoPat712/liteweight">Source</a> <a href="mailto:liteweight@joshpatra.me">liteweight@joshpatra.me</a></p>
+  <p>Inspired by <a href="https://github.com/karimknaebel/Iron">Iron</a> by Karim Abou Zeid. Hevy is a trademark of its owner, and liteweight isn't affiliated with it. iPhone and Apple Watch are trademarks of Apple Inc.</p>
+</footer>
+</body>
+</html>

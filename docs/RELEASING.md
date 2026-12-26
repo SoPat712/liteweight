@@ -31,4 +31,6 @@
 
 - Set `LiteweightLinks.appStoreID` in `liteweight/UI/Settings/AboutView.swift` to the number App Store Connect gives the
   app. **Settings → Rate liteweight** stays hidden until then.
-- The privacy policy and support addresses in App Store Connect are `PRIVACY.md` and `SUPPORT.md` in this repository.
+- The addresses in App Store Connect are `https://projects.joshpatra.me/liteweight/privacy/` for the privacy policy and
+  `https://projects.joshpatra.me/liteweight/support/` for support. The website makes both pages from `PRIVACY.md` and
+  `SUPPORT.md`.

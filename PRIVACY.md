@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: December 25, 2026
+Last updated: December 26, 2026
 
 liteweight is a strength-training log for iPhone and Apple Watch. It has no accounts, no ads, no analytics and no
 tracking. There is no liteweight server: your training data is never sent to the developer.
@@ -56,6 +56,12 @@ contacts Hevy.
 liteweight contains no crash-reporting service. If you share analytics with app developers in your iPhone's settings,
 Apple may send the developer anonymous crash reports.
 
+## The website
+
+The website at `projects.joshpatra.me/liteweight` has no cookies, no analytics and no forms. GitHub hosts it and logs
+visitors' IP addresses for security. More is in
+[GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
 ## Support email
 
 If you write to the support address, your message and email address are used only to answer you.
@@ -71,7 +77,8 @@ liteweight collects no personal data from anyone, children included.
 
 ## Changes
 
-If this policy changes, the new version is published here with a new date. Earlier versions are in this file's history.
+If this policy changes, the new version is published here with a new date. Earlier versions are in the
+[history of this text on GitHub](https://github.com/SoPat712/liteweight/commits/main/PRIVACY.md).
 
 ## Contact
 
