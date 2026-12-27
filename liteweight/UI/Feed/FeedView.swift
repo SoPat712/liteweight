@@ -22,6 +22,7 @@ struct FeedView : View {
     @FetchRequest(fetchRequest: FeedView.savedPlansFetchRequest) private var savedPlans: FetchedResults<TrainingPlan>
     @FetchRequest(fetchRequest: FeedView.finishedWorkoutPresenceFetchRequest) private var finishedWorkouts: FetchedResults<Workout>
 
+    @State private var selectedTrainingDay: TrainingDay?
     @State private var showingMeasurements = false
     @State private var showingChartSelector = false
     @State private var showingCustomize = false
@@ -407,7 +408,7 @@ struct FeedView : View {
                 .listRowSeparator(.hidden)
                 .modifier(HomeCardAccessibilitySummary(title: HomeSection.calendar.title, value: calendarAccessibilityValue))
             }
-            HomeTrainingCalendar(workoutsByDay: historyStore.snapshot.byDay)
+            HomeTrainingCalendar(workoutsByDay: historyStore.snapshot.byDay) { selectedTrainingDay = $0 }
                 .padding(.vertical, 6)
 
             NavigationLink("Open Training Calendar") {
@@ -959,14 +960,12 @@ struct FeedView : View {
 
     private func startSavedWorkout(_ routine: TrainingPlan) {
         if currentWorkouts.first?.plan?.objectID == routine.objectID {
-            sceneState.selectedTab = .workout
-            sceneState.isCurrentWorkoutExpanded = true
+            sceneState.showCurrentWorkout()
             return
         }
         do {
             _ = try Workout.startNew(in: managedObjectContext, routine: routine)
-            sceneState.selectedTab = .workout
-            sceneState.isCurrentWorkoutExpanded = true
+            sceneState.showCurrentWorkout()
         } catch {
             persistenceError = "The workout was not started. \(error.localizedDescription)"
         }
@@ -1224,6 +1223,8 @@ struct FeedView : View {
                     .accessibilityLabel("Edit Home")
                 }
             }
+            // Not on the calendar itself: a list builds its rows late, and the stack could miss the destination.
+            .navigationDestination(item: $selectedTrainingDay) { day in TrainingDayRecapView(date: day.date) }
             .navigationDestination(isPresented: $showingMeasurements) {
                 BodyMeasurementsView(store: bodyMetricsStore)
                     .environmentObject(settingsStore)
@@ -1300,7 +1301,7 @@ private struct HomeTrainingCalendar: View {
     @EnvironmentObject private var exerciseStore: ExerciseStore
     @ScaledMetric(relativeTo: .subheadline) private var dayDiameter: CGFloat = 34
     let workoutsByDay: [Date: [TrainingSessionSnapshot]]
-    @State private var selectedDay: TrainingDay?
+    let onSelect: (TrainingDay) -> Void
     @State private var availableWidth: CGFloat = 0
 
     /// At large text sizes the week shrinks to the card's width instead of clipping Friday and
@@ -1360,14 +1361,14 @@ private struct HomeTrainingCalendar: View {
         }
         .scrollIndicators(.hidden)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
-        .navigationDestination(item: $selectedDay) { day in TrainingDayRecapView(date: day.date) }    }
+    }
 
     @ViewBuilder
     private func dayCell(_ day: Date) -> some View {
         let sessions = workouts(on: day)
         let date = day.formatted(date: .complete, time: .omitted)
         let group = sessions.max { $0.setCount < $1.setCount }?.muscleGroups(in: exerciseStore.exercisesByUUID).first
-        Button { selectedDay = TrainingDay(date: day) } label: {
+        Button { onSelect(TrainingDay(date: day)) } label: {
             dayCircle(day, trained: !sessions.isEmpty, group: group)
                 .frame(width: cellSize, height: cellSize)
                 .contentShape(Rectangle())
