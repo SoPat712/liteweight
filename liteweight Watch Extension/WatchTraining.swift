@@ -1727,7 +1727,10 @@ extension WatchTraining {
                 guard self.persistSnapshot(snapshot) else { return }
             }
             #endif
-            self.recorder?.togglePause()
+            guard let recorder = self.recorder, recorder.state == .running || recorder.state == .paused else { return }
+            let pauses = recorder.state == .running
+            recorder.togglePause()
+            WatchFeedback.play(pauses ? .stop : .start)
         }
     }
 

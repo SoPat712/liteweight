@@ -645,14 +645,23 @@ private struct SavedWorkoutEditor: View {
         }
         .navigationTitle("").watchVitalsInset()
         .confirmationDialog("Delete Saved Workout?", isPresented: $confirmingDelete) {
-            Button("Delete", role: .destructive) { store.deleteSavedWorkout(id: draft.id) { if $0 { dismiss() } } }
+            Button("Delete", role: .destructive) {
+                store.deleteSavedWorkout(id: draft.id) { deleted in
+                    WatchFeedback.play(deleted ? .stop : .failure)
+                    if deleted { dismiss() }
+                }
+            }
             Button("Cancel", role: .cancel) { }
         } message: { Text("Workout history is kept.") }
     }
     private var saveButton: some View {
         Button {
             normalizeDraft(); draft.updatedAt = Date(); saving = true
-            store.saveWorkout(draft) { saved in saving = false; if saved { dismiss() } }
+            store.saveWorkout(draft) { saved in
+                saving = false
+                WatchFeedback.play(saved ? .success : .failure)
+                if saved { dismiss() }
+            }
         } label: { WatchActionLabel(title: saving ? "Saving…" : "Save Workout", symbol: "checkmark") }
             .watchGlassButton(prominent: true)
             .disabled(saving || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -669,6 +678,7 @@ private struct SavedWorkoutEditor: View {
     private func move(_ id: UUID, by offset: Int) {
         guard let index = draft.exercises.firstIndex(where: { $0.id == id }), draft.exercises.indices.contains(index + offset) else { return }
         draft.exercises.swapAt(index, index + offset); normalizeDraft()
+        WatchFeedback.play(.click)
     }
     private func normalizeDraft() {
         var projection = WatchWorkoutSnapshot(workoutID: draft.id, exercises: draft.exercises)
@@ -737,6 +747,7 @@ private struct SavedExerciseEditor: View {
                     reps: source?.minTargetReps != nil || source?.maxTargetReps != nil ? nil : source?.reps,
                     tag: source?.tag, duration: source?.duration, distance: source?.distance,
                     minTargetReps: source?.minTargetReps, maxTargetReps: source?.maxTargetReps))
+                WatchFeedback.play(.click)
             } label: { WatchActionLabel(title: "Add Set", symbol: "plus") }
             .watchGlassButton()
             WatchSectionTitle(title: "Exercise Settings")
@@ -768,7 +779,7 @@ private struct SavedExerciseEditor: View {
         }
         .navigationTitle("").watchVitalsInset()
         .confirmationDialog("Delete Exercise?", isPresented: $confirmingDelete) {
-            Button("Delete", role: .destructive) { onDelete(); dismiss() }
+            Button("Delete", role: .destructive) { onDelete(); WatchFeedback.play(.stop); dismiss() }
             Button("Cancel", role: .cancel) { }
         } message: { Text("\(exercise.name) and its " + WatchNumber.count(exercise.sets.count, "set") + " will be removed.") }
     }
@@ -811,7 +822,7 @@ private struct SavedSetEditor: View {
         }
         .navigationTitle("").watchVitalsInset()
         .confirmationDialog("Delete Set?", isPresented: $confirmingDelete) {
-            Button("Delete", role: .destructive) { onDelete(); dismiss() }
+            Button("Delete", role: .destructive) { onDelete(); WatchFeedback.play(.stop); dismiss() }
             Button("Cancel", role: .cancel) { }
         } message: { Text("This set will be removed from the saved workout. Workout history is kept.") }
     }
@@ -835,7 +846,7 @@ private struct SavedSetEditor: View {
     }
     private func setTypeRow(_ tag: String, title: String) -> some View {
         let selected = (set.tag ?? "working") == tag
-        return Button { set.tag = tag == "working" ? nil : tag } label: {
+        return Button { set.tag = tag == "working" ? nil : tag; WatchFeedback.play(.click) } label: {
             HStack(spacing: 8) {
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(LiteweightTheme.primaryText)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
@@ -881,7 +892,10 @@ private struct SupersetDraftEditor: View {
                 .font(.footnote).foregroundStyle(LiteweightTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
             ForEach(exercises.filter { $0.id != anchorID }) { exercise in
                 let isSelected = selected.contains(exercise.id)
-                Button { if !selected.insert(exercise.id).inserted { selected.remove(exercise.id) } } label: {
+                Button {
+                    if !selected.insert(exercise.id).inserted { selected.remove(exercise.id) }
+                    WatchFeedback.play(.click)
+                } label: {
                     HStack(spacing: 7) {
                         WatchExerciseThumbnail(imageURL: exercise.imageURL, imageData: exercise.imageData, size: 26)
                         Text(exercise.name).font(.body.weight(.semibold)).foregroundStyle(LiteweightTheme.primaryText)
@@ -907,7 +921,7 @@ private struct SupersetDraftEditor: View {
     private func saveSuperset() {
         var projection = WatchWorkoutSnapshot(workoutID: UUID(), exercises: exercises)
         WatchWorkoutEditing.replaceSuperset(exerciseIDs: selected.union([anchorID]), anchorID: anchorID, in: &projection)
-        exercises = projection.exercises; dismiss()
+        exercises = projection.exercises; WatchFeedback.play(.click); dismiss()
     }
 }
 
@@ -978,7 +992,7 @@ struct WatchCatalogPicker: View {
         }
     }
     private func pickerRow(_ pick: WatchExercisePick) -> some View {
-        Button { onPick(pick); dismiss() } label: {
+        Button { onPick(pick); WatchFeedback.play(.click); dismiss() } label: {
             HStack(spacing: 6) {
                 Text(pick.name).font(.headline).foregroundStyle(LiteweightTheme.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1055,7 +1069,7 @@ private struct WatchHistoryDetail: View {
                     WatchSectionTitle(title: "Notes"); Text(comment).font(.footnote).foregroundStyle(LiteweightTheme.secondaryText)
                 }
                 Button {
-                    store.saveAsWorkout(workout) { saved = $0 }
+                    store.saveAsWorkout(workout) { saved = $0; WatchFeedback.play($0 ? .success : .failure) }
                 } label: { WatchActionLabel(title: saved ? "Workout Saved" : "Save as Workout", symbol: saved ? "checkmark" : "bookmark") }
                     .watchGlassButton().disabled(saved).padding(.top, 4)
             }
@@ -1242,6 +1256,7 @@ struct WatchSettingsView: View {
                 .font(.body.weight(.semibold)).foregroundStyle(LiteweightTheme.primaryText)
                 .frame(minHeight: LiteweightTheme.controlHeight - 12)
                 .onChange(of: workoutHaptics) {
+                    WatchFeedback.play(.click)
                     NotificationManager.shared.syncRestNotification(store.workoutSnapshot, force: true)
                 }.watchPlatter()
             WatchSettingsLabel(title: "Sound Effects", symbol: "speaker.wave.2.fill", color: LiteweightTheme.secondaryText,
@@ -1357,7 +1372,7 @@ struct WatchSettingsView: View {
                         symbol: manager.state == .paused ? "play.fill" : "pause.fill")
                 }.watchGlassButton()
             }
-            Button { store.saveCurrentAsWorkout { savedCurrent = $0 } } label: {
+            Button { store.saveCurrentAsWorkout { savedCurrent = $0; WatchFeedback.play($0 ? .success : .failure) } } label: {
                 WatchActionLabel(title: savedCurrent ? "Workout Saved" : "Save as Workout", symbol: savedCurrent ? "checkmark" : "bookmark")
             }.watchGlassButton().disabled(savedCurrent)
         }
@@ -1389,7 +1404,7 @@ private struct WatchWeightUnitPicker: View {
                 .padding(.horizontal, 8).accessibilityAddTraits(.isHeader)
             ForEach(units, id: \.self) { unit in
                 let selected = store.preferredWeightUnit == unit
-                Button { store.setPreferredWeightUnit(unit); dismiss() } label: {
+                Button { store.setPreferredWeightUnit(unit); WatchFeedback.play(.click); dismiss() } label: {
                     HStack(spacing: 8) {
                         Text(unit == .pound ? "Pounds" : "Kilograms")
                             .font(.body.weight(.semibold)).foregroundStyle(LiteweightTheme.primaryText)

@@ -214,6 +214,7 @@ struct WorkoutDetailView: View {
                 workoutToDelete = nil
                 do {
                     try workout.delete()
+                    LiteweightHaptics.impact()
                     dismiss()
                 } catch {
                     persistenceError = "The workout was not deleted. \(error.localizedDescription)"
@@ -713,6 +714,8 @@ struct WorkoutDetailView: View {
                 workout.addToWorkoutExercises(workoutExercise)
                 workoutExercise.exerciseUuid = exercise.uuid
             }
+        } onSuccess: {
+            LiteweightHaptics.selection()
         }
     }
 
@@ -720,6 +723,8 @@ struct WorkoutDetailView: View {
         performMutation(failureMessage: "The exercise was not removed.") {
             workout.removeFromWorkoutExercises(workoutExercise)
             managedObjectContext.delete(workoutExercise)
+        } onSuccess: {
+            LiteweightHaptics.impact()
         }
     }
 
@@ -730,6 +735,8 @@ struct WorkoutDetailView: View {
             let item = reordered.remove(at: source)
             reordered.insert(item, at: destination)
             workout.workoutExercises = NSOrderedSet(array: reordered)
+        } onSuccess: {
+            LiteweightHaptics.selection()
         }
     }
 

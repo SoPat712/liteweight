@@ -1621,6 +1621,7 @@ struct CustomizeHomeSheet: View {
     private func update(_ change: (inout [HomeSection]) -> Void) {
         var updated = cards
         change(&updated)
+        LiteweightHaptics.selection()
         withAnimation(LiteweightMotion.preferred(LiteweightMotion.snappy, reduceMotion: reduceMotion)) {
             storedCards = HomeSection.encode(updated)
         }
@@ -1924,6 +1925,7 @@ private struct SetTargetEditor: View {
                         var updated = groups
                         updated[group] = nil
                         storedGroups = WeeklySetTarget.encode(updated)
+                        LiteweightHaptics.selection()
                     }
                 }
             }
@@ -1947,6 +1949,7 @@ struct BodyRowsSheet: View {
                         let isShown = rows.contains(kind)
                         Button {
                             storedRows = HomeBodyRows.encode(isShown ? rows.filter { $0 != kind } : rows + [kind])
+                            LiteweightHaptics.selection()
                         } label: {
                             HStack {
                                 Text(kind.title)

@@ -149,6 +149,7 @@ private struct WatchNowPage: View {
             SetTrackingPreferences.setLoggerFields([], for: set.id)
             snapshot.exercises[index].sets.append(set)
         }
+        WatchFeedback.play(.click)
     }
 }
 
@@ -801,6 +802,7 @@ struct ActiveExerciseView: View {
             SetTrackingPreferences.setLoggerFields([], for: set.id)
             snapshot.exercises[index].sets.append(set)
         }
+        WatchFeedback.play(.click)
     }
 }
 
@@ -1012,6 +1014,7 @@ struct ActiveExerciseSettings: View {
                 order.swapAt(index, index + offset)
                 WatchWorkoutEditing.reorder(exerciseIDs: order, in: &snapshot)
             }
+            WatchFeedback.play(.click)
         } label: {
             WatchSettingsLabel(title: title, symbol: symbol, color: LiteweightTheme.settingsGray)
         }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
@@ -1134,7 +1137,7 @@ struct WatchRestTimerPicker: View {
                 .accessibilityAdjustableAction { direction in
                     switch direction { case .increment: set(seconds + 15); case .decrement: set(seconds - 15); @unknown default: break }
                 }
-            Button { onCommit(seconds); dismiss() } label: {
+            Button { onCommit(seconds); WatchFeedback.play(.click); dismiss() } label: {
                 WatchActionLabel(title: "Done")
                     .frame(height: buttonHeight)
                     .foregroundStyle(LiteweightTheme.onAccent)
@@ -2011,7 +2014,7 @@ struct WatchWarmupPage: View {
         isAdding = true
         store.updateCurrent(persistenceCompletion: { success in
             isAdding = false
-            if success { dismiss() }
+            if success { WatchFeedback.play(.click); dismiss() }
         }) { snapshot in
             guard let index = snapshot.exercises.firstIndex(where: { $0.id == exerciseID }) else { return }
             let rows = Self.recommendations(for: snapshot.exercises[index], unit: snapshot.weightUnit ?? store.preferredWeightUnit)
@@ -2637,7 +2640,7 @@ private struct WatchTextDraftEditor: View {
         .onChange(of: draft) { commitDraft() }
         .onChange(of: initialText) { saved = initialText; draft = initialText }
         .confirmationDialog("Clear \(title)?", isPresented: $confirmingClear) {
-            Button("Clear", role: .destructive) { draft = "" }
+            Button("Clear", role: .destructive) { draft = ""; WatchFeedback.play(.click) }
             Button("Cancel", role: .cancel) { }
         } message: { Text(scope) }
     }

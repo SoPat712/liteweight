@@ -959,6 +959,7 @@ struct StartWorkoutView: View {
               let plan = plans.first(where: { $0.objectID == id }) else { return }
         do {
             _ = try Workout.startNew(in: managedObjectContext, routine: plan)
+            LiteweightHaptics.impact()
             onOpenCurrentWorkout()
         } catch { persistenceError = error.localizedDescription }
     }
@@ -1201,6 +1202,7 @@ struct StartWorkoutView: View {
     private func startEmptyWorkout() {
         do {
             _ = try Workout.startNew(in: managedObjectContext)
+            LiteweightHaptics.impact()
             onOpenCurrentWorkout()
         } catch {
             persistenceError = error.localizedDescription
@@ -1694,6 +1696,7 @@ private struct SavedWorkoutRow: View {
         }
         do {
             _ = try Workout.startNew(in: managedObjectContext, routine: workout)
+            LiteweightHaptics.impact()
             onWorkoutStarted()
         } catch {
             onFailure(error)
@@ -1839,13 +1842,14 @@ enum WorkoutPreviewFormatting {
 /// Both history entry points and the Workout tab use the model's transactional
 /// start path, including Watch and Live Activity updates after a successful save.
 enum WorkoutRepeater {
-    @discardableResult
+    @MainActor @discardableResult
     static func start(from workout: Workout, blank: Bool, sceneState: SceneState) throws -> Bool {
         do {
             _ = try Workout.startRepeating(workout, blank: blank)
         } catch Workout.StartError.workoutAlreadyActive {
             return false
         }
+        LiteweightHaptics.impact()
         sceneState.showCurrentWorkout()
         return true
     }

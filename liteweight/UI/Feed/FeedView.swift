@@ -961,6 +961,7 @@ struct FeedView : View {
         }
         do {
             _ = try Workout.startNew(in: managedObjectContext, routine: routine)
+            LiteweightHaptics.impact()
             sceneState.showCurrentWorkout()
         } catch {
             persistenceError = "The workout was not started. \(error.localizedDescription)"
@@ -1228,6 +1229,7 @@ struct FeedView : View {
             .sheet(isPresented: $showingChartSelector) {
                 PinnedChartSelectorSheet(exercises: exerciseStore.shownExercises) { chart in
                     pinnedChartsStore.pinnedCharts.append(chart)
+                    LiteweightHaptics.selection()
                 }
                 .environmentObject(pinnedChartsStore)
                 .environmentObject(exerciseStore)

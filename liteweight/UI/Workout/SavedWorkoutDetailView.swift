@@ -128,6 +128,7 @@ struct SavedWorkoutDetailView: View {
         guard canStartWorkout, !planExercises.isEmpty else { return }
         do {
             _ = try Workout.startNew(in: managedObjectContext, routine: plan)
+            LiteweightHaptics.impact()
             onWorkoutStarted()
         } catch {
             onFailure(error)

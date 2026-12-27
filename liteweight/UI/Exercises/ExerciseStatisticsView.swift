@@ -227,6 +227,7 @@ struct ExerciseInlineProgressView: View {
                 PinToHomeTip(generation: tipGeneration).invalidate(reason: .actionPerformed)
                 if isPinned {
                     pinnedChartsStore.pinnedCharts.removeAll { $0 == pin }
+                    LiteweightHaptics.selection()
                 } else {
                     pinnedChartsStore.pinnedCharts.append(pin)
                     LiteweightToastCenter.shared.show(LiteweightToast(

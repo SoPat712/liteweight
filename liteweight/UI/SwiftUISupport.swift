@@ -99,6 +99,20 @@ struct ListHeaderScrollTitleModifier: ViewModifier {
 }
 
 /// Consistent compact durations and calendar-aware dates for workout lists.
+/// For moments without a view that stays to carry `.sensoryFeedback`: a page that opens, closes or loses its row.
+@MainActor
+enum LiteweightHaptics {
+    static func selection() {
+        guard SettingsStore.shared.workoutHaptics else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    static func impact() {
+        guard SettingsStore.shared.workoutHaptics else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+}
+
 enum LiteweightFormat {
     private struct FormatterKey: Hashable {
         let locale: Locale

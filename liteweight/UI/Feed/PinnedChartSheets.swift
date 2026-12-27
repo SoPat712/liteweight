@@ -19,6 +19,7 @@ struct PinnedChartEditSheet: View {
                 }
                 .onDelete { offsets in
                     pinnedChartsStore.pinnedCharts.remove(atOffsets: offsets)
+                    LiteweightHaptics.selection()
                 }
                 .onMove { offsets, destination in
                     pinnedChartsStore.pinnedCharts.move(fromOffsets: offsets, toOffset: destination)
