@@ -3,6 +3,7 @@
 #if DEBUG
 import CoreData
 import HealthKit
+import WatchConnectivity
 import WorkoutDataKit
 
 enum DebugLaunch {
@@ -121,6 +122,8 @@ enum HealthCopyLog {
             request.fetchLimit = 1
             guard let workout = try? WorkoutStore.shared.viewContext.fetch(request).first else { return }
             UserDefaults.standard.set(workout.uuid?.uuidString, forKey: workoutKey)
+            BugRecorder.note(.mark, "Health state \(workout.healthExportState ?? "none"), "
+                             + "messages waiting for the Watch: \(WCSession.default.outstandingUserInfoTransfers.count)")
             name = workout.optionalDisplayTitle(in: ExerciseStore.shared.exercises)
         }
         guard let id = UserDefaults.standard.string(forKey: workoutKey) else { return }
@@ -129,10 +132,12 @@ enum HealthCopyLog {
         do {
             let copies = try await query.result(for: HealthManager.shared.healthStore)
             let details = copies.map { copy in
-                let isPhone = copy.sourceRevision.source.bundleIdentifier == Bundle.main.bundleIdentifier
-                let hasName = copy.metadata?[HKMetadataKeyWorkoutBrandName] as? String == name
+                // The bundle identifier says little here: Health can file the Watch app under its iPhone app.
+                let isPhone = copy.sourceRevision.productType?.hasPrefix("iPhone") == true
+                let savedName = copy.metadata?[HKMetadataKeyWorkoutBrandName] as? String
+                let nameState = savedName == nil ? "MISSING" : savedName == name ? "right" : "ANOTHER"
                 let hasHeartRate = copy.statistics(for: HKQuantityType(.heartRate)) != nil
-                return "from \(isPhone ? "iPhone" : "Watch")\(looksAgain ? "" : ", name \(hasName ? "right" : "WRONG")")"
+                return "from \(isPhone ? "iPhone" : "Watch")\(looksAgain ? "" : ", name \(nameState)")"
                     + ", heart rate \(hasHeartRate ? "yes" : "no")"
             }
             BugRecorder.note(.mark, "Apple Health has \(copies.count) of the workout" + details.map { ": " + $0 }.joined())
