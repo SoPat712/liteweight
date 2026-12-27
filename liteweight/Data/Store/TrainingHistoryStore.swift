@@ -195,15 +195,28 @@ struct TrainingHistorySnapshot {
             .sink { [weak self] _ in self?.refresh() }.store(in: &observers)
         // Peer merges save silently, so observe the persisted value as well as
         // local edits. Ignore unrelated defaults writes to avoid history rescans.
-        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: UserDefaults.standard)
-            .merge(with: NotificationCenter.default.publisher(for: SetTrackingPreferences.didChangeNotification, object: UserDefaults.standard))
-            .map { _ in UserDefaults.standard.data(forKey: SetTrackingPreferences.storageKey) }
-            .prepend(UserDefaults.standard.data(forKey: SetTrackingPreferences.storageKey))
-            .removeDuplicates()
-            .dropFirst()
+        Self.trackingTypeChanges(in: .standard)
             .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }.store(in: &observers)
         refresh()
+    }
+
+    /// Fires when an exercise is measured another way, by weight, time or distance. The same setting also notes which
+    /// fields of the running workout were typed by hand; those say nothing about finished workouts.
+    nonisolated static func trackingTypeChanges(in defaults: UserDefaults) -> AnyPublisher<Void, Never> {
+        func types() -> [String: SetTrackingType] { SetTrackingPreferences.load(defaults: defaults).overrides.mapValues(\.type) }
+        return NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
+            .merge(with: NotificationCenter.default.publisher(for: SetTrackingPreferences.didChangeNotification, object: defaults))
+            .map { _ in defaults.data(forKey: SetTrackingPreferences.storageKey) }
+            .prepend(defaults.data(forKey: SetTrackingPreferences.storageKey))
+            .removeDuplicates()
+            // The preferences read the same notification; let them finish first.
+            .receive(on: DispatchQueue.main)
+            .map { _ in types() }
+            .removeDuplicates()
+            .dropFirst()
+            .map { _ in () }
+            .eraseToAnyPublisher()
     }
 
     /// Whether a save touched a finished workout. Logging a set saves the workout in progress, which isn't part of

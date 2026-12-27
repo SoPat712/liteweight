@@ -3639,6 +3639,31 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         XCTAssertFalse(source.isCurrentWorkout)
     }
 
+    func testTypingASetIsNoReasonToReadTheHistoryAgain() throws {
+        let name = "TrackingTypeChangeTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        defer { defaults.removePersistentDomain(forName: name) }
+        var changes = 0
+        let observation = TrainingHistoryStore.trackingTypeChanges(in: defaults).sink { changes += 1 }
+        defer { observation.cancel() }
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        settle()
+
+        SetTrackingPreferences.beginLoggerSession(workoutID: UUID(), startedAt: Date(), defaults: defaults)
+        SetTrackingPreferences.setLoggerFields([.weight], for: UUID(), defaults: defaults)
+        settle()
+        XCTAssertEqual(changes, 0)
+
+        let exercise = UUID()
+        SetTrackingPreferences.setOverride(.duration, for: exercise, defaults: defaults)
+        settle()
+        XCTAssertEqual(changes, 1)
+        SetTrackingPreferences.setOverride(.weightReps, for: exercise, defaults: defaults)
+        settle()
+        XCTAssertEqual(changes, 2)
+    }
+
     /// Home and History stay open behind the logger, which writes settings with every set.
     func testStoredSettingReportsOnlyItsOwnChanges() throws {
         let name = "StoredSettingTests"
