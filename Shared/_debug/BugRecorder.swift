@@ -228,6 +228,8 @@ final class FreezeRecorder {
     static let shared = FreezeRecorder()
     private var observers: [CFRunLoopObserver] = []
     private var workBegan: TimeInterval?
+    /// iOS stops the app in the background, sometimes in the middle of a pass. That time isn't a freeze.
+    var isInBackground = false
 
     func start(threshold: TimeInterval) {
         guard observers.isEmpty else { return }
@@ -244,7 +246,7 @@ final class FreezeRecorder {
                 guard let self, let began = self.workBegan else { return }
                 self.workBegan = nil
                 let elapsed = ProcessInfo.processInfo.systemUptime - began
-                guard elapsed >= threshold else { return }
+                guard elapsed >= threshold, !self.isInBackground else { return }
                 BugRecorder.note(.freeze, (elapsed >= 0.25 ? "HANG " : "") + "main thread busy \(Int(elapsed * 1_000)) ms")
             }
         }

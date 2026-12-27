@@ -51,6 +51,11 @@ final class HitchRecorder: NSObject {
         }
         observe(UIApplication.didBecomeActiveNotification) { BugLog.shared.setOnScreen(true) }
         observe(UIApplication.willResignActiveNotification) { BugLog.shared.setOnScreen(false) }
+        observe(UIApplication.didEnterBackgroundNotification) { [weak self] in
+            FreezeRecorder.shared.isInBackground = true
+            if self?.link != nil { self?.finish() }
+        }
+        observe(UIApplication.willEnterForegroundNotification) { FreezeRecorder.shared.isInBackground = false }
         observe(UIApplication.didReceiveMemoryWarningNotification) { BugRecorder.note(.error, "memory warning") }
         observe(UIApplication.userDidTakeScreenshotNotification) { [weak window] in
             BugRecorder.note(.mark, "SCREENSHOT, " + Self.conditions(window))
