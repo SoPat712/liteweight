@@ -18,7 +18,7 @@ struct FeedView : View {
     @EnvironmentObject private var pinnedChartsStore: PinnedChartsStore
 
     @ObservedObject private var historyStore = TrainingHistoryStore.shared
-    @FetchRequest(fetchRequest: FeedView.currentWorkoutFetchRequest) private var currentWorkouts: FetchedResults<Workout>
+    @State private var runningWorkout: RunningWorkout?
     @FetchRequest(fetchRequest: FeedView.savedPlansFetchRequest) private var savedPlans: FetchedResults<TrainingPlan>
     @FetchRequest(fetchRequest: FeedView.finishedWorkoutPresenceFetchRequest) private var finishedWorkouts: FetchedResults<Workout>
 
@@ -29,20 +29,20 @@ struct FeedView : View {
     /// The card whose own editor is open (build 117).
     @State private var editingCard: HomeSection?
     @State private var persistenceError: String?
-    @AppStorage(LiteweightTips.generationKey) private var tipGeneration = 0
+    @StoredSetting(LiteweightTips.generationKey) private var tipGeneration = 0
     @State private var showsEditTip = false
     @State private var selectedVolumeDayID: Date?
     @Namespace private var zoomNamespace
     @State private var selectedPinnedDates: [PinnedChart: Date] = [:]
-    @AppStorage(HomeSection.cardsKey) private var storedCards: String?
-    @AppStorage(WeeklySetTarget.lowKey) private var setTargetLow = WeeklySetTarget.defaultLow
-    @AppStorage(WeeklySetTarget.highKey) private var setTargetHigh = WeeklySetTarget.defaultHigh
-    @AppStorage(WeeklySetTarget.groupsKey) private var storedGroupTargets = ""
-    @AppStorage(WeekRingGoals.volumeKey) private var volumeGoal = 0.0
-    @AppStorage(WeekRingGoals.setsKey) private var setsGoal = 0
-    @AppStorage(WeekRingGoals.workoutsKey) private var workoutsGoal = 0
-    @AppStorage(HomeBodyRows.key) private var storedBodyRows: String?
-    @AppStorage(LastWeekRecap.dismissedKey) private var dismissedRecapWeek = ""
+    @StoredSetting(HomeSection.cardsKey) private var storedCards: String?
+    @StoredSetting(WeeklySetTarget.lowKey) private var setTargetLow = WeeklySetTarget.defaultLow
+    @StoredSetting(WeeklySetTarget.highKey) private var setTargetHigh = WeeklySetTarget.defaultHigh
+    @StoredSetting(WeeklySetTarget.groupsKey) private var storedGroupTargets = ""
+    @StoredSetting(WeekRingGoals.volumeKey) private var volumeGoal = 0.0
+    @StoredSetting(WeekRingGoals.setsKey) private var setsGoal = 0
+    @StoredSetting(WeekRingGoals.workoutsKey) private var workoutsGoal = 0
+    @StoredSetting(HomeBodyRows.key) private var storedBodyRows: String?
+    @StoredSetting(LastWeekRecap.dismissedKey) private var dismissedRecapWeek = ""
 
     private var ringGoals: WeekRingGoals {
         WeekRingGoals(volume: volumeGoal, sets: setsGoal, workouts: workoutsGoal)
@@ -53,10 +53,6 @@ struct FeedView : View {
         request.sortDescriptors = [NSSortDescriptor(keyPath: \Workout.start, ascending: false)]
         request.predicate = NSPredicate(format: "isCurrentWorkout == NO")
         return request
-    }
-
-    static var currentWorkoutFetchRequest: NSFetchRequest<Workout> {
-        Workout.currentWorkoutFetchRequest
     }
 
     private static var finishedWorkoutPresenceFetchRequest: NSFetchRequest<Workout> {
@@ -902,7 +898,7 @@ struct FeedView : View {
             cardHeader(.nextWorkout)
                 .modifier(HomeCardAccessibilitySummary(title: HomeSection.nextWorkout.title, value: nextWorkoutAccessibilityValue))
             if let routine = nextSavedWorkout {
-                let isActive = currentWorkouts.first?.plan?.objectID == routine.objectID
+                let isActive = runningWorkout?.planID == routine.objectID
                 let count = routine.planExercises?.count ?? 0
                 nextWorkoutLayout {
                     VStack(alignment: .leading, spacing: 4) {
@@ -919,7 +915,7 @@ struct FeedView : View {
                         .font(.subheadline.weight(.semibold))
                         .buttonStyle(.bordered)
                         .controlSize(.large)
-                        .disabled(count == 0 || (!isActive && !currentWorkouts.isEmpty))
+                        .disabled(count == 0 || (!isActive && runningWorkout != nil))
                         .accessibilityLabel("\(isActive ? "Resume" : "Start") \(routine.displayTitle)")
                 }
                 .padding(.vertical, 2)
@@ -935,7 +931,7 @@ struct FeedView : View {
     private var nextWorkoutAccessibilityValue: String {
         guard let routine = nextSavedWorkout else { return "The saved workout that's up next. Save a workout to see it here." }
         let count = routine.planExercises?.count ?? 0
-        let active = currentWorkouts.first?.plan?.objectID == routine.objectID
+        let active = runningWorkout?.planID == routine.objectID
         return "The saved workout that's up next. \(routine.displayTitle), \(HomeCardSpeech.count(count, singular: "exercise", plural: "exercises")). \(lastDone(routine)).\(active ? " Workout in progress; resume to continue." : "")"
     }
 
@@ -959,7 +955,7 @@ struct FeedView : View {
     }
 
     private func startSavedWorkout(_ routine: TrainingPlan) {
-        if currentWorkouts.first?.plan?.objectID == routine.objectID {
+        if runningWorkout?.planID == routine.objectID {
             sceneState.showCurrentWorkout()
             return
         }
@@ -1252,6 +1248,26 @@ struct FeedView : View {
             }
             .modifier(HomeWorkoutStartErrorFeedback(persistenceError: persistenceError))
         }
+        .background { RunningWorkoutReader(running: $runningWorkout) }
+    }
+}
+
+/// What Home shows of the workout in progress: that there is one, and which saved workout it came from.
+private struct RunningWorkout: Equatable {
+    var planID: NSManagedObjectID?
+}
+
+/// Follows the workout in progress for Home. A fetch request in Home itself would draw every card again with each
+/// logged set, behind the logger.
+private struct RunningWorkoutReader: View {
+    @FetchRequest(fetchRequest: Workout.currentWorkoutFetchRequest) private var workouts: FetchedResults<Workout>
+    @Binding var running: RunningWorkout?
+
+    var body: some View {
+        Color.clear
+            .onChange(of: workouts.first.map { RunningWorkout(planID: $0.plan?.objectID) }, initial: true) { _, workout in
+                if running != workout { running = workout }
+            }
     }
 }
 

@@ -1357,7 +1357,7 @@ private struct MostRestedWorkoutCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isEnabled) private var isEnabled
     @EnvironmentObject private var settingsStore: SettingsStore
-    @AppStorage(LiteweightTips.generationKey) private var tipGeneration = 0
+    @StoredSetting(LiteweightTips.generationKey) private var tipGeneration = 0
 
     let suggestion: WorkoutSuggestion.Ranked<NSManagedObjectID>
     let exercises: [SuggestedWorkoutExercise]

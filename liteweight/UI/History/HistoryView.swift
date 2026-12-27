@@ -18,7 +18,7 @@ struct HistoryView: View {
     @State private var showingShareUnavailable = false
     @State private var persistenceError: String?
     @State private var searchText = ""
-    @AppStorage(LiteweightTips.generationKey) private var tipGeneration = 0
+    @StoredSetting(LiteweightTips.generationKey) private var tipGeneration = 0
     @State private var showsSwipeTip = false
     @Namespace private var workoutDetailNamespace
 

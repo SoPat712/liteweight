@@ -381,8 +381,11 @@ struct ContentView : View {
     }
 
     private func currentWorkoutLogger(_ workout: Workout) -> some View {
-        CurrentWorkoutView(workout: workout, onMinimize: minimizeCurrentWorkout)
-            .appEnvironment()
+        KeptView(id: ObjectIdentifier(workout)) {
+            CurrentWorkoutView(workout: workout, onMinimize: minimizeCurrentWorkout)
+        }
+        .equatable()
+        .appEnvironment()
     }
 
     @available(iOS 18.0, *)
@@ -777,11 +780,14 @@ struct ContentView : View {
                     HistoryView().equatable()
                 }
                 Tab("Workout", systemImage: "dumbbell.fill", value: SceneState.Tab.workout) {
-                    WorkoutTab {
-                        withAnimation(activeWorkoutTransition) {
-                            sceneState.showCurrentWorkout()
+                    KeptView(id: reduceMotion) {
+                        WorkoutTab {
+                            withAnimation(activeWorkoutTransition) {
+                                sceneState.showCurrentWorkout()
+                            }
                         }
                     }
+                    .equatable()
                 }
                 Tab("Exercises", systemImage: "figure.strengthtraining.traditional", value: SceneState.Tab.exercises) {
                     NavigationStack {
@@ -1057,6 +1063,17 @@ private extension View {
             .environmentObject(RestTimerStore.shared)
             .environmentObject(SettingsStore.shared)
     }
+}
+
+/// Draws its content again only when `id` changes. For screens that get an action from `ContentView` and follow
+/// everything else themselves: a new closure alone looks like a change to SwiftUI.
+private struct KeptView<ID: Equatable & Sendable, Content: View>: View, Equatable {
+    nonisolated let id: ID
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 }
 
 /// The tabs' own screens take nothing from `ContentView`; they follow their stores and settings. Without this, switching

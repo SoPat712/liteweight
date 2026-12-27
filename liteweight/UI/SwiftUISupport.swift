@@ -1,10 +1,62 @@
 import SwiftUI
 import Charts
+import Combine
 import UIKit
 import MuscleMap
 import WorkoutDataKit
 
 // Palette and motion live in LiteweightStyle; metric fonts live in LiteweightMetricFont.
+
+/// `@AppStorage` for screens that stay open behind others. SwiftUI can't watch a single setting with a dot in its name:
+/// it takes every write to any setting for a change, so each logged set drew Home and History again behind the logger.
+/// This one reports a change only when its own value is a different one.
+@propertyWrapper
+struct StoredSetting<Value: Equatable>: DynamicProperty {
+    @StateObject private var storage: StoredSettingStorage<Value>
+
+    init(wrappedValue: Value, _ key: String) {
+        _storage = StateObject(wrappedValue: StoredSettingStorage(key: key, fallback: wrappedValue))
+    }
+
+    var wrappedValue: Value {
+        get { storage.value }
+        nonmutating set { storage.write(newValue) }
+    }
+}
+
+extension StoredSetting where Value == String? {
+    init(_ key: String) { self.init(wrappedValue: nil, key) }
+}
+
+final class StoredSettingStorage<Value: Equatable>: ObservableObject {
+    @Published private(set) var value: Value
+    private let key: String
+    private let fallback: Value
+    private let defaults: UserDefaults
+    private var observation: AnyCancellable?
+
+    init(key: String, fallback: Value, defaults: UserDefaults = .standard) {
+        self.key = key
+        self.fallback = fallback
+        self.defaults = defaults
+        value = defaults.object(forKey: key) as? Value ?? fallback
+        observation = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }
+    }
+
+    private func refresh() {
+        let stored = defaults.object(forKey: key) as? Value ?? fallback
+        if stored != value { value = stored }
+    }
+
+    func write(_ newValue: Value) {
+        if newValue != value { value = newValue }
+        // An empty optional becomes NSNull here, which the defaults refuse.
+        let object = newValue as AnyObject
+        defaults.set(object is NSNull ? nil : object, forKey: key)
+    }
+}
 
 /// Search sits under the large title and moves into the bar's title row once the list scrolls (iOS 26+).
 /// Earlier systems keep the pinned drawer.

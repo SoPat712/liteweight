@@ -454,7 +454,7 @@ struct CurrentWorkoutView: View {
     @EnvironmentObject private var restTimerStore: RestTimerStore
     @EnvironmentObject private var exerciseStore: ExerciseStore
     @EnvironmentObject private var settingsStore: SettingsStore
-    @AppStorage(LiteweightTips.generationKey) private var tipGeneration = 0
+    @StoredSetting(LiteweightTips.generationKey) private var tipGeneration = 0
 
     @ObservedObject var workout: Workout
     @ObservedObject private var trackingPreferencesCache = SetTrackingPreferences.cache
@@ -5685,7 +5685,7 @@ struct InlineWorkoutSetRow: View, Equatable {
     @ObservedObject private var plateInventoryCache = PlateCalculatorStorageKeys.inventoryCache
     @ObservedObject private var plateLoadoutsCache = PlateCalculatorStorageKeys.loadoutsCache
     @ScaledMetric(relativeTo: .footnote) private var previousFontSize: CGFloat = 13
-    @AppStorage(LiteweightTips.generationKey) private var tipGeneration = 0
+    @StoredSetting(LiteweightTips.generationKey) private var tipGeneration = 0
 
     let index: Int
     let trackingType: SetTrackingType

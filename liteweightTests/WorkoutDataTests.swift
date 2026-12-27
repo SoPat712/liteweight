@@ -3639,6 +3639,41 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         XCTAssertFalse(source.isCurrentWorkout)
     }
 
+    /// Home and History stay open behind the logger, which writes settings with every set.
+    func testStoredSettingReportsOnlyItsOwnChanges() throws {
+        let name = "StoredSettingTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(12, forKey: "home.goal")
+        let goal = StoredSettingStorage(key: "home.goal", fallback: 0, defaults: defaults)
+        let cards = StoredSettingStorage<String?>(key: "home.cards", fallback: nil, defaults: defaults)
+        var goals: [Int] = [], stored: [String?] = []
+        let observations = [goal.$value.dropFirst().sink { goals.append($0) }, cards.$value.dropFirst().sink { stored.append($0) }]
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertEqual(goal.value, 12)
+        XCTAssertNil(cards.value)
+
+        defaults.set(true, forKey: "another.setting")
+        settle()
+        XCTAssertEqual(goals, [])
+        XCTAssertEqual(stored, [])
+
+        defaults.set(20, forKey: "home.goal")
+        settle()
+        cards.write("a,b")
+        settle()
+        XCTAssertEqual(goals, [20])
+        XCTAssertEqual(stored, ["a,b"])
+        XCTAssertEqual(defaults.string(forKey: "home.cards"), "a,b")
+
+        cards.write(nil)
+        settle()
+        XCTAssertNil(defaults.object(forKey: "home.cards"))
+        XCTAssertEqual(stored, ["a,b", nil])
+        observations.forEach { $0.cancel() }
+    }
+
     /// Logging sets must not make Home and History read everything again; finishing, editing and deleting must.
     @MainActor
     func testOnlyFinishedWorkoutsChangeTheHistory() throws {
