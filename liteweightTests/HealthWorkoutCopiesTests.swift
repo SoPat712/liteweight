@@ -9,6 +9,7 @@ final class HealthWorkoutCopiesTests: XCTestCase {
     private struct Sample: Equatable {
         let name: String
         let source: String
+        var isFromWatch = false
     }
 
     /// Stands in for Health and answers when the test says so.
@@ -33,12 +34,14 @@ final class HealthWorkoutCopiesTests: XCTestCase {
     private let phone = Sample(name: "phone", source: "com.example.app")
     private let secondPhone = Sample(name: "second phone", source: "com.example.app")
     private let watch = Sample(name: "watch", source: "com.example.app.watchkitapp")
+    /// Health usually files the Watch app's workouts under the iPhone app.
+    private let watchUnderPhone = Sample(name: "watch under phone", source: "com.example.app", isFromWatch: true)
     private let longerName = Sample(name: "longer name", source: "com.example.application")
     private let shorterName = Sample(name: "shorter name", source: "com.example")
     private let other = Sample(name: "other", source: "org.example.other")
 
     private func copies(_ samples: Sample...) -> Copies {
-        Copies(samples, appIdentifier: "com.example.app", sourceIdentifier: \.source)
+        Copies(samples, appIdentifier: "com.example.app", sourceIdentifier: \.source, isFromWatch: \.isFromWatch)
     }
 
     // MARK: - Which copies
@@ -48,6 +51,12 @@ final class HealthWorkoutCopiesTests: XCTestCase {
         XCTAssertEqual(found.phone, [phone, secondPhone])
         XCTAssertEqual(found.watch, [watch])
         XCTAssertFalse(found.isEmpty)
+    }
+
+    func testTellsTheWatchApartUnderThePhonesIdentifier() {
+        let found = copies(phone, watchUnderPhone, watch)
+        XCTAssertEqual(found.phone, [phone])
+        XCTAssertEqual(found.watch, [watchUnderPhone, watch])
     }
 
     func testLeavesOutSimilarIdentifiers() {

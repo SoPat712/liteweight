@@ -575,7 +575,7 @@ extension HealthManager {
 
                 let existingSamples = (samples as? [HKWorkout]) ?? []
                 guard Self.canReconcileWorkoutSamples(existingSamples, isPhoneOwned: {
-                    $0.sourceRevision.source == HKSource.default()
+                    $0.sourceRevision.source == HKSource.default() && !$0.sourceRevision.isWatch
                 }) else {
                     completion(.success(.alreadyPresent))
                     return

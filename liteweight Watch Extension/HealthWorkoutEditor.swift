@@ -56,11 +56,21 @@ actor HealthWorkoutEditor {
             var isOver = Date().timeIntervalSince(next.received) > Self.patience
             do {
                 if case .done = try await apply(next.edit) { isOver = true }
+                BugRecorder.note(.action, isOver ? "workout changed in Health" : "workout to change isn't in Health yet")
             } catch {
+                BugRecorder.note(.error, "could not change a workout in Health: \(error)")
                 os_log("Couldn't change a workout in Health: %{public}@", log: editorLog, type: .error, String(describing: error))
                 if error is ReadingsMissing { isOver = true }
             }
             if isOver { pending.removeAll { $0.edit == next.edit } }
+        }
+    }
+
+    /// Comes back when nothing is being written, at the latest after `limit`.
+    func waitUntilIdle(limit: Duration) async {
+        let end = ContinuousClock.now + limit
+        while isRunning, ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 
@@ -148,12 +158,11 @@ actor HealthWorkoutEditor {
     }
 
     private func savedWorkouts(_ workoutID: UUID) async throws -> [HKWorkout] {
-        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [workoutID.uuidString]),
-            HKQuery.predicateForObjects(from: .default())
-        ])
+        let predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [workoutID.uuidString])
         let query = HKSampleQueryDescriptor(predicates: [.workout(predicate)], sortDescriptors: [])
-        return try await query.result(for: healthStore)
+        // The device tells whose workout it is, not the source: Health files the workouts this app saves on a Watch under
+        // its iPhone app, so a search for `HKSource.default()` finds none of them.
+        return try await query.result(for: healthStore).filter { $0.sourceRevision.productType?.hasPrefix("iPhone") != true }
     }
 
     /// The readings of a workout with its new times. If it gets longer, what the Watch measured in the added time is part

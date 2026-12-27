@@ -65,8 +65,14 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
         if hasLookedForRecording {
             PhoneConnectionManager.shared.activateSession()
         }
+        BugRecorder.note(.app, "woken in the background")
         PhoneConnectionManager.shared.drainInBackground {
-            syncTasks.forEach { $0.setTaskCompletedWithSnapshot(false) }
+            // The phone's message may have been a new name or time for a workout in Health. watchOS can stop this app as
+            // soon as the wake-up is over, and the change would only be made the next time somebody opens it.
+            Task { @MainActor in
+                await HealthWorkoutEditor.shared.waitUntilIdle(limit: .seconds(5))
+                syncTasks.forEach { $0.setTaskCompletedWithSnapshot(false) }
+            }
         }
     }
 

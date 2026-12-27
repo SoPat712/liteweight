@@ -28,7 +28,8 @@ extension HealthManager {
             let copies = HealthWorkoutCopies(
                 samples,
                 appIdentifier: HKSource.default().bundleIdentifier,
-                sourceIdentifier: { $0.sourceRevision.source.bundleIdentifier }
+                sourceIdentifier: { $0.sourceRevision.source.bundleIdentifier },
+                isFromWatch: { $0.sourceRevision.isWatch }
             )
             if copies.isEmpty {
                 os_log(.info, log: .health, "No copy of workout %{public}@ to delete", identifier)
@@ -52,6 +53,10 @@ extension HealthManager {
     }
 }
 
+extension HKSourceRevision {
+    var isWatch: Bool { productType?.hasPrefix("Watch") == true }
+}
+
 /// The copies of one workout that the app may delete, by the app that saved them. Copies from any other source are left
 /// out.
 struct HealthWorkoutCopies<Sample> {
@@ -65,10 +70,14 @@ struct HealthWorkoutCopies<Sample> {
 
     var isEmpty: Bool { phone.isEmpty && watch.isEmpty }
 
-    init(_ samples: [Sample], appIdentifier: String, sourceIdentifier: (Sample) -> String) {
-        phone = samples.filter { sourceIdentifier($0) == appIdentifier }
+    init(_ samples: [Sample], appIdentifier: String, sourceIdentifier: (Sample) -> String, isFromWatch: (Sample) -> Bool) {
         // With the dot, which every Watch app has there: without it an unrelated app with a longer name would match.
-        watch = samples.filter { sourceIdentifier($0).hasPrefix(appIdentifier + ".") }
+        let own = samples.filter {
+            sourceIdentifier($0) == appIdentifier || sourceIdentifier($0).hasPrefix(appIdentifier + ".")
+        }
+        // Health usually files what the Watch app saves under the iPhone app, so the identifier alone doesn't tell.
+        phone = own.filter { sourceIdentifier($0) == appIdentifier && !isFromWatch($0) }
+        watch = own.filter { sourceIdentifier($0) != appIdentifier || isFromWatch($0) }
     }
 
     /// Health deletes all samples of a call or none, and it may refuse the Watch's. So these go in a call of their own that
