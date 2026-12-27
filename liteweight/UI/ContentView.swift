@@ -49,10 +49,13 @@ struct ContentView : View {
                     WorkoutLiveActivityManager.shared.startOrUpdate(for: workout)
                 }
                 withAnimation(activeWorkoutTransition) {
-                    sceneState.selectedTab = .workout
                     let workout = currentWorkouts.first
-                    sceneState.isCurrentWorkoutExpanded = workout?.wasStartedOnWatch != true ||
-                        workout?.uuid == openedWatchWorkoutID
+                    if workout?.wasStartedOnWatch != true || workout?.uuid == openedWatchWorkoutID {
+                        sceneState.showCurrentWorkout()
+                    } else {
+                        sceneState.selectedTab = .workout
+                        sceneState.isCurrentWorkoutExpanded = false
+                    }
                 }
             }
             .onChange(of: scenePhase) { _, newPhase in
@@ -114,6 +117,13 @@ struct ContentView : View {
                 .preferredColorScheme(settingsStore.appearance.colorScheme)
             }
             .task { welcomeGuide.presentIfNeeded(context: managedObjectContext) }
+            .task { await prepareExerciseIndex() }
+    }
+
+    /// Starts after the launch has settled, so it doesn't compete with the first screen.
+    private func prepareExerciseIndex() async {
+        try? await Task.sleep(for: .seconds(1))
+        await AddExerciseCatalogCache.shared.warm(store: exerciseStore)
     }
 
     /// The welcome waits while a workout is open, so it never covers the logger.
@@ -646,8 +656,7 @@ struct ContentView : View {
         }
         workoutActionFeedback += 1
         withAnimation(activeWorkoutTransition) {
-            sceneState.selectedTab = .workout
-            sceneState.isCurrentWorkoutExpanded = true
+            sceneState.showCurrentWorkout()
         }
     }
 
@@ -762,26 +771,25 @@ struct ContentView : View {
         if #available(iOS 18.0, *) {
             TabView(selection: $sceneState.selectedTab) {
                 Tab("Home", systemImage: "house.fill", value: SceneState.Tab.home) {
-                    FeedView()
+                    FeedView().equatable()
                 }
                 Tab("History", systemImage: "clock.arrow.circlepath", value: SceneState.Tab.history) {
-                    HistoryView()
+                    HistoryView().equatable()
                 }
                 Tab("Workout", systemImage: "dumbbell.fill", value: SceneState.Tab.workout) {
                     WorkoutTab {
                         withAnimation(activeWorkoutTransition) {
-                            sceneState.selectedTab = .workout
-                            sceneState.isCurrentWorkoutExpanded = true
+                            sceneState.showCurrentWorkout()
                         }
                     }
                 }
                 Tab("Exercises", systemImage: "figure.strengthtraining.traditional", value: SceneState.Tab.exercises) {
                     NavigationStack {
-                        ExerciseMuscleGroupsView()
+                        ExerciseMuscleGroupsView().equatable()
                     }
                 }
                 Tab("Settings", systemImage: "gearshape.fill", value: SceneState.Tab.settings) {
-                    SettingsView()
+                    SettingsView().equatable()
                 }
                 .tabPlacement(hasActiveWorkout ? .pinned : .automatic)
             }
@@ -802,8 +810,7 @@ struct ContentView : View {
 
                 WorkoutTab {
                     withAnimation(activeWorkoutTransition) {
-                        sceneState.selectedTab = .workout
-                        sceneState.isCurrentWorkoutExpanded = true
+                        sceneState.showCurrentWorkout()
                     }
                 }
                     .tag(SceneState.Tab.workout)
@@ -1051,3 +1058,10 @@ private extension View {
             .environmentObject(SettingsStore.shared)
     }
 }
+
+/// The tabs' own screens take nothing from `ContentView`; they follow their stores and settings. Without this, switching
+/// tabs, starting a workout or opening one redrew every tab that had been visited.
+extension FeedView: Equatable { nonisolated static func == (lhs: Self, rhs: Self) -> Bool { true } }
+extension HistoryView: Equatable { nonisolated static func == (lhs: Self, rhs: Self) -> Bool { true } }
+extension ExerciseMuscleGroupsView: Equatable { nonisolated static func == (lhs: Self, rhs: Self) -> Bool { true } }
+extension SettingsView: Equatable { nonisolated static func == (lhs: Self, rhs: Self) -> Bool { true } }

@@ -28,6 +28,12 @@ final class SceneState: ObservableObject {
     /// logger, not every tab that observes this scene state.
     let workoutSummary = WorkoutSummaryState()
 
+    /// Goes to the workout in progress. Assigning a published value redraws every tab even when it stays the same.
+    func showCurrentWorkout() {
+        if selectedTab != .workout { selectedTab = .workout }
+        if !isCurrentWorkoutExpanded { isCurrentWorkoutExpanded = true }
+    }
+
     enum Tab: Int, Hashable {
         case home = 0
         case history = 1

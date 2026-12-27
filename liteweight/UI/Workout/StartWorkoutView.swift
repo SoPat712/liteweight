@@ -1846,8 +1846,7 @@ enum WorkoutRepeater {
         } catch Workout.StartError.workoutAlreadyActive {
             return false
         }
-        sceneState.selectedTab = .workout
-        sceneState.isCurrentWorkoutExpanded = true
+        sceneState.showCurrentWorkout()
         return true
     }
 }

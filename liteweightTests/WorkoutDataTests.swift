@@ -3639,6 +3639,39 @@ final class SavedWorkoutTrackingTransferTests: XCTestCase {
         XCTAssertFalse(source.isCurrentWorkout)
     }
 
+    /// Logging sets must not make Home and History read everything again; finishing, editing and deleting must.
+    @MainActor
+    func testOnlyFinishedWorkoutsChangeTheHistory() throws {
+        let context = makeTestContainer().viewContext
+        var answers: [Bool] = []
+        let observer = NotificationCenter.default.addObserver(
+            forName: .NSManagedObjectContextDidSave, object: context, queue: nil
+        ) { answers.append(TrainingHistoryStore.changesHistory($0.userInfo ?? [:])) }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        let workout = Workout.create(context: context)
+        workout.start = Date()
+        workout.isCurrentWorkout = true
+        let entry = WorkoutExercise.create(context: context)
+        entry.exerciseUuid = UUID()
+        entry.workout = workout
+        let set = WorkoutSet.create(context: context)
+        set.workoutExercise = entry
+        try context.save()
+        set.isCompleted = true
+        try context.save()
+        XCTAssertEqual(answers, [false, false], "A workout in progress is not part of the history.")
+
+        workout.end = Date()
+        workout.isCurrentWorkout = false
+        try context.save()
+        set.repetitionsValue = 8
+        try context.save()
+        context.delete(workout)
+        try context.save()
+        XCTAssertEqual(answers, [false, false, true, true, true])
+    }
+
     func testUnfinishedZeroLoadLiftingRowsDoNotInferRepsOnly() {
         let exercise = WorkoutExercise.create(context: context)
         exercise.exerciseUuid = UUID()

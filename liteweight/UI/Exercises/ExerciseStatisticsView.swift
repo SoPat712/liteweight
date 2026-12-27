@@ -474,11 +474,11 @@ struct ExerciseRecentHistorySection: View {
     }
 
     var body: some View {
-        let points = ExerciseProgressData(
-            exercise: exercise,
-            workoutExercises: Array(history),
-            settingsStore: settingsStore
-        ).progressPoints(for: .oneRM)
+        let values = Dictionary(
+            ExerciseProgressData(exercise: exercise, workoutExercises: Array(history), settingsStore: settingsStore)
+                .sessionValues(for: .oneRM)
+                .map { ($0.session.objectID, (best: $0.value, isRecord: $0.isRecord)) },
+            uniquingKeysWith: { first, _ in first })
         let sessions = Array(completedHistory.prefix(10))
 
         Section {
@@ -489,11 +489,11 @@ struct ExerciseRecentHistorySection: View {
             }
 
             ForEach(sessions) { session in
-                let point = points.first { $0.id == ExerciseProgressData.identifier(for: session) }
+                let value = values[session.objectID]
                 ExerciseHistorySessionRow(
                     session: session,
-                    bestOneRM: point?.value,
-                    isRecord: point?.isRecord ?? false,
+                    bestOneRM: value?.best,
+                    isRecord: value?.isRecord ?? false,
                     onOpenWorkout: onOpenWorkout
                 )
             }
@@ -583,27 +583,35 @@ struct ExerciseProgressData {
     func progressPoints(
         for metric: ExerciseProgressMetric
     ) -> [ExerciseProgressPoint] {
-        let points: [ExerciseProgressPoint] = workoutExercises.compactMap { workoutExercise in
-            guard let date = workoutExercise.workout?.start,
-                  let value = value(for: metric, in: workoutExercise),
+        sessionValues(for: metric).map { entry in
+            ExerciseProgressPoint(
+                id: Self.identifier(for: entry.session),
+                date: entry.date,
+                value: entry.value,
+                details: sessionDetails(for: entry.session),
+                isRecord: entry.isRecord
+            )
+        }
+    }
+
+    /// Every session's value with its record mark, oldest first, without the texts only a chart shows.
+    func sessionValues(
+        for metric: ExerciseProgressMetric
+    ) -> [(session: WorkoutExercise, date: Date, value: Double, isRecord: Bool)] {
+        let entries: [(session: WorkoutExercise, date: Date, value: Double)] = workoutExercises.compactMap { session in
+            guard let date = session.workout?.start,
+                  let value = value(for: metric, in: session),
                   value > 0,
                   value.isFinite else { return nil }
-            let identifier = Self.identifier(for: workoutExercise)
-            return ExerciseProgressPoint(
-                id: identifier,
-                date: date,
-                value: value,
-                details: sessionDetails(for: workoutExercise)
-            )
+            return (session, date, value)
         }
         .sorted { $0.date < $1.date }
         // Compare with all earlier sessions, never just the visible range.
         var best: Double?
-        return points.map { point in
-            var point = point
-            point.isRecord = best.map { point.value > $0 } ?? false
-            best = max(best ?? point.value, point.value)
-            return point
+        return entries.map { entry in
+            let isRecord = best.map { entry.value > $0 } ?? false
+            best = max(best ?? entry.value, entry.value)
+            return (entry.session, entry.date, entry.value, isRecord)
         }
     }
 
@@ -694,8 +702,10 @@ struct ExerciseProgressData {
 
         switch metric {
         case .oneRM:
+            // Asked once: a set works out its exercise's type from all of the exercise's sets.
+            let preferred = workoutExercise.setTrackingType
             return sets
-                .compactMap { Self.epleyEstimate(for: $0) }
+                .compactMap { Self.epleyEstimate(for: $0, type: .resolved(preferred, from: $0.trackingData)) }
                 .max()
                 .map {
                     WeightUnit.convert(weight: $0, from: .metric, to: settingsStore.weightUnit)
@@ -728,8 +738,8 @@ struct ExerciseProgressData {
     }
 
     /// Apply the display's eligibility filters before using the model's Epley estimate.
-    static func epleyEstimate(for set: WorkoutSet) -> Double? {
-        guard set.isCompleted, set.trackingType.volumeRule == .externalLoadTimesReps, set.weightValue > 0,
+    static func epleyEstimate(for set: WorkoutSet, type: SetTrackingType? = nil) -> Double? {
+        guard set.isCompleted, (type ?? set.trackingType).volumeRule == .externalLoadTimesReps, set.weightValue > 0,
               set.repetitionsValue > 0 else { return nil }
         return set.estimatedOneRepMax()
     }

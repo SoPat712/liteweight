@@ -205,8 +205,8 @@ struct ExerciseMuscleGroupsView : View {
     }
 
     private func refreshCatalog() {
-        catalogSearch.refresh(exercises: exerciseStore.shownExercises, store: exerciseStore,
-                              muscleGroup: selectedMuscleGroup, equipment: selectedEquipment)
+        catalogSearch.refresh(store: exerciseStore, fallback: [], muscleGroup: selectedMuscleGroup,
+                              equipment: selectedEquipment, showsReadyCatalog: true)
     }
 
     @ViewBuilder
@@ -265,20 +265,27 @@ struct ExerciseMuscleGroupsView : View {
                 }
             }
 
-            Section {
-                NavigationLink(destination: CustomExercisesView()) {
-                    libraryRowLabel("Custom Exercises", count: catalogSearch.catalog?.customCount ?? 0)
-                }
-                NavigationLink(destination: HiddenExercisesView()) {
-                    libraryRowLabel("Hidden Exercises", count: catalogSearch.catalog?.hiddenCount ?? 0)
-                }
-            } header: {
-                Text("Library")
-            } footer: {
-                exerciseCountFooter(search.isEmpty ? candidates?.exercises.count ?? 0 : results.count)
+            // Its counts come with the exercises.
+            if candidates != nil {
+                librarySection(shownCount: search.isEmpty ? candidates?.exercises.count ?? 0 : results.count)
             }
         }
         .modifier(ExerciseLibraryScrollEdge())
+    }
+
+    private func librarySection(shownCount: Int) -> some View {
+        Section {
+            NavigationLink(destination: CustomExercisesView()) {
+                libraryRowLabel("Custom Exercises", count: catalogSearch.catalog?.customCount ?? 0)
+            }
+            NavigationLink(destination: HiddenExercisesView()) {
+                libraryRowLabel("Hidden Exercises", count: catalogSearch.catalog?.hiddenCount ?? 0)
+            }
+        } header: {
+            Text("Library")
+        } footer: {
+            exerciseCountFooter(shownCount)
+        }
     }
 
     @ViewBuilder

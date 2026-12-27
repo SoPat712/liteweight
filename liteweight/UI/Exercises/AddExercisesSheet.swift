@@ -361,7 +361,7 @@ final class AddExerciseCatalog {
 }
 
 @MainActor
-private final class AddExerciseCatalogCache {
+final class AddExerciseCatalogCache {
     static let shared = AddExerciseCatalogCache()
 
     private struct Key: Equatable {
@@ -378,7 +378,8 @@ private final class AddExerciseCatalogCache {
         private let exercises: [Exercise]
         private let worker: Task<AddExerciseCatalog.Preparation, Never>
         private var prepared: AddExerciseCatalog.Preparation?
-        private var catalog: AddExerciseCatalog?
+        /// The finished index, or nil while it is being built.
+        private(set) var catalog: AddExerciseCatalog?
         private(set) var isCurrent = true
 
         init(exercises: [Exercise], store: ExerciseStore, ordersByRecency: Bool) {
@@ -434,6 +435,16 @@ private final class AddExerciseCatalogCache {
 
     private var stores: [ObjectIdentifier: StoreRevision] = [:]
 
+    /// Builds the index before anyone asks for it. Building it on the first visit froze the Exercises tab.
+    func warm(store: ExerciseStore) async {
+        // The dates from the history arrive soon after launch and call for a new index; only the last one is kept.
+        for _ in 0..<3 {
+            let preparation = preparation(store: store, fallback: [])
+            _ = await preparation.value()
+            if preparation.isCurrent { return }
+        }
+    }
+
     func preparation(store: ExerciseStore, fallback: [Exercise]) -> Preparation {
         let id = ObjectIdentifier(store)
         let entry: StoreRevision
@@ -473,20 +484,10 @@ final class ExerciseCatalogSearch: ObservableObject {
         let revision: UUID?
     }
 
-    private struct Source: Equatable {
-        let exercises: [Exercise]
-        // History changes must invalidate candidates even with identical exercises and filters.
-        let dates: [UUID: Date]
-        let referencedIDs: Set<UUID>
-        let customCount: Int
-        let totalCount: Int
-    }
-
     @Published private(set) var catalog: AddExerciseCatalog?
     @Published private(set) var candidates: AddExerciseCatalog.Candidates?
     @Published private(set) var searchResult = AddExerciseCatalog.Listing.empty
     private var completedRequest: Request?
-    private var source: Source?
     private var activeFilters: [String?]?
     private var preparationRevision: UUID?
     private var preparationTask: Task<Void, Never>?
@@ -496,7 +497,9 @@ final class ExerciseCatalogSearch: ObservableObject {
         preparationRevision = nil
     }
 
-    func refresh(store: ExerciseStore, fallback: [Exercise], muscleGroup: String?, equipment: String?) {
+    /// With `showsReadyCatalog` an index that is already built shows in the first frame instead of one turn later.
+    func refresh(store: ExerciseStore, fallback: [Exercise], muscleGroup: String?, equipment: String?,
+                 showsReadyCatalog: Bool = false) {
         let preparation = AddExerciseCatalogCache.shared.preparation(store: store, fallback: fallback)
         guard preparationRevision != preparation.revision else {
             applyFilters(muscleGroup: muscleGroup, equipment: equipment)
@@ -504,14 +507,14 @@ final class ExerciseCatalogSearch: ObservableObject {
         }
         preparationRevision = preparation.revision
         preparationTask?.cancel()
-        source = nil
         activeFilters = [muscleGroup, equipment]
+        if showsReadyCatalog, let ready = preparation.catalog { publish(ready) }
         preparationTask = Task { [weak self] in
             // The shared worker survives dismissal so the next open can reuse it.
             let catalog = await preparation.value()
             guard !Task.isCancelled, preparation.isCurrent, let self,
                   self.preparationRevision == preparation.revision else { return }
-            self.publish(catalog)
+            if self.catalog !== catalog { self.publish(catalog) }
         }
     }
 
@@ -522,21 +525,6 @@ final class ExerciseCatalogSearch: ObservableObject {
             self.catalog = catalog
             applyFilters(muscleGroup: activeFilters?[0], equipment: activeFilters?[1], force: true)
         }
-    }
-
-    func refresh(exercises: [Exercise], store: ExerciseStore, muscleGroup: String?, equipment: String?) {
-        let source = Source(exercises: exercises, dates: store.lastPerformedDates,
-                            referencedIDs: store.workoutReferencedExerciseIDs,
-                            customCount: store.customExercises.count, totalCount: store.exercises.count)
-        guard self.source != source else {
-            applyFilters(muscleGroup: muscleGroup, equipment: equipment)
-            return
-        }
-        preparationRevision = nil
-        preparationTask?.cancel()
-        self.source = source
-        catalog = AddExerciseCatalog(exercises: exercises, store: store)
-        applyFilters(muscleGroup: muscleGroup, equipment: equipment, force: true)
     }
 
     func applyFilters(muscleGroup: String?, equipment: String?, force: Bool = false) {

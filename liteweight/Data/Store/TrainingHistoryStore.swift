@@ -149,6 +149,7 @@ struct TrainingHistorySnapshot {
     @Published private(set) var error: String?
     private var context: NSManagedObjectContext?
     private var observers: Set<AnyCancellable> = []
+    private var isRefreshing = false
     private var refreshPending = false
 
     /// Shows the last saved read at once; the first refresh then replaces it.
@@ -184,10 +185,7 @@ struct TrainingHistorySnapshot {
         NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave)
             .filter { notification in
                 guard (notification.object as? NSManagedObjectContext)?.persistentStoreCoordinator === coordinator else { return false }
-                let entities: Set<String> = ["Workout", "WorkoutExercise", "WorkoutSet"]
-                return [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey].contains { key in
-                    (notification.userInfo?[key] as? Set<NSManagedObject>)?.contains { entities.contains($0.entity.name ?? "") } ?? false
-                }
+                return Self.changesHistory(notification.userInfo ?? [:])
             }
             .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }.store(in: &observers)
@@ -208,10 +206,30 @@ struct TrainingHistorySnapshot {
         refresh()
     }
 
+    /// Whether a save touched a finished workout. Logging a set saves the workout in progress, which isn't part of
+    /// the history: reading all of it again after every set redrew Home, History and Workout behind the logger.
+    /// Runs on the queue of the context that saved, as its notification does.
+    nonisolated static func changesHistory(_ userInfo: [AnyHashable: Any]) -> Bool {
+        func objects(_ key: String) -> Set<NSManagedObject> { userInfo[key] as? Set<NSManagedObject> ?? [] }
+        let entities: Set<String> = ["Workout", "WorkoutExercise", "WorkoutSet"]
+        // A deleted object no longer knows its workout, so it always counts.
+        if objects(NSDeletedObjectsKey).contains(where: { entities.contains($0.entity.name ?? "") }) { return true }
+        return objects(NSInsertedObjectsKey).union(objects(NSUpdatedObjectsKey)).contains { object in
+            switch object {
+            case let workout as Workout: return !workout.isCurrentWorkout
+            case let exercise as WorkoutExercise: return exercise.workout?.isCurrentWorkout != true
+            case let set as WorkoutSet: return set.workoutExercise?.workout?.isCurrentWorkout != true
+            default: return false
+            }
+        }
+    }
+
     func refresh() {
         guard let context else { return }
-        guard !isLoading else { refreshPending = true; return }
-        isLoading = true
+        guard !isRefreshing else { refreshPending = true; return }
+        isRefreshing = true
+        // Every published change redraws three tabs, so only a first read says that it is loading.
+        if snapshot.sessions.isEmpty { isLoading = true }
         // Capture the catalog on the main actor; the background context must
         // not read the observable exercise store while it is being updated.
         let catalog = ExerciseStore.shared.exercisesByUUID
@@ -228,12 +246,13 @@ struct TrainingHistorySnapshot {
                                                          titleExercises: titleExercises)
                 }
                 snapshot = value
-                error = nil
+                if error != nil { error = nil }
                 // Encode and write after publishing, so the cache never delays the screens.
                 TrainingHistoryCache.saveInBackground(value)
             } catch { self.error = error.localizedDescription }
             if !hasLoaded { hasLoaded = true }
-            isLoading = false
+            if isLoading { isLoading = false }
+            isRefreshing = false
             if refreshPending { refreshPending = false; refresh() }
         }
     }

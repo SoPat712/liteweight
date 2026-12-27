@@ -522,14 +522,18 @@ final class ExerciseSearchTests: XCTestCase {
         try context.save()
 
         let search = ExerciseCatalogSearch()
-        search.refresh(exercises: library, store: store, muscleGroup: nil, equipment: nil)
+        let built = expectation(description: "Catalog built")
+        let firstCatalog = search.$candidates.first { $0 != nil }.sink { _ in built.fulfill() }
+        search.refresh(store: store, fallback: library, muscleGroup: nil, equipment: nil)
+        wait(for: [built], timeout: 10)
+        withExtendedLifetime(firstCatalog) {}
         XCTAssertTrue(try XCTUnwrap(search.candidates).recent.isEmpty)
         let initialRevision = search.candidates?.revision
         // Match the lists' next-turn read: objectWillChange itself still sees
         // the old property value. No disposable debounce owns this queued work.
         let observation = store.objectWillChange.sink { _ in
             DispatchQueue.main.async {
-                search.refresh(exercises: library, store: store, muscleGroup: nil, equipment: nil)
+                search.refresh(store: store, fallback: library, muscleGroup: nil, equipment: nil)
             }
         }
 
@@ -559,15 +563,34 @@ final class ExerciseSearchTests: XCTestCase {
         withExtendedLifetime(observation) {}
     }
 
+    /// Returns once the catalog for these exercises is the one the search uses.
+    @MainActor
+    private func refresh(_ search: ExerciseCatalogSearch, store: ExerciseStore, exercises: [Exercise]) async {
+        search.refresh(store: store, fallback: exercises, muscleGroup: nil, equipment: nil)
+        let catalog = await AddExerciseCatalogCache.shared.preparation(store: store, fallback: exercises).value()
+        while search.catalog !== catalog { await Task.yield() }
+    }
+
+    /// The Exercises tab shows its list in the first frame when the index was built ahead of time.
+    @MainActor
+    func testWarmCatalogShowsWithoutWaiting() async throws {
+        let store = try store([exercise("Squat"), exercise("Bicep Curl")])
+        await AddExerciseCatalogCache.shared.warm(store: store)
+        let search = ExerciseCatalogSearch()
+        search.refresh(store: store, fallback: [], muscleGroup: nil, equipment: nil, showsReadyCatalog: true)
+        XCTAssertEqual(search.candidates?.exercises.map(\.title).sorted(), ["Bicep Curl", "Squat"])
+    }
+
     @MainActor
     func testCatalogSearchReusesSnapshotsAndCancelsSupersededQueries() async throws {
         let curl = exercise("Bicep Curl")
         let squat = exercise("Squat")
         let store = try store([])
         let search = ExerciseCatalogSearch()
-        search.refresh(exercises: [squat, curl], store: store, muscleGroup: nil, equipment: nil)
+        await refresh(search, store: store, exercises: [squat, curl])
         let revision = search.candidates?.revision
-        search.refresh(exercises: [squat, curl], store: store, muscleGroup: nil, equipment: nil)
+        XCTAssertNotNil(revision)
+        await refresh(search, store: store, exercises: [squat, curl])
         XCTAssertEqual(search.candidates?.revision, revision)
 
         let cancelled = Task { await search.search("squat") }
@@ -581,7 +604,7 @@ final class ExerciseSearchTests: XCTestCase {
         XCTAssertEqual(search.listing(for: "", showingAll: true).exercises, [curl, squat])
 
         let renamed = exercise("Arm Lift", id: curl.uuid)
-        search.refresh(exercises: [squat, renamed], store: store, muscleGroup: nil, equipment: nil)
+        await refresh(search, store: store, exercises: [squat, renamed])
         XCTAssertNotEqual(search.candidates?.revision, revision)
         XCTAssertTrue(search.searchResult.exercises.isEmpty)
         XCTAssertEqual(search.listing(for: "", showingAll: true).exercises, [renamed, squat])

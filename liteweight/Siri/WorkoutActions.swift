@@ -127,8 +127,7 @@ enum WorkoutStarter {
             return
         }
 
-        sceneDelegate.sceneState.selectedTab = .workout
-        sceneDelegate.sceneState.isCurrentWorkoutExpanded = true
+        sceneDelegate.sceneState.showCurrentWorkout()
     }
 }
 
