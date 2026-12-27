@@ -2,6 +2,7 @@
 
 #if DEBUG
 import CoreData
+import HealthKit
 import WorkoutDataKit
 
 enum DebugLaunch {
@@ -14,6 +15,7 @@ enum DebugLaunch {
             LiteweightFrameMeter.shared.start()
         }
         LiteweightScrollTour.startIfRequested()
+        HealthCopyLog.startIfRequested()
         seedSampleDataIfRequested()
         if arguments.contains("-liteweightRunImportedDataSmokeCheck") {
             Task { await LiteweightImportedDataSmokeCheck.run() }
@@ -89,6 +91,54 @@ enum DebugLaunch {
         context.saveOrCrash()
         WorkoutRoutineNoteLinks.setRoutineExerciseID(sourceID, for: loggedID)
         ExerciseNotes.setNote("Perform lateral flexion; keep elbows soft", for: exerciseID)
+    }
+}
+
+/// `-liteweightLogHealthCopy` writes to the log for two minutes whether Apple Health has the last finished workout, under
+/// its current name and with a heart rate. `-liteweightLogHealthCopyAgain` looks for that same workout after it was
+/// deleted here, to see whether its recording is gone too.
+enum HealthCopyLog {
+    private static let workoutKey = "debugHealthCopyWorkout"
+
+    @MainActor static func startIfRequested() {
+        let arguments = ProcessInfo.processInfo.arguments
+        let looksAgain = arguments.contains("-liteweightLogHealthCopyAgain")
+        guard looksAgain || arguments.contains("-liteweightLogHealthCopy") else { return }
+        Task { @MainActor in
+            for _ in 0..<24 {
+                await note(looksAgain: looksAgain)
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    @MainActor private static func note(looksAgain: Bool) async {
+        var name: String?
+        if !looksAgain {
+            let request: NSFetchRequest<Workout> = Workout.fetchRequest()
+            request.predicate = NSPredicate(format: "isCurrentWorkout == NO")
+            request.sortDescriptors = [NSSortDescriptor(key: "start", ascending: false)]
+            request.fetchLimit = 1
+            guard let workout = try? WorkoutStore.shared.viewContext.fetch(request).first else { return }
+            UserDefaults.standard.set(workout.uuid?.uuidString, forKey: workoutKey)
+            name = workout.optionalDisplayTitle(in: ExerciseStore.shared.exercises)
+        }
+        guard let id = UserDefaults.standard.string(forKey: workoutKey) else { return }
+        let predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [id])
+        let query = HKSampleQueryDescriptor(predicates: [.workout(predicate)], sortDescriptors: [])
+        do {
+            let copies = try await query.result(for: HealthManager.shared.healthStore)
+            let details = copies.map { copy in
+                let isPhone = copy.sourceRevision.source.bundleIdentifier == Bundle.main.bundleIdentifier
+                let hasName = copy.metadata?[HKMetadataKeyWorkoutBrandName] as? String == name
+                let hasHeartRate = copy.statistics(for: HKQuantityType(.heartRate)) != nil
+                return "from \(isPhone ? "iPhone" : "Watch")\(looksAgain ? "" : ", name \(hasName ? "right" : "WRONG")")"
+                    + ", heart rate \(hasHeartRate ? "yes" : "no")"
+            }
+            BugRecorder.note(.mark, "Apple Health has \(copies.count) of the workout" + details.map { ": " + $0 }.joined())
+        } catch {
+            BugRecorder.note(.error, "could not read Apple Health: \(error.localizedDescription)")
+        }
     }
 }
 #endif
