@@ -4585,16 +4585,9 @@ private struct LoggerExerciseCard: View, Equatable {
                             LiteweightPRBadge()
                                 .transition(.scale.combined(with: .opacity))
                         }
-                        if fold.isFolded, fold.isUpNext {
-                            Text("UP NEXT")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(LiteweightTheme.accent)
-                                .fixedSize()
-                                .transition(.opacity)
-                        }
                     }
                     if fold.isFolded {
-                        Text(foldedMetaTitle(snapshot))
+                        foldedMeta(snapshot)
                             .font(.footnote)
                             .foregroundStyle(LiteweightTheme.secondaryText)
                             .lineLimit(usesAccessibilityHeaderLayout ? 3 : 1)
@@ -4690,6 +4683,13 @@ private struct LoggerExerciseCard: View, Equatable {
     }
 
     // MARK: Folded lines
+
+    /// "Up next" leads the line under the name: at the end of the name it cut long names short.
+    private func foldedMeta(_ snapshot: LoggerExerciseSnapshot) -> Text {
+        let title = Text(foldedMetaTitle(snapshot))
+        guard fold.isUpNext else { return title }
+        return Text("Up next").fontWeight(.semibold).foregroundStyle(LiteweightTheme.accent) + Text(" · ") + title
+    }
 
     private func foldedMetaTitle(_ snapshot: LoggerExerciseSnapshot) -> String {
         let completed = snapshot.sets.filter(\.isCompleted)
