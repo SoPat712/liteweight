@@ -43,6 +43,7 @@
 		EFFE00000000000000000004 /* SlantedBarShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFFE00000000000000000001 /* SlantedBarShape.swift */; };
 		EFFE00000000000000000006 /* WatchEffortViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFFE00000000000000000005 /* WatchEffortViews.swift */; };
 		EFFE00000000000000000007 /* WatchEffortViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFFE00000000000000000005 /* WatchEffortViews.swift */; };
+		A7419D0E5C3B4F2E8D6101B4 /* LoggerArrangement.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7419D0E5C3B4F2E8D6102B4 /* LoggerArrangement.swift */; };
 		298272C17E0A453685BEE003 /* WorkoutOrganizationSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = E800AD0C2755452E9932969A /* WorkoutOrganizationSheets.swift */; };
 		585545C7AC4644269DCDBF4E /* WorkoutOrganization.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC41122EC62F4B42A87EDC67 /* WorkoutOrganization.swift */; };
 		065D0FF7C48140888457C16A /* WorkoutSetFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 603745418FA144B2BFC686E3 /* WorkoutSetFocus.swift */; };
@@ -400,6 +401,7 @@
 		EFFD00000000000000000005 /* WarmupPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarmupPlanTests.swift; sourceTree = "<group>"; };
 		EFFE00000000000000000001 /* SlantedBarShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/UI/SwiftUI/SlantedBarShape.swift; sourceTree = SOURCE_ROOT; };
 		EFFE00000000000000000005 /* WatchEffortViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "liteweight Watch Extension/UI/WatchEffortViews.swift"; sourceTree = SOURCE_ROOT; };
+		A7419D0E5C3B4F2E8D6102B4 /* LoggerArrangement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoggerArrangement.swift; sourceTree = "<group>"; };
 		E800AD0C2755452E9932969A /* WorkoutOrganizationSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutOrganizationSheets.swift; sourceTree = "<group>"; };
 		DC41122EC62F4B42A87EDC67 /* WorkoutOrganization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutOrganization.swift; sourceTree = "<group>"; };
 		603745418FA144B2BFC686E3 /* WorkoutSetFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutSetFocus.swift; sourceTree = "<group>"; };
@@ -750,6 +752,7 @@
 				8A63B3762329463A001BD7B5 /* StartWorkoutView.swift */,
 				8A3A11522426661D006DA244 /* WorkoutRoutineView.swift */,
 				8A63B3752329463A001BD7B5 /* CurrentWorkoutView.swift */,
+				A7419D0E5C3B4F2E8D6102B4 /* LoggerArrangement.swift */,
 				E800AD0C2755452E9932969A /* WorkoutOrganizationSheets.swift */,
 				DC41122EC62F4B42A87EDC67 /* WorkoutOrganization.swift */,
 				603745418FA144B2BFC686E3 /* WorkoutSetFocus.swift */,
@@ -1689,6 +1692,7 @@
 				EFFE00000000000000000002 /* SlantedBarShape.swift in Sources */,
 				F70000000000000000000002 /* LiteweightSoundPlayer.swift in Sources */,
 				8A63B3772329463A001BD7B5 /* CurrentWorkoutView.swift in Sources */,
+				A7419D0E5C3B4F2E8D6101B4 /* LoggerArrangement.swift in Sources */,
 				298272C17E0A453685BEE003 /* WorkoutOrganizationSheets.swift in Sources */,
 				585545C7AC4644269DCDBF4E /* WorkoutOrganization.swift in Sources */,
 				065D0FF7C48140888457C16A /* WorkoutSetFocus.swift in Sources */,

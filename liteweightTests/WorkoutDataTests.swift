@@ -3397,6 +3397,47 @@ final class WorkoutOrganizationTests: XCTestCase {
 }
 
 
+final class LoggerArrangeLayoutTests: XCTestCase {
+    private func layout(count: Int) -> LoggerArrangeLayout {
+        LoggerArrangeLayout(count: count, rowHeight: 64, top: 200, bottom: 700)
+    }
+
+    func testRowsGatherAroundTheHeldOneInsideTheSpace() {
+        let short = layout(count: 5) // 352 pt high
+        XCTAssertFalse(short.overflows)
+        XCTAssertEqual(short.origin(keeping: 2, at: 400), 256)
+        XCTAssertEqual(short.origin(keeping: 4, at: 250), 200, "Never above the space")
+        XCTAssertEqual(short.origin(keeping: 0, at: 650), 348, "Never below it")
+    }
+
+    func testALongListScrollsFromItsFirstRowToItsLast() {
+        let long = layout(count: 10) // 712 pt high
+        XCTAssertTrue(long.overflows)
+        XCTAssertEqual(long.clampedOrigin(300), 200)
+        XCTAssertEqual(long.clampedOrigin(-300), -12)
+        XCTAssertEqual(long.place(of: 9, origin: -12) + long.rowHeight, 700)
+    }
+
+    func testARowTakesAnotherPlaceOnlyPastTheMiddle() {
+        let rows = layout(count: 5)
+        XCTAssertEqual(rows.index(from: 2, rowTop: 344 + 36, origin: 200), 2, "Halfway doesn't flip back and forth")
+        XCTAssertEqual(rows.index(from: 2, rowTop: 344 + 44, origin: 200), 3)
+        XCTAssertEqual(rows.index(from: 3, rowTop: 344 + 36, origin: 200), 3)
+        XCTAssertEqual(rows.index(from: 2, rowTop: -500, origin: 200), 0)
+        XCTAssertEqual(rows.index(from: 2, rowTop: 5000, origin: 200), 4)
+    }
+
+    func testATouchFindsItsRowButNotTheGapsOrTheEdges() {
+        let rows = layout(count: 5)
+        XCTAssertEqual(rows.index(at: 230, origin: 200), 0)
+        XCTAssertNil(rows.index(at: 268, origin: 200))
+        XCTAssertEqual(rows.index(at: 272, origin: 200), 1)
+        XCTAssertNil(rows.index(at: 560, origin: 200))
+        XCTAssertNil(rows.index(at: 190, origin: 160), "Scrolled out of the space")
+        XCTAssertNil(LoggerArrangeLayout().index(at: 0, origin: 0))
+    }
+}
+
 final class SavedWorkoutTrackingTransferTests: XCTestCase {
     // These cover app-side transfer helpers, so use the app module's copy of the shared types.
     private typealias SetTrackingType = liteweight.SetTrackingType

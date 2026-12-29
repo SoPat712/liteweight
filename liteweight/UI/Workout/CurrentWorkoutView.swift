@@ -250,8 +250,8 @@ fileprivate final class LoggerActions {
     struct Handlers {
         var workoutTitle: Binding<String> = .constant("")
         var workoutComment: Binding<String> = .constant("")
-        var arrangeExercises: () -> Void = {}
-        var showExercise: (Exercise, Bool) -> Void = { _, _ in }
+        var arrangeExercises: (WorkoutExercise) -> Void = { _ in }
+        var showExercise: (Exercise) -> Void = { _ in }
         var editNote: (WorkoutExercise, Bool, Bool) -> Void = { _, _, _ in }
         var replaceExercise: (WorkoutExercise) -> Void = { _ in }
         var configureSuperset: (WorkoutExercise) -> Void = { _ in }
@@ -283,6 +283,7 @@ fileprivate final class LoggerActions {
     }
 
     private var handlers = Handlers()
+    let arrangement = LoggerArrangement()
 
     subscript<Value>(dynamicMember keyPath: WritableKeyPath<Handlers, Value>) -> Value {
         get { handlers[keyPath: keyPath] }
@@ -290,6 +291,8 @@ fileprivate final class LoggerActions {
     }
 
     func reset() {
+        arrangement.reset()
+        arrangement.host = .init()
         handlers = Handlers()
     }
 
@@ -515,7 +518,6 @@ struct CurrentWorkoutView: View {
     @State private var exercisePendingRemoval: WorkoutExercise?
     @State private var exercisePendingReplacement: WorkoutExercise?
     @State private var supersetExercise: WorkoutExercise?
-    @State private var showingArrangeExercises = false
     @State private var selectedExerciseDetail: Exercise?
     @State private var personalRecordBanner: PersonalRecordBanner?
     /// A record lands harder than an ordinary logged set (build 121).
@@ -582,6 +584,8 @@ struct CurrentWorkoutView: View {
         let id = UUID()
         let target: Target?
         var completionID: UUID? = nil
+        /// While the list is out of sight behind the rows of the reorder mode.
+        var isImmediate = false
     }
 
     private var holdsCompletionLayout: Bool {
@@ -766,12 +770,22 @@ struct CurrentWorkoutView: View {
         actions.workoutTitle = workoutTitle
         actions.workoutComment = workoutComment
         actions.arrangeExercises = {
-            // Holding a card has no other sign that it was held long enough.
             actionFeedback += 1
-            showingArrangeExercises = true
+            actions.arrangement.begin(around: $0.objectID)
         }
-        actions.showExercise = { exercise, checksArrangement in
-            guard !checksArrangement || !showingArrangeExercises else { return }
+        actions.arrangement.host = .init(
+            viewport: { visibleLoggerViewport },
+            order: { workoutExercises.map(\.objectID) },
+            canBegin: { pendingCompletion == nil && !isFocusTransitionActive },
+            willBegin: {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                openSwipeSetID = nil
+            },
+            save: saveExerciseOrder,
+            showInList: { scrollRequest = LoggerScrollRequest(target: .object($0), isImmediate: true) }
+        )
+        actions.showExercise = { exercise in
+            guard !actions.arrangement.coversCards else { return }
             selectedExerciseDetail = exercise
         }
         actions.editNote = { exercise, isRoutine, showsAllNotes in
@@ -816,6 +830,8 @@ struct CurrentWorkoutView: View {
         actions.suggestion = { loggerSuggestion(for: $0, in: $1, historySets: $2, trackingType: $3) }
         actions.restContent = { AnyView(activeRestTimerContent) }
         actions.toggleFold = { exercise in
+            // The end of the hold that opened the rows also counts as a tap on the card.
+            guard !actions.arrangement.coversCards else { return }
             actionFeedback += 1
             withAnimation(LiteweightMotion.preferred(LiteweightMotion.collapse, reduceMotion: reduceMotion)) {
                 if openedExerciseIDs.contains(exercise.objectID) {
@@ -843,7 +859,11 @@ struct CurrentWorkoutView: View {
                         workoutTopBar
                         if !workoutExercises.isEmpty {
                             WorkoutSessionProgressBar(workout: workout, focusedExerciseID: focus?.exerciseID) { exerciseID in
-                                scrollRequest = LoggerScrollRequest(target: .object(exerciseID))
+                                if actions.arrangement.isActive {
+                                    actions.arrangement.finish(showing: exerciseID)
+                                } else {
+                                    scrollRequest = LoggerScrollRequest(target: .object(exerciseID))
+                                }
                             }
                             .padding(.horizontal, LiteweightTheme.horizontalPadding)
                             .padding(.top, 2)
@@ -914,6 +934,7 @@ struct CurrentWorkoutView: View {
                                     // A plain clip stops at the safe area and cut the cards off above
                                     // the home indicator.
                                     .clipShape(LoggerListClip())
+                                    .modifier(LoggerArrangeBackground(arrangement: actions.arrangement))
                                     .onGeometryChange(for: CGRect.self) { proxy in
                                         let frame = proxy.frame(in: .global)
                                         return CGRect(x: frame.minX.rounded(), y: frame.minY.rounded(),
@@ -933,6 +954,11 @@ struct CurrentWorkoutView: View {
                                         }
                                     }
                                 }
+                                LoggerArrangeLayer(
+                                    arrangement: actions.arrangement, items: { arrangeItems },
+                                    horizontalInset: loggerHorizontalInset
+                                )
+                                .clipShape(LoggerListClip())
                                 if isSessionHeaderCollapsed {
                                     collapsedWorkoutSummaryPill
                                         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -950,6 +976,7 @@ struct CurrentWorkoutView: View {
                                         .zIndex(1)
                                 }
                             }
+                            .background(LoggerHoldGesture(arrangement: actions.arrangement))
                         }
 
                         if let banner = personalRecordBanner {
@@ -1060,14 +1087,6 @@ struct CurrentWorkoutView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showingArrangeExercises) {
-            persistenceAlert(WorkoutArrangeExercisesSheet(
-                exercises: workoutExercises,
-                onSave: saveExerciseOrder
-            ))
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-        }
         .liteweightScreen()
         .liteweightSelectsNumberOnFocus()
         .onAppear {
@@ -1106,7 +1125,7 @@ struct CurrentWorkoutView: View {
                         noteEditor = NoteEditor(exercise: exercise, isRoutine: false, showsAllNotes: false)
                     }
                 case "superset": supersetExercise = workoutExercises.first
-                case "arrange": showingArrangeExercises = true
+                case "arrange": loggerActions.arrangement.begin()
                 default: break
                 }
             } else if ProcessInfo.processInfo.arguments.contains("-liteweightInspectCollapsedSummary") {
@@ -1171,7 +1190,8 @@ struct CurrentWorkoutView: View {
             refreshLoggerHistory()
             refreshRecentExerciseSuggestions()
         }
-        .onChange(of: workoutExercises.map(\.objectID)) { _, _ in
+        .onChange(of: workoutExercises.map(\.objectID)) { _, ids in
+            loggerActions.arrangement.adopt(ids)
             refreshLoggerHistory()
             if workoutExercises.isEmpty { refreshRecentExerciseSuggestions() }
         }
@@ -1180,7 +1200,7 @@ struct CurrentWorkoutView: View {
         }
         .onReceive(restTimerStore.didExpire) { _ in
             guard activeSheet == nil, noteEditor == nil, !showingExerciseSelector,
-                  !showingFinishEditor, !showingArrangeExercises, supersetExercise == nil,
+                  !showingFinishEditor, !loggerActions.arrangement.isActive, supersetExercise == nil,
                   selectedExerciseDetail == nil, !showingDiscardConfirmation,
                   !showingFinishDiscardConfirmation, !showsSetEditorSheet,
                   persistenceError == nil, exercisePendingRemoval == nil,
@@ -2634,6 +2654,26 @@ struct CurrentWorkoutView: View {
         )
     }
 
+    /// The rows of the reorder mode, with the letters and checks the cards have.
+    private var arrangeItems: [LoggerArrangeItem] {
+        exerciseCardGroups.flatMap { group in
+            group.exercises.enumerated().map { index, workoutExercise in
+                let exercise = workoutExercise.exerciseUuid.flatMap { exerciseStore.exercisesByUUID[$0] }
+                let sets = workoutSets(for: workoutExercise)
+                let completed = sets.filter(\.isCompleted).count
+                let count = LoggerFold.metaTitle(
+                    setCount: sets.count, completedCount: completed, volumeTitle: nil, restTitle: nil
+                )
+                return LoggerArrangeItem(
+                    id: workoutExercise.objectID, exercise: exercise, title: exercise?.title ?? "Unknown Exercise",
+                    detail: workoutExercise.supersetUuid == nil ? count : "\(count) · Superset",
+                    isFinished: !sets.isEmpty && completed == sets.count,
+                    supersetLetter: group.isSuperset ? supersetLetter(at: index) : nil
+                )
+            }
+        }
+    }
+
     private func supersetLetter(at index: Int) -> String {
         let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
         return index < letters.count ? String(letters[index]) : String(index + 1)
@@ -3619,7 +3659,6 @@ struct CurrentWorkoutView: View {
         if saved {
             workout.objectWillChange.send()
             WorkoutLiveActivityManager.shared.startOrUpdate(for: workout)
-            actionFeedback += 1
         }
         return saved
     }
@@ -3753,7 +3792,7 @@ struct CurrentWorkoutView: View {
         }
         let animation = request.target == .restStrip ? LiteweightMotion.snappy : LiteweightMotion.focusScroll
 
-        if reduceMotion {
+        if reduceMotion || request.isImmediate {
             var transaction = Transaction(animation: nil)
             transaction.disablesAnimations = true
             withTransaction(transaction, updates)
@@ -4534,7 +4573,10 @@ private struct LoggerExerciseCard: View, Equatable {
             : AnyLayout(HStackLayout(spacing: 8))
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
-                exerciseThumbnail(isFinished: isFinished(snapshot))
+                LoggerExerciseThumbnail(
+                    exercise: input.exercise, isFinished: isFinished(snapshot), supersetLetter: supersetLetter
+                )
+                .accessibilityAction(named: Text("Reorder Exercises")) { actions.arrangeExercises(workoutExercise) }
 
                 VStack(alignment: .leading, spacing: 0) {
                     nameLayout {
@@ -4605,7 +4647,7 @@ private struct LoggerExerciseCard: View, Equatable {
                     .transition(detailsTransition)
             }
         }
-        // Folded, the whole header is one button: a tap opens the card, holding it arranges the exercises.
+        // Folded, the whole header is one button that opens the card.
         .allowsHitTesting(!fold.isFolded)
         .accessibilityHidden(fold.isFolded)
         .overlay {
@@ -4613,70 +4655,18 @@ private struct LoggerExerciseCard: View, Equatable {
             // ended and took the taps meant for the buttons under it.
             Color.clear
                 .contentShape(Rectangle())
-                // One gesture for both, as on the exercise's name: a separate tap also took a long hold.
-                .gesture(
-                    LongPressGesture(minimumDuration: 0.35)
-                        .exclusively(before: TapGesture())
-                        .onEnded { result in
-                            switch result {
-                            case .first: actions.arrangeExercises()
-                            case .second: actions.toggleFold(workoutExercise)
-                            }
-                        }
-                )
+                .onTapGesture { actions.toggleFold(workoutExercise) }
                 .accessibilityElement()
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(foldedAccessibilitySummary(snapshot))
                 .accessibilityHint("Shows the sets")
                 .accessibilityAction { actions.toggleFold(workoutExercise) }
-                .accessibilityAction(named: Text("Reorder Exercises")) { actions.arrangeExercises() }
+                .accessibilityAction(named: Text("Reorder Exercises")) { actions.arrangeExercises(workoutExercise) }
                 .allowsHitTesting(fold.isFolded)
                 .accessibilityHidden(!fold.isFolded)
         }
-    }
-
-    private func exerciseThumbnail(isFinished: Bool) -> some View {
-        Group {
-            if let exercise = input.exercise {
-                ExerciseDiagramThumbnail(exercise: exercise, size: 42)
-            } else {
-                Circle()
-                    .fill(LiteweightTheme.tertiaryFill)
-                    .overlay(Image(systemName: "dumbbell.fill").foregroundStyle(.secondary))
-                    .frame(width: 42, height: 42)
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            // A finished exercise keeps its check whether the card is open or folded.
-            if isFinished {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .heavy))
-                    .foregroundStyle(LiteweightTheme.onAccent)
-                    .frame(width: 20, height: 20)
-                    .background(LiteweightTheme.accent, in: Circle())
-                    .overlay(Circle().strokeBorder(LiteweightTheme.surface, lineWidth: 2))
-                    .offset(x: 4, y: 4)
-                    .accessibilityLabel(supersetLetter.map { "Finished, superset exercise \($0)" } ?? "Finished")
-                    .transition(.scale.combined(with: .opacity))
-            } else if let supersetLetter {
-                Text(supersetLetter)
-                    .font(.caption2.bold())
-                    .foregroundStyle(LiteweightTheme.accent)
-                    .frame(minWidth: 20, minHeight: 20)
-                    .background(LiteweightTheme.accentSoft, in: Circle())
-                    .background(LiteweightTheme.surface, in: Circle())
-                    .offset(x: 4, y: 4)
-                    .accessibilityLabel("Superset exercise \(supersetLetter)")
-            }
-        }
-        .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
-        .contentShape(Rectangle())
-        .onLongPressGesture(minimumDuration: 0.35) {
-            actions.arrangeExercises()
-        }
-        .accessibilityAction(named: Text("Reorder Exercises")) {
-            actions.arrangeExercises()
-        }
+        // Holding the header folds the exercises into rows to be put in order (`LoggerHoldGesture`).
+        .background(LoggerCardAnchor(arrangement: actions.arrangement, id: workoutExercise.objectID, isFolded: fold.isFolded))
     }
 
     @ViewBuilder
@@ -4696,6 +4686,7 @@ private struct LoggerExerciseCard: View, Equatable {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
             .contentShape(Rectangle())
+            .background(LoggerCardAnchor(arrangement: actions.arrangement, id: workoutExercise.objectID, part: .name))
     }
 
     // MARK: Folded lines
@@ -4960,24 +4951,14 @@ private struct LoggerExerciseCard: View, Equatable {
 
     private func exerciseNameButton(_ exercise: Exercise) -> some View {
         Button {
-            actions.showExercise(exercise, true)
+            actions.showExercise(exercise)
         } label: {
             exerciseNameText
         }
         .buttonStyle(.plain)
-        .highPriorityGesture(
-            LongPressGesture(minimumDuration: 0.35)
-                .exclusively(before: TapGesture())
-                .onEnded { result in
-                    switch result {
-                    case .first: actions.arrangeExercises()
-                    case .second: actions.showExercise(exercise, false)
-                    }
-                }
-        )
         .accessibilityHint("Double tap to open. Touch and hold to arrange exercises.")
         .accessibilityAction(named: Text("Reorder Exercises")) {
-            actions.arrangeExercises()
+            actions.arrangeExercises(workoutExercise)
         }
     }
 
@@ -5019,7 +5000,7 @@ private struct LoggerExerciseCard: View, Equatable {
                 actions.configureSuperset(workoutExercise)
             }
             Button("Reorder Exercises", systemImage: "arrow.up.arrow.down") {
-                actions.arrangeExercises()
+                actions.arrangeExercises(workoutExercise)
             }
         }
 
