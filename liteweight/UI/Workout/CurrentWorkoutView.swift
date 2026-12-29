@@ -765,7 +765,11 @@ struct CurrentWorkoutView: View {
         let actions = loggerActions
         actions.workoutTitle = workoutTitle
         actions.workoutComment = workoutComment
-        actions.arrangeExercises = { showingArrangeExercises = true }
+        actions.arrangeExercises = {
+            // Holding a card has no other sign that it was held long enough.
+            actionFeedback += 1
+            showingArrangeExercises = true
+        }
         actions.showExercise = { exercise, checksArrangement in
             guard !checksArrangement || !showingArrangeExercises else { return }
             selectedExerciseDetail = exercise
@@ -4342,18 +4346,19 @@ private struct LoggerExerciseSnapshot {
     }
 }
 
-/// The round chevron that opens a folded exercise or folds one opened by hand.
-private struct LoggerFoldChevron: View {
-    let isOpen: Bool
+/// The round buttons at the end of an exercise's header: its menu, and the chevron that opens or folds it.
+private struct LoggerRoundIcon: View {
+    let systemName: String
+    var degrees: Double = 0
 
     static let size: CGFloat = 30
 
     var body: some View {
-        Image(systemName: "chevron.down")
-            // The circle is a fixed size, so its arrow is too; the button's label is what scales for VoiceOver.
+        Image(systemName: systemName)
+            // The circle is a fixed size, so its symbol is too; the button's label is what scales for VoiceOver.
             .font(.system(size: 12, weight: .bold))
             .foregroundStyle(LiteweightTheme.secondaryText)
-            .rotationEffect(.degrees(isOpen ? 180 : 0))
+            .rotationEffect(.degrees(degrees))
             .frame(width: Self.size, height: Self.size)
             .background(LiteweightTheme.tertiaryFill, in: Circle())
             .accessibilityHidden(true)
@@ -4560,34 +4565,36 @@ private struct LoggerExerciseCard: View, Equatable {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                if !fold.isFolded {
-                    Menu {
-                        exerciseMenuItems(
-                            for: workoutExercise,
-                            snapshot: snapshot,
-                            isBarbell: snapshot.isBarbell && snapshot.trackingType.usesWeight
-                        )
-                    } label: {
-                        Label("Exercise Actions", systemImage: "ellipsis")
-                            .labelStyle(.iconOnly)
-                            // Quiet like the chevron beside it; blue is for Log Set and Add Set.
-                            .foregroundStyle(LiteweightTheme.secondaryText)
-                            .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
-                            .contentShape(Rectangle())
+                // Two round buttons of one kind, 8 pt apart. The chevron keeps its place whether the card is open or folded.
+                HStack(spacing: LoggerRoundIcon.size + 8 - LiteweightTheme.iconButtonSize) {
+                    if !fold.isFolded {
+                        Menu {
+                            exerciseMenuItems(
+                                for: workoutExercise,
+                                snapshot: snapshot,
+                                isBarbell: snapshot.isBarbell && snapshot.trackingType.usesWeight
+                            )
+                        } label: {
+                            LoggerRoundIcon(systemName: "ellipsis")
+                                .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Exercise Actions")
+                        // At once, not after the old lines have cleared: it can be the reason the card was opened.
+                        .transition(.opacity.animation(LiteweightMotion.fade))
                     }
-                    .transition(detailsTransition)
-                }
 
-                if fold.isFolded || fold.isOpenedByHand {
-                    Button {
-                        actions.toggleFold(workoutExercise)
-                    } label: {
-                        LoggerFoldChevron(isOpen: !fold.isFolded)
-                            .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
-                            .contentShape(Rectangle())
+                    if fold.isFolded || fold.isOpenedByHand {
+                        Button {
+                            actions.toggleFold(workoutExercise)
+                        } label: {
+                            LoggerRoundIcon(systemName: "chevron.down", degrees: fold.isFolded ? 0 : 180)
+                                .frame(width: LiteweightTheme.iconButtonSize, height: LiteweightTheme.controlHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Fold \(exerciseTitle)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Fold \(exerciseTitle)")
                 }
             }
 
@@ -4598,20 +4605,33 @@ private struct LoggerExerciseCard: View, Equatable {
                     .transition(detailsTransition)
             }
         }
-        // Folded, the whole header is one button that opens the card.
+        // Folded, the whole header is one button: a tap opens the card, holding it arranges the exercises.
         .allowsHitTesting(!fold.isFolded)
         .accessibilityHidden(fold.isFolded)
         .overlay {
-            if fold.isFolded {
-                Button {
-                    actions.toggleFold(workoutExercise)
-                } label: {
-                    Color.clear.contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+            // Always there and only switched off: removed with the card's motion, it stayed on top until the motion
+            // ended and took the taps meant for the buttons under it.
+            Color.clear
+                .contentShape(Rectangle())
+                // One gesture for both, as on the exercise's name: a separate tap also took a long hold.
+                .gesture(
+                    LongPressGesture(minimumDuration: 0.35)
+                        .exclusively(before: TapGesture())
+                        .onEnded { result in
+                            switch result {
+                            case .first: actions.arrangeExercises()
+                            case .second: actions.toggleFold(workoutExercise)
+                            }
+                        }
+                )
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(foldedAccessibilitySummary(snapshot))
                 .accessibilityHint("Shows the sets")
-            }
+                .accessibilityAction { actions.toggleFold(workoutExercise) }
+                .accessibilityAction(named: Text("Reorder Exercises")) { actions.arrangeExercises() }
+                .allowsHitTesting(fold.isFolded)
+                .accessibilityHidden(!fold.isFolded)
         }
     }
 
@@ -4819,31 +4839,22 @@ private struct LoggerExerciseCard: View, Equatable {
                     .transition(restPillTransition)
             }
 
-            // Drawn as the table's next row: the size and shape of a set, with the plus where its number
-            // will be. Neutral, so Log Set stays the one filled blue button.
+            // Shaped and placed like Log Set, so it reads as a button and not as an empty set. Soft, so Log Set stays the
+            // one filled blue button.
             Button {
                 actions.addSet(workoutExercise)
             } label: {
-                HStack(spacing: InlineWorkoutSetLayout.spacing) {
-                    Image(systemName: "plus")
-                        .font(.body.weight(.bold))
-                        .frame(minWidth: InlineWorkoutSetLayout.setWidth)
-                    Text("Add Set")
-                        .font(.body.weight(.semibold))
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(LiteweightTheme.accent)
-                .padding(.horizontal, InlineWorkoutSetLayout.completedChromeExpansion)
-                .frame(maxWidth: .infinity, minHeight: InlineWorkoutSetLayout.compactRowHeight)
-                .background(
-                    LiteweightTheme.raisedSurface,
-                    in: RoundedRectangle(cornerRadius: LiteweightTheme.compactCornerRadius, style: .continuous)
-                )
-                .contentShape(Rectangle())
+                Label("Add Set", systemImage: "plus")
+                    .font(.headline)
+                    .foregroundStyle(LiteweightTheme.accent)
+                    .frame(maxWidth: .infinity, minHeight: InlineWorkoutSetLayout.compactRowHeight)
+                    .background(LiteweightTheme.accentSoft, in: Capsule())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, -InlineWorkoutSetLayout.completedChromeExpansion)
-            .padding(.top, 6)
+            // The set being logged reaches past the rows and has its own margin; this is where that leaves Log Set.
+            .padding(.horizontal, InlineWorkoutSetLayout.focusedPadding - InlineWorkoutSetLayout.completedChromeExpansion)
+            .padding(.top, 8)
         }
     }
 
@@ -4991,6 +5002,8 @@ private struct LoggerExerciseCard: View, Equatable {
         }
     }
 
+    /// What people reach for between sets comes first. Choices and pairs of rarely used entries are submenus, so the
+    /// whole menu fits on the screen.
     @ViewBuilder
     private func exerciseMenuItems(
         for workoutExercise: WorkoutExercise,
@@ -4998,66 +5011,86 @@ private struct LoggerExerciseCard: View, Equatable {
         isBarbell: Bool
     ) -> some View {
         let sets = snapshot.sets
-        if workoutExercise.exerciseUuid != nil {
-            Button("Edit Exercise Note", systemImage: "pin") {
-                actions.editNote(workoutExercise, false, false)
+        Section {
+            Button("Replace", systemImage: "arrow.triangle.2.circlepath") {
+                actions.replaceExercise(workoutExercise)
             }
-        }
-        if input.canEditPlanNote {
-            Button("Edit Workout Plan Note", systemImage: "list.bullet") {
-                actions.editNote(workoutExercise, true, false)
+            Button("Superset", systemImage: "link") {
+                actions.configureSuperset(workoutExercise)
             }
-        }
-        Picker("Set Type", selection: Binding(
-            get: { snapshot.trackingType },
-            set: { actions.setTrackingType($0, workoutExercise) }
-        )) {
-            ForEach(SetTrackingType.allCases) { type in
-                Text(type.title).tag(type)
+            Button("Reorder Exercises", systemImage: "arrow.up.arrow.down") {
+                actions.arrangeExercises()
             }
         }
 
-        if let workingSet = sets.first(where: { $0.tagValue != .warmUp }),
-           !sets.contains(where: { $0.tagValue == .warmUp }),
-           snapshot.trackingType.usesWeight,
-           snapshot.workingWeight > 0 {
-            Button("Add Warm-Up Sets", systemImage: "flame") {
-                actions.addWarmups(workingSet, isBarbell)
-            }
-        }
-
-        Button("Replace", systemImage: "arrow.triangle.2.circlepath") {
-            actions.replaceExercise(workoutExercise)
-        }
-
-        Button("Superset", systemImage: "link") {
-            actions.configureSuperset(workoutExercise)
-        }
-        Button("Reorder Exercises", systemImage: "arrow.up.arrow.down") {
-            actions.arrangeExercises()
-        }
-
-        if isBarbell,
-           input.showPlateCalculator || input.showWarmUpCalculator,
-           let workingSet = sets.first(where: { $0.tagValue != .warmUp }) ?? sets.first {
-            Section("Calculators") {
-                if input.showPlateCalculator {
-                    Button("Plate Calculator", systemImage: "plusminus") {
-                        actions.openPlates(workingSet, nil)
-                    }
-                }
-                if input.showWarmUpCalculator {
-                    Button("Warm-up Calculator", systemImage: "flame") {
-                        actions.openWarmups(workingSet)
-                    }
+        Section {
+            if let workingSet = sets.first(where: { $0.tagValue != .warmUp }),
+               !sets.contains(where: { $0.tagValue == .warmUp }),
+               snapshot.trackingType.usesWeight,
+               snapshot.workingWeight > 0 {
+                Button("Add Warm-Up Sets", systemImage: "flame") {
+                    actions.addWarmups(workingSet, isBarbell)
                 }
             }
+            if isBarbell, let workingSet = sets.first(where: { $0.tagValue != .warmUp }) ?? sets.first {
+                calculatorMenuItems(workingSet)
+            }
+            Picker(selection: Binding(
+                get: { snapshot.trackingType },
+                set: { actions.setTrackingType($0, workoutExercise) }
+            )) {
+                ForEach(SetTrackingType.allCases) { type in
+                    Text(type.title).tag(type)
+                }
+            } label: {
+                Label("Set Type", systemImage: "tablecells")
+            }
+            .pickerStyle(.menu)
+            noteMenuItems(for: workoutExercise)
         }
 
         Section {
             Button("Remove Exercise", systemImage: "trash", role: .destructive) {
                 actions.removeExercise(workoutExercise)
             }
+        }
+    }
+
+    /// A submenu only when both calculators are on; one alone is its own entry.
+    @ViewBuilder
+    private func calculatorMenuItems(_ workingSet: WorkoutSet) -> some View {
+        let plates = Button("Plate Calculator", systemImage: "plusminus") { actions.openPlates(workingSet, nil) }
+        let warmUp = Button("Warm-up Calculator", systemImage: "flame") { actions.openWarmups(workingSet) }
+        switch (input.showPlateCalculator, input.showWarmUpCalculator) {
+        case (true, true):
+            Menu("Calculators", systemImage: "plusminus") {
+                plates
+                warmUp
+            }
+        case (true, false): plates
+        case (false, true): warmUp
+        case (false, false): EmptyView()
+        }
+    }
+
+    /// A submenu only when the exercise has both notes; one alone is its own entry.
+    @ViewBuilder
+    private func noteMenuItems(for workoutExercise: WorkoutExercise) -> some View {
+        let exerciseNote = Button("Edit Exercise Note", systemImage: "pin") {
+            actions.editNote(workoutExercise, false, false)
+        }
+        let planNote = Button("Edit Workout Plan Note", systemImage: "list.bullet") {
+            actions.editNote(workoutExercise, true, false)
+        }
+        switch (workoutExercise.exerciseUuid != nil, input.canEditPlanNote) {
+        case (true, true):
+            Menu("Notes", systemImage: "note.text") {
+                exerciseNote
+                planNote
+            }
+        case (true, false): exerciseNote
+        case (false, true): planNote
+        case (false, false): EmptyView()
         }
     }
 
@@ -5670,6 +5703,7 @@ enum InlineWorkoutSetLayout {
     static let compactRowHeight: CGFloat = 52
     static let completionSymbolSize: CGFloat = 24
     static let completedChromeExpansion: CGFloat = 6
+    static let focusedPadding: CGFloat = 10
     static let setWidth: CGFloat = 44
     static let previousWidth: CGFloat = 64
     static let rpeWidth: CGFloat = 44
@@ -6414,7 +6448,7 @@ struct InlineWorkoutSetRow: View, Equatable {
                 .accessibilityLabel("Log set \(index + 1)")
             }
         }
-        .padding(10)
+        .padding(InlineWorkoutSetLayout.focusedPadding)
         .background(LiteweightTheme.raisedSurface, in: RoundedRectangle(cornerRadius: LiteweightTheme.heroCornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: LiteweightTheme.heroCornerRadius, style: .continuous)

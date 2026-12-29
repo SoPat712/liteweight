@@ -557,17 +557,24 @@ private struct WorkoutRoutineExerciseSection: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Menu {
-                Button("Edit Workout Plan Note", systemImage: "list.bullet") { showingNoteEditor = true }
-                Picker("Set Type", selection: Binding(get: { trackingType }, set: setTrackingType)) {
-                    ForEach(SetTrackingType.allCases) { type in Text(type.title).tag(type) }
+                // The order of the logger's exercise menu, with the types in a submenu so all of it fits on the screen.
+                Section {
+                    if index > 0 {
+                        Button("Move Up", systemImage: "arrow.up", action: onMoveUp)
+                    }
+                    if index < exerciseCount - 1 {
+                        Button("Move Down", systemImage: "arrow.down", action: onMoveDown)
+                    }
                 }
-                Button("Rest Timer", systemImage: "timer") { showingRestTimerEditor = true }
-                Divider()
-                if index > 0 {
-                    Button("Move Up", systemImage: "arrow.up", action: onMoveUp)
-                }
-                if index < exerciseCount - 1 {
-                    Button("Move Down", systemImage: "arrow.down", action: onMoveDown)
+                Section {
+                    Button("Rest Timer", systemImage: "timer") { showingRestTimerEditor = true }
+                    Picker(selection: Binding(get: { trackingType }, set: setTrackingType)) {
+                        ForEach(SetTrackingType.allCases) { type in Text(type.title).tag(type) }
+                    } label: {
+                        Label("Set Type", systemImage: "tablecells")
+                    }
+                    .pickerStyle(.menu)
+                    Button("Edit Workout Plan Note", systemImage: "list.bullet") { showingNoteEditor = true }
                 }
                 Section {
                     Button("Remove Exercise", systemImage: "trash", role: .destructive, action: onDelete)
