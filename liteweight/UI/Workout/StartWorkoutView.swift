@@ -1574,9 +1574,13 @@ private struct SavedWorkoutRow: View {
         !workoutExercises.isEmpty && (isActiveWorkout || canStartWorkout)
     }
 
+    /// The running workout says so here: beside the Resume button, "Active" was the same thing twice.
     private var metadata: Text {
         Text("\(workoutExercises.count)").font(.liteweightMetric(.subheadline, weight: .semibold))
-            + Text(" exercise\(workoutExercises.count == 1 ? "" : "s") · \(lastPerformed)")
+            + Text(" exercise\(workoutExercises.count == 1 ? "" : "s") · ")
+            + (isActiveWorkout
+                ? Text("Active").fontWeight(.semibold).foregroundStyle(LiteweightTheme.accent)
+                : Text(lastPerformed))
     }
 
     var body: some View {
@@ -1585,24 +1589,14 @@ private struct SavedWorkoutRow: View {
             : AnyLayout(HStackLayout(spacing: 12))
         layout {
             Button { isShowingDetails = true } label: {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(workout.displayTitle)
-                            .font(.headline)
-                            .foregroundStyle(LiteweightTheme.primaryText)
-                        metadata
-                            .font(.subheadline)
-                            .foregroundStyle(LiteweightTheme.secondaryText)
-                        muscleTags
-                    }
-
-                    Spacer(minLength: 0)
-
-                    if isActiveWorkout {
-                        Text("Active")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(LiteweightTheme.accent)
-                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(workout.displayTitle)
+                        .font(.headline)
+                        .foregroundStyle(LiteweightTheme.primaryText)
+                    metadata
+                        .font(.subheadline)
+                        .foregroundStyle(LiteweightTheme.secondaryText)
+                    muscleTags
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
