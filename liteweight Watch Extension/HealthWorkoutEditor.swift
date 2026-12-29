@@ -6,8 +6,7 @@ import os
 
 private let editorLog = OSLog(subsystem: Bundle.main.bundleIdentifier ?? "liteweight", category: "health-edit")
 
-/// Only the app that saved a workout can delete it, so the iPhone can't do this. A saved workout can't be changed either:
-/// a new one takes over its heart rate, energy and pauses, and the old one is deleted once all of that has arrived.
+/// Gives a workout that this Watch saved a new name or new times. Health can't change a saved workout: a new one takes over its heart rate, energy and pauses, and the old one is deleted once all of that has arrived.
 actor HealthWorkoutEditor {
     static let shared = HealthWorkoutEditor()
 
