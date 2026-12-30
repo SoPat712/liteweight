@@ -2703,7 +2703,7 @@ struct CurrentWorkoutView: View {
     }
 
     private var restPillTransition: AnyTransition {
-        reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)
+        reduceMotion ? .opacity : .liteweightUnfold
     }
 
     private var visibleLoggerViewport: CGRect {
@@ -4467,7 +4467,7 @@ private struct LoggerExerciseCard: View, Equatable {
 
     private var usesAccessibilityHeaderLayout: Bool { dynamicTypeSize.isAccessibilitySize }
     private var restPillTransition: AnyTransition {
-        reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)
+        reduceMotion ? .opacity : .liteweightUnfold
     }
     private var restTimerRemainingTime: TimeInterval? {
         guard timer != nil else { return nil }

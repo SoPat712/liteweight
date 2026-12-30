@@ -510,6 +510,51 @@ extension View {
     }
 }
 
+/// Uncovers a panel where it lies, from its top edge down, at the pace the views below make room for it.
+///
+/// Sliding in from above (`.move(edge: .top)`) carries a panel across whatever is over it, and a tap meant for the
+/// button there lands on the moving panel. This one stays in its own place, and takes touches only while it is open.
+private struct LiteweightUnfoldModifier: ViewModifier, Animatable {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            // The panel's own words wait until there is room for them.
+            .opacity(Double(min(max(progress * 2.5, 0), 1)))
+            .clipShape(LiteweightUnfoldShape(progress: progress))
+            .allowsHitTesting(progress > 0.95)
+    }
+}
+
+private struct LiteweightUnfoldShape: Shape {
+    let progress: CGFloat
+    /// The rest ruler's corners. Rounder panels lie inside this cut.
+    private let cornerRadius: CGFloat = 18
+
+    init(progress: CGFloat) { self.progress = progress }
+
+    func path(in rect: CGRect) -> Path {
+        // Open, it cuts nothing: a highlight may reach past the panel's edges.
+        guard progress < 1 else { return Path(rect.insetBy(dx: -40, dy: -40)) }
+        // The upper corners are the panel's own, so the cut starts above them.
+        let shown = CGRect(x: rect.minX, y: rect.minY - cornerRadius, width: rect.width,
+                           height: cornerRadius + rect.height * max(progress, 0))
+        return Path(roundedRect: shown, cornerRadius: min(cornerRadius, shown.height / 2), style: .continuous)
+    }
+}
+
+extension AnyTransition {
+    /// For a panel that opens between other views; see `LiteweightUnfoldModifier`.
+    static var liteweightUnfold: AnyTransition {
+        .modifier(active: LiteweightUnfoldModifier(progress: 0), identity: LiteweightUnfoldModifier(progress: 1))
+    }
+}
+
 /// Rest countdown ring: pass the fraction remaining (1 = full, 0 = elapsed) and, when known, the
 /// rest's length, so each one-second tick drains smoothly on Core Animation instead of springing
 /// on SwiftUI's frame loop (build 134). Timer state and ticking stay with the caller. Hide from accessibility when
