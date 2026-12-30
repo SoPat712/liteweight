@@ -49,8 +49,9 @@ struct LoggerArrangeLayout: Equatable {
     }
 }
 
-/// Putting the exercises in order right in the logger. Holding one folds all of them into short rows, and the same touch
-/// drags it; the rows stay until Done.
+/// Putting the exercises in order right in the logger. Holding one folds all of them into short rows, the same touch drags
+/// it, and letting go saves the order and brings the cards back. The rows only stay, with Done, when nothing was dragged:
+/// after a hold without a move, from the menu, and for VoiceOver's steps.
 ///
 /// The rows are drawn over the logger's list, which waits behind them out of sight. Its cards have very different heights
 /// and it scrolls, so folding the cards themselves would pull the held one away from the finger.
@@ -132,6 +133,9 @@ final class LoggerArrangement {
 
     var coversCards: Bool { isActive && !isLeaving }
 
+    /// Not while an exercise is dragged: letting go of it is the way back then.
+    var showsDone: Bool { isGathered && !isLeaving && lifted == nil }
+
     /// What a new touch would lift, and how long it has to be held for that.
     func hold(at point: CGPoint) -> (id: ID, duration: TimeInterval)? {
         let frame = space
@@ -200,13 +204,13 @@ final class LoggerArrangement {
     }
 
     /// Lays the rows back onto the cards. `id` is the exercise to show there.
-    func finish(showing id: ID? = nil) {
+    func finish(showing id: ID? = nil, feedback: Bool = true) {
         guard coversCards, !isRaised else { return }
         isLeaving = true
         lifted = nil
         saveIfNeeded()
         if let id { host.showInList(id) }
-        LiteweightHaptics.selection()
+        if feedback { LiteweightHaptics.selection() }
         // The list behind takes the new order and scroll position first; then the cards' places are the real ones.
         DispatchQueue.main.async {
             DispatchQueue.main.async { [self] in
@@ -289,7 +293,8 @@ final class LoggerArrangement {
         LiteweightHaptics.selection()
     }
 
-    /// Lets go. A cancelled touch, such as an incoming call, puts the exercise back.
+    /// Lets go, which also leaves once an exercise was dragged. A cancelled touch, such as an incoming call, puts the
+    /// exercise back and keeps the rows.
     func drop(cancelled: Bool = false) {
         guard let id = lifted, isRaised else { return }
         edgeScroll?.cancel()
@@ -298,6 +303,7 @@ final class LoggerArrangement {
             withAnimation(animation) { order = orderBeforeLift }
         }
         if order != orderBeforeLift { needsSave = true }
+        let leaves = hasMoved && !cancelled
         withAnimation(animation) {
             isRaised = false
             settle = 0
@@ -306,7 +312,8 @@ final class LoggerArrangement {
             // Saving redraws the logger behind, so it waits until the row has settled.
             guard let self, self.lifted == id, !self.isRaised else { return }
             self.lifted = nil
-            self.saveIfNeeded()
+            // Letting go was felt already.
+            if leaves { self.finish(showing: id, feedback: false) } else { self.saveIfNeeded() }
         }
         LiteweightHaptics.selection()
     }
@@ -585,7 +592,9 @@ struct LoggerArrangeOverlay: View {
                 .allowsHitTesting(false)
             }
         }
-        .opacity(arrangement.isGathered ? 1 : 0)
+        .opacity(arrangement.showsDone ? 1 : 0)
+        .animation(LiteweightMotion.fade, value: arrangement.showsDone)
+        .allowsHitTesting(arrangement.showsDone)
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
 }

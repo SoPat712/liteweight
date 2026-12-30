@@ -3438,6 +3438,82 @@ final class LoggerArrangeLayoutTests: XCTestCase {
     }
 }
 
+/// What a finger does to the rows, without the views: only their motion is missing.
+@MainActor
+final class LoggerArrangementTests: XCTestCase {
+    private var container: NSPersistentContainer!
+    private var ids: [NSManagedObjectID] = []
+    private var saved: [[NSManagedObjectID]] = []
+    private var shown: [NSManagedObjectID] = []
+
+    override func setUp() async throws {
+        container = makeTestContainer()
+        ids = try (0..<4).map { _ in
+            let exercise = WorkoutExercise.create(context: container.viewContext)
+            try container.viewContext.obtainPermanentIDs(for: [exercise])
+            return exercise.objectID
+        }
+        saved = []
+        shown = []
+    }
+
+    /// Four rows, 72 pt apart, from y 108.
+    private func openRows() -> LoggerArrangement {
+        let arrangement = LoggerArrangement()
+        arrangement.host = .init(
+            viewport: { CGRect(x: 0, y: 100, width: 400, height: 700) }, order: { self.ids }, canBegin: { true }, willBegin: {},
+            save: { self.saved.append($0); self.ids = $0; return true }, showInList: { self.shown.append($0) }
+        )
+        arrangement.begin()
+        arrangement.gather()
+        return arrangement
+    }
+
+    private func settle(until done: () -> Bool) async throws {
+        for _ in 0..<150 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    func testLettingGoSavesTheOrderAndLeaves() async throws {
+        let arrangement = openRows()
+        let first = ids[0]
+        XCTAssertTrue(arrangement.showsDone)
+        let y = arrangement.top(of: first) + 30
+        arrangement.lift(first, at: CGPoint(x: 200, y: y))
+        XCTAssertFalse(arrangement.showsDone, "Letting go is the way back while an exercise is dragged")
+        arrangement.drag(to: CGPoint(x: 200, y: y + 150))
+        XCTAssertEqual(arrangement.order.firstIndex(of: first), 2)
+        arrangement.drop()
+        try await settle { !arrangement.isActive }
+        XCTAssertFalse(arrangement.isActive)
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(saved.last?.firstIndex(of: first), 2)
+        XCTAssertEqual(shown, [first])
+    }
+
+    func testAHoldWithoutAMoveKeepsTheRowsAndDone() async throws {
+        let arrangement = openRows()
+        arrangement.lift(ids[1], at: CGPoint(x: 200, y: arrangement.top(of: ids[1]) + 30))
+        arrangement.drop()
+        try await settle { arrangement.showsDone }
+        XCTAssertTrue(arrangement.showsDone)
+        XCTAssertTrue(arrangement.isActive)
+        XCTAssertTrue(saved.isEmpty)
+    }
+
+    func testAnInterruptedDragPutsTheExerciseBack() async throws {
+        let arrangement = openRows()
+        let before = ids
+        let y = arrangement.top(of: ids[0]) + 30
+        arrangement.lift(ids[0], at: CGPoint(x: 200, y: y))
+        arrangement.drag(to: CGPoint(x: 200, y: y + 150))
+        arrangement.drop(cancelled: true)
+        try await settle { arrangement.showsDone }
+        XCTAssertEqual(arrangement.order, before)
+        XCTAssertTrue(arrangement.isActive)
+        XCTAssertTrue(saved.isEmpty)
+    }
+}
+
 final class SavedWorkoutTrackingTransferTests: XCTestCase {
     // These cover app-side transfer helpers, so use the app module's copy of the shared types.
     private typealias SetTrackingType = liteweight.SetTrackingType
