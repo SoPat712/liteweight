@@ -406,12 +406,15 @@ private struct LoggerTextField: View, Equatable {
     let placeholder: String
     @Binding var text: String
     let axis: Axis
+    /// Between other buttons only the text itself starts editing, not the empty space after it.
+    let fitsText: Bool
     private let value: String
 
-    init(_ placeholder: String, text: Binding<String>, axis: Axis = .horizontal) {
+    init(_ placeholder: String, text: Binding<String>, axis: Axis = .horizontal, fitsText: Bool = false) {
         self.placeholder = placeholder
         _text = text
         self.axis = axis
+        self.fitsText = fitsText
         value = text.wrappedValue
     }
 
@@ -421,7 +424,7 @@ private struct LoggerTextField: View, Equatable {
     @ScaledMetric(relativeTo: .subheadline) private var verticalFieldExtra: CGFloat = 2
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.placeholder == rhs.placeholder && lhs.value == rhs.value && lhs.axis == rhs.axis
+        lhs.placeholder == rhs.placeholder && lhs.value == rhs.value && lhs.axis == rhs.axis && lhs.fitsText == rhs.fitsText
     }
 
     /// An idle field draws as text: one live text field per exercise was re-measured and updated
@@ -439,7 +442,8 @@ private struct LoggerTextField: View, Equatable {
             Text(value.isEmpty ? placeholder : value)
                 .foregroundStyle(value.isEmpty ? AnyShapeStyle(Color(uiColor: .placeholderText)) : AnyShapeStyle(.foreground))
                 .padding(.bottom, axis == .vertical ? verticalFieldExtra : 0)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: fitsText ? nil : .infinity, minHeight: fitsText ? LiteweightTheme.controlHeight : nil,
+                       alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture { isEditing = true }
                 .accessibilityValue(value)
@@ -886,7 +890,8 @@ struct CurrentWorkoutView: View {
                                         // All set anchors exist before a guided scroll. A lazy
                                         // group required a second, competing materialization scroll.
                                         VStack(spacing: 0) {
-                                            workoutMetadata
+                                            // Kept as a stack: the metadata is often empty, and the tour scrolls to it.
+                                            VStack(spacing: 0) { workoutMetadata }
                                                 #if DEBUG
                                                 .id("liteweight-tour-top")
                                                 #endif
@@ -1767,10 +1772,16 @@ struct CurrentWorkoutView: View {
             .accessibilityLabel("Minimize Workout")
 
             if !usesAccessibilityHeaderLayout {
-                Text("Log Workout")
-                    .font(.headline)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                if showsWorkoutTitle {
+                    workoutTitleField
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                } else {
+                    Text("Log Workout")
+                        .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
             }
 
             Spacer(minLength: 4)
@@ -2387,9 +2398,21 @@ struct CurrentWorkoutView: View {
         }
     }
 
+    private var showsWorkoutTitle: Bool { workout.title != nil || keepsTitleField }
+
+    private var workoutTitleField: some View {
+        LoggerTextField(suggestedWorkoutTitle, text: loggerActions.titleBinding, fitsText: !usesAccessibilityHeaderLayout)
+            .equatable()
+            .font(.headline)
+            .accessibilityLabel("Workout title")
+            .onAppear { keepsTitleField = true }
+    }
+
     @ViewBuilder
     private var workoutMetadata: some View {
-        if workout.title != nil || workout.comment != nil || workout.wasStartedOnWatch || keepsTitleField || keepsNotesField {
+        // The title is in the top bar, except at the largest text sizes, where the bar has no room for it.
+        let showsTitle = usesAccessibilityHeaderLayout && showsWorkoutTitle
+        if showsTitle || workout.comment != nil || workout.wasStartedOnWatch || keepsNotesField {
             VStack(spacing: 0) {
                 if workout.wasStartedOnWatch {
                     Label("Also on Apple Watch", systemImage: "applewatch")
@@ -2398,12 +2421,9 @@ struct CurrentWorkoutView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 8)
                 }
-                if workout.title != nil || keepsTitleField {
-                    LoggerTextField(suggestedWorkoutTitle, text: loggerActions.titleBinding)
-                        .equatable()
-                        .font(.headline.weight(.semibold))
+                if showsTitle {
+                    workoutTitleField
                         .padding(.vertical, 11)
-                        .onAppear { keepsTitleField = true }
                 }
                 if workout.comment != nil || keepsNotesField {
                     LoggerTextField("Workout notes", text: loggerActions.commentBinding)

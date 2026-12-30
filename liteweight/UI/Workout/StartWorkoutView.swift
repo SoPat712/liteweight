@@ -1111,7 +1111,13 @@ struct StartWorkoutView: View {
                     .background(LiteweightTheme.accentSoft, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(currentWorkouts.first?.displayTitle(in: exerciseStore.exercises) ?? "Empty Workout")
+                    Group {
+                        if let workout = currentWorkouts.first {
+                            RunningWorkoutTitle(workout: workout)
+                        } else {
+                            Text("Empty Workout")
+                        }
+                    }
                         .font(.headline)
                         .foregroundStyle(LiteweightTheme.primaryText)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1777,6 +1783,14 @@ private struct RecentWorkoutRow: View {
             Button("View Details", systemImage: "info.circle", action: onViewDetails)
         }
     }
+}
+
+/// Observes the workout: the fetch behind this tab doesn't report a new name typed in the logger.
+private struct RunningWorkoutTitle: View {
+    @EnvironmentObject private var exerciseStore: ExerciseStore
+    @ObservedObject var workout: Workout
+
+    var body: some View { Text(workout.displayTitle(in: exerciseStore.exercises)) }
 }
 
 struct WorkoutPreviewMetricLine: View {
