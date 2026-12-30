@@ -6366,65 +6366,70 @@ struct InlineWorkoutSetRow: View, Equatable {
             focusedFieldsLayout {
                 if trackingType.usesWeight { focusedTile(.weight) }
                 focusedTile(.repetitions)
+                if showsRPEBesideReps { focusedRPETile }
             }
+            // Both tiles take the height of the taller one.
+            .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 8) {
-                if plateHintPresentation == .hint, let hint = plateHint {
-                    Button(action: openPlateCalculator) {
-                        HStack(spacing: 6) {
-                            if let load = plateHintLoad, !load.solution.platesPerSide.isEmpty {
-                                PlateBarView(platesPerSide: load.solution.platesPerSide,
-                                             unit: settingsStore.weightUnit, height: 22,
-                                             showsSleeve: load.loadout.mode != .noBar)
-                                    .frame(height: 38)
-                                    .accessibilityHidden(true)
-                            } else {
-                                Image(systemName: "circle.circle")
+            if plateHintPresentation != .none || (settingsStore.logRPE && !showsRPEBesideReps) {
+                HStack(spacing: 8) {
+                    if plateHintPresentation == .hint, let hint = plateHint {
+                        Button(action: openPlateCalculator) {
+                            HStack(spacing: 6) {
+                                if let load = plateHintLoad, !load.solution.platesPerSide.isEmpty {
+                                    PlateBarView(platesPerSide: load.solution.platesPerSide,
+                                                 unit: settingsStore.weightUnit, height: 22,
+                                                 showsSleeve: load.loadout.mode != .noBar)
+                                        .frame(height: 38)
+                                        .accessibilityHidden(true)
+                                } else {
+                                    Image(systemName: "circle.circle")
+                                }
+                                // The closest-weight line sits above the plates, which can need two lines themselves.
+                                Text(hint)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                             }
-                            // The closest-weight line sits above the plates, which can need two lines themselves.
-                            Text(hint)
-                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(LiteweightTheme.secondaryText)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: LiteweightTheme.controlHeight, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens the plate calculator")
-                } else if plateHintPresentation == .setUpChip {
-                    Button(action: openPlateCalculator) {
-                        Label("Plate Calculator", systemImage: "circle.circle")
                             .font(.subheadline)
                             .foregroundStyle(LiteweightTheme.secondaryText)
-                            .lineLimit(2)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 10)
-                            .frame(minHeight: LiteweightTheme.controlHeight)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: LiteweightTheme.compactCornerRadius, style: .continuous)
-                                    .strokeBorder(LiteweightTheme.outline, lineWidth: 0.5)
-                            }
-                            .contentShape(RoundedRectangle(cornerRadius: LiteweightTheme.compactCornerRadius, style: .continuous))
+                            .frame(maxWidth: .infinity, minHeight: LiteweightTheme.controlHeight, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the plate calculator")
+                    } else if plateHintPresentation == .setUpChip {
+                        Button(action: openPlateCalculator) {
+                            Label("Plate Calculator", systemImage: "circle.circle")
+                                .font(.subheadline)
+                                .foregroundStyle(LiteweightTheme.secondaryText)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: LiteweightTheme.controlHeight)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: LiteweightTheme.compactCornerRadius, style: .continuous)
+                                        .strokeBorder(LiteweightTheme.outline, lineWidth: 0.5)
+                                }
+                                .contentShape(RoundedRectangle(cornerRadius: LiteweightTheme.compactCornerRadius, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the plate calculator")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens the plate calculator")
-                }
-                Spacer(minLength: 0)
-                if settingsStore.logRPE {
-                    Button { showingRPEPicker = true } label: {
-                        Text(set.rpeValue.map { "RPE \(String(format: "%g", $0))" } ?? "Add RPE")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(LiteweightTheme.metricEffort)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: LiteweightTheme.controlHeight)
-                            .background(LiteweightTheme.metricEffortContainer, in: Capsule())
+                    Spacer(minLength: 0)
+                    if settingsStore.logRPE && !showsRPEBesideReps {
+                        Button { showingRPEPicker = true } label: {
+                            Text(set.rpeValue.map { "RPE \(String(format: "%g", $0))" } ?? "Add RPE")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(LiteweightTheme.metricEffort)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: LiteweightTheme.controlHeight)
+                                .background(LiteweightTheme.metricEffortContainer, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(rpeAccessibilityLabel)
+                        .accessibilityHint("Opens the effort selector")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(rpeAccessibilityLabel)
-                    .accessibilityHint("Opens the effort selector")
                 }
             }
 
@@ -6484,6 +6489,9 @@ struct InlineWorkoutSetRow: View, Equatable {
         let metricWeight = WeightUnit.convert(weight: enteredWeight, from: settingsStore.weightUnit, to: .metric)
         if abs(set.weightValue - metricWeight) < 0.000_001,
            Int(set.repetitionsValue) == suggestion.repetitions { return nil }
+        // With reps alone, a tip at or below the number already in the box is no goal.
+        if !trackingType.usesWeight, let repetitions = displayedValues.repetitions,
+           repetitions >= suggestion.repetitions { return nil }
         return suggestion
     }
 
@@ -6545,7 +6553,86 @@ struct InlineWorkoutSetRow: View, Equatable {
             : AnyLayout(HStackLayout(alignment: .center, spacing: InlineWorkoutSetLayout.spacing))
     }
 
+    /// With reps as the only value there is room for the effort beside them, instead of a line of its own.
+    private var showsRPEBesideReps: Bool {
+        !trackingType.usesWeight && settingsStore.logRPE && dynamicTypeSize < .xxxLarge
+    }
+
+    private var focusedRPETile: some View {
+        Button { showingRPEPicker = true } label: {
+            Group {
+                if let rpe = set.rpeValue {
+                    VStack(spacing: 0) {
+                        Text(String(format: "%g", rpe)).font(.liteweightMetric(.title2))
+                        Text("RPE").font(.subheadline)
+                    }
+                } else {
+                    Text("Add\nRPE").font(.subheadline.weight(.semibold))
+                }
+            }
+            .multilineTextAlignment(.center)
+            .foregroundStyle(LiteweightTheme.metricEffort)
+            .frame(width: 72)
+            .frame(maxHeight: .infinity)
+            .background(LiteweightTheme.metricEffortContainer,
+                        in: RoundedRectangle(cornerRadius: LiteweightTheme.cornerRadius, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(rpeAccessibilityLabel)
+        .accessibilityHint("Opens the effort selector")
+    }
+
+    /// Reps as the only value: a counter over the whole width, with a button at each end. The tile made for two values
+    /// side by side left most of the box empty.
+    private var repsCounter: some View {
+        HStack(spacing: InlineWorkoutSetLayout.spacing) {
+            stepButton(.repetitions, direction: -1, diameter: LiteweightTheme.controlHeight)
+            VStack(spacing: 0) {
+                numberField(.repetitions, text: repetitionsTextBinding, label: "Repetitions", minHeight: 44)
+                    .font(.liteweightMetric(.largeTitle))
+                    .foregroundStyle(LiteweightTheme.primaryText)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Text("Reps")
+                    .font(.subheadline)
+                    .foregroundStyle(LiteweightTheme.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { setFocusedField(.repetitions) }
+            stepButton(.repetitions, direction: 1, diameter: LiteweightTheme.controlHeight)
+        }
+    }
+
     private func focusedTile(_ field: EntryField) -> some View {
+        let isWeight = field == .weight
+        return Group {
+            if trackingType.usesWeight { valueWithSteppers(field) } else { repsCounter }
+        }
+        .padding(12)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .background(LiteweightTheme.surface, in: RoundedRectangle(cornerRadius: LiteweightTheme.cornerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: LiteweightTheme.cornerRadius, style: .continuous)
+                .stroke(focusedField == field ? LiteweightTheme.accent : LiteweightTheme.outline, lineWidth: focusedField == field ? 2 : 0.5)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(isWeight ? weightAccessibilityTitle : "Reps")
+        .accessibilityValue(isWeight
+            ? displayedValues.weight.map { WeightUnit.format(weight: $0, from: .metric, to: settingsStore.weightUnit) } ?? "Not entered"
+            : displayedValues.repetitions.map(String.init) ?? "Not entered")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: step(field, direction: 1)
+            case .decrement: step(field, direction: -1)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func valueWithSteppers(_ field: EntryField) -> some View {
         let isWeight = field == .weight
         return VStack(alignment: .leading, spacing: InlineWorkoutSetLayout.spacing) {
             Text(isWeight ? weightAccessibilityTitle : "Reps")
@@ -6572,28 +6659,10 @@ struct InlineWorkoutSetRow: View, Equatable {
                 stepButton(field, direction: 1)
             }
         }
-        .padding(12)
-        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .background(LiteweightTheme.surface, in: RoundedRectangle(cornerRadius: LiteweightTheme.cornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: LiteweightTheme.cornerRadius, style: .continuous)
-                .stroke(focusedField == field ? LiteweightTheme.accent : LiteweightTheme.outline, lineWidth: focusedField == field ? 2 : 0.5)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(isWeight ? weightAccessibilityTitle : "Reps")
-        .accessibilityValue(isWeight
-            ? displayedValues.weight.map { WeightUnit.format(weight: $0, from: .metric, to: settingsStore.weightUnit) } ?? "Not entered"
-            : displayedValues.repetitions.map(String.init) ?? "Not entered")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: step(field, direction: 1)
-            case .decrement: step(field, direction: -1)
-            @unknown default: break
-            }
-        }
     }
 
-    private func stepButton(_ field: EntryField, direction: Int) -> some View {
+    private func stepButton(_ field: EntryField, direction: Int,
+                            diameter: CGFloat = InlineWorkoutSetLayout.visualHeight) -> some View {
         let action = direction > 0 ? "Increase" : "Decrease"
         let unitName = settingsStore.weightUnit == .imperial ? "pounds" : "kilograms"
         let increment = weightFormatter.string(from: NSNumber(value: settingsStore.weightUnit.adjustmentStep)) ?? "0"
@@ -6603,7 +6672,7 @@ struct InlineWorkoutSetRow: View, Equatable {
                 .foregroundStyle(LiteweightTheme.primaryText)
                 // The circle keeps its size, so the sign has to stay inside it.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .frame(width: InlineWorkoutSetLayout.visualHeight, height: InlineWorkoutSetLayout.visualHeight)
+                .frame(width: diameter, height: diameter)
                 .background(LiteweightTheme.field, in: Circle())
                 .frame(width: LiteweightTheme.controlHeight, height: LiteweightTheme.controlHeight)
                 .contentShape(Circle())
